@@ -12,10 +12,10 @@ tags:
 > **Note:** Keep this file strictly under 100 lines. Read at the start of every session and update upon task completion.
 
 ## Current Context
-- **Active Branch:** `dev` (merged `feat/auth`, `feat/auth-tests`, `feat/google-oauth`, `feat/otp-password-reset`, `feat/anime-data-and-ai`, `feat/solo-game-mvp`, `feat/full-catalog-and-gameplay-fixes`, `feat/popularity-progression`, `fix/ai-clue-quality`, `fix/ai-env-and-translation`, `fix/popular-anime-pool`, `fix/db-gaps-and-clean-clues`, `feat/franchise-root-only`, `fix/ai-token-budget-and-models`, `fix/ai-json-resilience`, `feat/profile-and-settings`, `feat/image-guessing-mode`, `feat/image-pools-franchise-search-lang`, `fix/image-quota-fallback-and-autocomplete`, `fix/fandom-403-and-groq-models`, `refactor/remove-locations-and-powers`, `feat/online-multiplayer-and-friends`)
+- **Active Branch:** `dev` (merged `feat/auth`, `feat/auth-tests`, `feat/google-oauth`, `feat/otp-password-reset`, `feat/anime-data-and-ai`, `feat/solo-game-mvp`, `feat/full-catalog-and-gameplay-fixes`, `feat/popularity-progression`, `fix/ai-clue-quality`, `fix/ai-env-and-translation`, `fix/popular-anime-pool`, `fix/db-gaps-and-clean-clues`, `feat/franchise-root-only`, `fix/ai-token-budget-and-models`, `fix/ai-json-resilience`, `feat/profile-and-settings`, `feat/image-guessing-mode`, `feat/image-pools-franchise-search-lang`, `fix/image-quota-fallback-and-autocomplete`, `fix/fandom-403-and-groq-models`, `refactor/remove-locations-and-powers`, `feat/online-multiplayer-and-friends`, `fix/strict-franchise-only-catalog`)
 - **Latest Release Branch:** `main` (initial scaffolding synced)
 - **CI Pipeline:** `.github/workflows/ci.yml` configured for `main`, `dev`, and `feat/**`
-- **Database Status:** Prisma migrations through `add_friendships` applied (`Friendship` model + `FriendshipStatus` enum, `AnimeImagePack` `version: 2` tiered image pools, `User` profile/favorites/theme/privacy/gamesPlayed/gamesWon fields, full 30,000+ catalog `Anime.isSequel` marked, `pg_trgm` & all 6 GIN indexes active).
+- **Database Status:** Prisma migrations through `add_friendships` applied (`Friendship` model + `FriendshipStatus` enum, `AnimeImagePack` `version: 2` tiered image pools, `User` profile/favorites/theme/privacy/gamesPlayed/gamesWon fields, 30,549-row catalog consolidated into 21,444 roots / 9,105 sequels via 3-layer `catalog:mark-sequels`, `pg_trgm` & all 6 GIN indexes active).
 
 ## Completed Milestones
 - [x] Repository architecture, Docker Compose (PostgreSQL 16 `pg_trgm` + Redis 7), and NestJS modular monolith scaffolded.
@@ -53,6 +53,9 @@ tags:
   - Added `Friendship` model (`add_friendships` migration), global `PresenceModule`, `FriendsModule` (`/api/friends/*`), and `GET /api/users/:id/profile` (privacy-aware + localized favorite anime titles).
   - Built Redis-backed `MultiplayerModule` (`/multiplayer` Socket.IO gateway + `GET /api/multiplayer/media/:code/:roundToken/:step` anti-spoiler proxy) with first-to-guess-wins party rounds, automatic `10s` (image) / `15s` (text) step timers, 2-player `lobby:vote-next-step`, 30s reconnect grace period, and live friend invites.
   - Built `MultiplayerContext`, `PlayTogetherModal`, `MultiplayerLobby`, `MultiplayerGame`, `FriendsMenu`, and `UserProfileModal` with direct `?lobby=CODE` invite links, real-time invite toasts, and 100% `uk`/`en`/`ru` i18n.
+- [x] Strict Whole-Franchise-Only Catalog Consolidation (`fix/strict-franchise-only-catalog`):
+  - Rebuilt `scripts/mark_all_sequels.py` with a 3-layer consolidation pass (Layer A AniList relations graph + `MAX(popularity)` root rollup, Layer B comprehensive sequel/arc/OVA/movie/special/PV regex pass, Layer C prefix & delimiter Union-Find grouping + stale sequel `AnimeImagePack` purge), marking 9,105 sequels across 30,549 rows.
+  - Hardened `AnimeService.searchMultilingual` with smart sequel-to-root resolution (`"Shippuden"` -> `Naruto`, `"Mugen Train"` -> `Demon Slayer`), expanded runtime sequel guards, `, season 1` / `(1 сезон)` / `(TV)` cleanup, prefix deduplication, and shared `matchesAnimeFranchise` / root-only target enforcement across Solo Text, Image Mode, and Online Multiplayer.
 
 ## Tasks In Progress
 - [ ] Phase 4: Telegram-chat styled game UI & Leaderboard view.

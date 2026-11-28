@@ -7,6 +7,10 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import {
+  hasExplicitSequelIndicator,
+  matchesAnimeFranchise,
+} from '../anime/anime-franchise.util';
 import { AnimeService } from '../anime/anime.service';
 import { RevealedAnimeAnswer, UserGameStats } from '../game/game.service';
 import { RedisService } from '../redis/redis.service';
@@ -131,6 +135,9 @@ export class ImageGameService {
         currentStreak,
       );
       triedIds.add(String(candidate.id));
+      if (candidate.isSequel || hasExplicitSequelIndicator(candidate)) {
+        continue;
+      }
 
       const pool = await this.imageSourceService.getOrCreateImagePool(
         candidate,
@@ -662,17 +669,7 @@ export class ImageGameService {
         return { displayTitle, matchesFranchise: false };
       }
 
-      const matchesFranchise =
-        guessedAnime.id === targetAnime.id ||
-        (guessedAnime.rootAnilistId != null &&
-          targetAnime.anilistId != null &&
-          guessedAnime.rootAnilistId === targetAnime.anilistId) ||
-        (targetAnime.rootAnilistId != null &&
-          guessedAnime.anilistId != null &&
-          targetAnime.rootAnilistId === guessedAnime.anilistId) ||
-        (guessedAnime.rootAnilistId != null &&
-          targetAnime.rootAnilistId != null &&
-          guessedAnime.rootAnilistId === targetAnime.rootAnilistId);
+      const matchesFranchise = matchesAnimeFranchise(guessedAnime, targetAnime);
 
       return { displayTitle, matchesFranchise };
     } catch {

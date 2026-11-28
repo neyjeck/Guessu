@@ -10,6 +10,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
 import {
   cleanAnimeDisplayTitles,
+  extractFranchisePrefix,
   hasExplicitSequelIndicator,
   normalizeFranchiseBaseTitle,
 } from './anime-franchise.util';
@@ -255,128 +256,247 @@ export class AnimeService {
     const substringPattern = `%${query}%`;
     const fetchLimit = Math.min(Math.max(limit * 4, 40), 100);
 
+    type RankedSearchRow = AnimeSearchResult & {
+      matchTier?: number;
+      popularity?: number;
+    };
+
     try {
-      const results = await this.prisma.$queryRaw<AnimeSearchResult[]>`
-        SELECT
-          a."id",
-          a."anilistId",
-          a."titleEn",
-          a."titleRomaji",
-          a."titleJa",
-          a."titleUk",
-          a."titleRu",
-          a."synonyms",
-          a."coverUrl",
-          a."type",
-          a."year",
-          a."isSequel",
-          a."rootAnilistId"
-        FROM "Anime" a
-        WHERE
-          a."isSequel" = FALSE
-          AND (
-            COALESCE(a."titleEn", '') ILIKE ${substringPattern}
-            OR COALESCE(a."titleRomaji", '') ILIKE ${substringPattern}
-            OR COALESCE(a."titleUk", '') ILIKE ${substringPattern}
-            OR COALESCE(a."titleRu", '') ILIKE ${substringPattern}
-            OR COALESCE(a."titleJa", '') ILIKE ${substringPattern}
-            OR COALESCE(array_to_string(a."synonyms", ' '), '') ILIKE ${substringPattern}
-            OR SIMILARITY(COALESCE(a."titleEn", ''), ${query}) > 0.15
-            OR SIMILARITY(COALESCE(a."titleRomaji", ''), ${query}) > 0.15
-            OR SIMILARITY(COALESCE(a."titleUk", ''), ${query}) > 0.15
-            OR SIMILARITY(COALESCE(a."titleRu", ''), ${query}) > 0.15
-            OR SIMILARITY(COALESCE(a."titleJa", ''), ${query}) > 0.15
-            OR SIMILARITY(COALESCE(array_to_string(a."synonyms", ' '), ''), ${query}) > 0.15
-          )
-        ORDER BY
-          CASE
-            WHEN LOWER(COALESCE(a."titleEn", '')) = LOWER(${query})
-              OR LOWER(COALESCE(a."titleRomaji", '')) = LOWER(${query})
-              OR LOWER(COALESCE(a."titleUk", '')) = LOWER(${query})
-              OR LOWER(COALESCE(a."titleRu", '')) = LOWER(${query})
-              OR LOWER(COALESCE(a."titleJa", '')) = LOWER(${query})
-            THEN 3
-            WHEN COALESCE(a."titleEn", '') ILIKE ${prefixPattern}
-              OR COALESCE(a."titleRomaji", '') ILIKE ${prefixPattern}
-              OR COALESCE(a."titleUk", '') ILIKE ${prefixPattern}
-              OR COALESCE(a."titleRu", '') ILIKE ${prefixPattern}
-              OR COALESCE(a."titleJa", '') ILIKE ${prefixPattern}
-            THEN 2
-            WHEN COALESCE(a."titleEn", '') ILIKE ${substringPattern}
+      const [directResults, resolvedFromSequels] = await Promise.all([
+        this.prisma.$queryRaw<RankedSearchRow[]>`
+          SELECT
+            a."id",
+            a."anilistId",
+            a."titleEn",
+            a."titleRomaji",
+            a."titleJa",
+            a."titleUk",
+            a."titleRu",
+            a."synonyms",
+            a."coverUrl",
+            a."type",
+            a."year",
+            a."isSequel",
+            a."rootAnilistId",
+            a."popularity",
+            CASE
+              WHEN LOWER(COALESCE(a."titleEn", '')) = LOWER(${query})
+                OR LOWER(COALESCE(a."titleRomaji", '')) = LOWER(${query})
+                OR LOWER(COALESCE(a."titleUk", '')) = LOWER(${query})
+                OR LOWER(COALESCE(a."titleRu", '')) = LOWER(${query})
+                OR LOWER(COALESCE(a."titleJa", '')) = LOWER(${query})
+              THEN 4
+              WHEN COALESCE(a."titleEn", '') ILIKE ${prefixPattern}
+                OR COALESCE(a."titleRomaji", '') ILIKE ${prefixPattern}
+                OR COALESCE(a."titleUk", '') ILIKE ${prefixPattern}
+                OR COALESCE(a."titleRu", '') ILIKE ${prefixPattern}
+                OR COALESCE(a."titleJa", '') ILIKE ${prefixPattern}
+              THEN 3
+              WHEN COALESCE(a."titleEn", '') ILIKE ${substringPattern}
+                OR COALESCE(a."titleRomaji", '') ILIKE ${substringPattern}
+                OR COALESCE(a."titleUk", '') ILIKE ${substringPattern}
+                OR COALESCE(a."titleRu", '') ILIKE ${substringPattern}
+                OR COALESCE(a."titleJa", '') ILIKE ${substringPattern}
+                OR COALESCE(array_to_string(a."synonyms", ' '), '') ILIKE ${substringPattern}
+              THEN 2
+              ELSE 1
+            END AS "matchTier"
+          FROM "Anime" a
+          WHERE
+            a."isSequel" = FALSE
+            AND (
+              COALESCE(a."titleEn", '') ILIKE ${substringPattern}
               OR COALESCE(a."titleRomaji", '') ILIKE ${substringPattern}
               OR COALESCE(a."titleUk", '') ILIKE ${substringPattern}
               OR COALESCE(a."titleRu", '') ILIKE ${substringPattern}
               OR COALESCE(a."titleJa", '') ILIKE ${substringPattern}
               OR COALESCE(array_to_string(a."synonyms", ' '), '') ILIKE ${substringPattern}
-            THEN 1
-            ELSE 0
-          END DESC,
-          GREATEST(
-            SIMILARITY(COALESCE(a."titleEn", ''), ${query}),
-            SIMILARITY(COALESCE(a."titleRomaji", ''), ${query}),
-            SIMILARITY(COALESCE(a."titleUk", ''), ${query}),
-            SIMILARITY(COALESCE(a."titleRu", ''), ${query}),
-            SIMILARITY(COALESCE(a."titleJa", ''), ${query}),
-            SIMILARITY(COALESCE(array_to_string(a."synonyms", ' '), ''), ${query})
-          ) DESC,
-          a."popularity" DESC,
-          a."id" ASC
-        LIMIT ${fetchLimit};
-      `;
-      return this.filterAndDeduplicateFranchises(results, limit);
+              OR SIMILARITY(COALESCE(a."titleEn", ''), ${query}) > 0.15
+              OR SIMILARITY(COALESCE(a."titleRomaji", ''), ${query}) > 0.15
+              OR SIMILARITY(COALESCE(a."titleUk", ''), ${query}) > 0.15
+              OR SIMILARITY(COALESCE(a."titleRu", ''), ${query}) > 0.15
+              OR SIMILARITY(COALESCE(a."titleJa", ''), ${query}) > 0.15
+              OR SIMILARITY(COALESCE(array_to_string(a."synonyms", ' '), ''), ${query}) > 0.15
+            )
+          ORDER BY
+            "matchTier" DESC,
+            GREATEST(
+              SIMILARITY(COALESCE(a."titleEn", ''), ${query}),
+              SIMILARITY(COALESCE(a."titleRomaji", ''), ${query}),
+              SIMILARITY(COALESCE(a."titleUk", ''), ${query}),
+              SIMILARITY(COALESCE(a."titleRu", ''), ${query}),
+              SIMILARITY(COALESCE(a."titleJa", ''), ${query}),
+              SIMILARITY(COALESCE(array_to_string(a."synonyms", ' '), ''), ${query})
+            ) DESC,
+            a."popularity" DESC,
+            a."id" ASC
+          LIMIT ${fetchLimit};
+        `,
+        // Smart Sequel-to-Root Resolution: e.g. searching "Shippuden" or "Mugen Train"
+        // resolves the matched sequel via rootAnilistId to its clean root franchise row
+        // and ranks it ahead of fuzzy-only trigram matches.
+        this.prisma.$queryRaw<RankedSearchRow[]>`
+          SELECT * FROM (
+            SELECT DISTINCT ON (r."id")
+              r."id",
+              r."anilistId",
+              r."titleEn",
+              r."titleRomaji",
+              r."titleJa",
+              r."titleUk",
+              r."titleRu",
+              r."synonyms",
+              r."coverUrl",
+              r."type",
+              r."year",
+              r."isSequel",
+              r."rootAnilistId",
+              r."popularity",
+              2 AS "matchTier"
+            FROM "Anime" s
+            INNER JOIN "Anime" r
+              ON r."anilistId" = s."rootAnilistId"
+              AND r."isSequel" = FALSE
+            WHERE
+              s."isSequel" = TRUE
+              AND s."rootAnilistId" IS NOT NULL
+              AND (
+                COALESCE(s."titleEn", '') ILIKE ${substringPattern}
+                OR COALESCE(s."titleRomaji", '') ILIKE ${substringPattern}
+                OR COALESCE(s."titleUk", '') ILIKE ${substringPattern}
+                OR COALESCE(s."titleRu", '') ILIKE ${substringPattern}
+                OR COALESCE(s."titleJa", '') ILIKE ${substringPattern}
+                OR COALESCE(array_to_string(s."synonyms", ' '), '') ILIKE ${substringPattern}
+              )
+            ORDER BY r."id", r."popularity" DESC
+          ) sub
+          ORDER BY sub."popularity" DESC, sub."id" ASC
+          LIMIT 25;
+        `,
+      ]);
+
+      // Merge direct matches and sequel-resolved roots: exact/prefix/substring first,
+      // then sequel-resolved substring hits (ranked by popularity), then fuzzy-only hits.
+      const strongDirect = directResults.filter((r) => (r.matchTier ?? 0) >= 2);
+      const fuzzyDirect = directResults.filter((r) => (r.matchTier ?? 0) < 2);
+      const merged: AnimeSearchResult[] = [
+        ...strongDirect,
+        ...resolvedFromSequels,
+        ...fuzzyDirect,
+      ].map(({ matchTier: _m, popularity: _p, ...rest }) => rest);
+
+      return this.filterAndDeduplicateFranchises(merged, limit);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       this.logger.warn(
         `Raw pg_trgm search failed for query="${query}", falling back to Prisma ILIKE: ${msg}`,
       );
-      const fallbackResults = await this.prisma.anime.findMany({
-        where: {
-          isSequel: false,
-          OR: [
-            { titleRomaji: { contains: query, mode: 'insensitive' } },
-            { titleEn: { contains: query, mode: 'insensitive' } },
-            { titleJa: { contains: query, mode: 'insensitive' } },
-            { titleUk: { contains: query, mode: 'insensitive' } },
-            { titleRu: { contains: query, mode: 'insensitive' } },
-            { synonyms: { has: query } },
-          ],
-        },
-        orderBy: [{ popularity: 'desc' }, { id: 'asc' }],
-        select: {
-          id: true,
-          anilistId: true,
-          titleEn: true,
-          titleRomaji: true,
-          titleJa: true,
-          titleUk: true,
-          titleRu: true,
-          synonyms: true,
-          coverUrl: true,
-          type: true,
-          year: true,
-          isSequel: true,
-          rootAnilistId: true,
-        },
-        take: fetchLimit,
-      });
-      return this.filterAndDeduplicateFranchises(fallbackResults, limit);
+      const [fallbackRoots, matchedSequels] = await Promise.all([
+        this.prisma.anime.findMany({
+          where: {
+            isSequel: false,
+            OR: [
+              { titleRomaji: { contains: query, mode: 'insensitive' } },
+              { titleEn: { contains: query, mode: 'insensitive' } },
+              { titleJa: { contains: query, mode: 'insensitive' } },
+              { titleUk: { contains: query, mode: 'insensitive' } },
+              { titleRu: { contains: query, mode: 'insensitive' } },
+              { synonyms: { has: query } },
+            ],
+          },
+          orderBy: [{ popularity: 'desc' }, { id: 'asc' }],
+          select: {
+            id: true,
+            anilistId: true,
+            titleEn: true,
+            titleRomaji: true,
+            titleJa: true,
+            titleUk: true,
+            titleRu: true,
+            synonyms: true,
+            coverUrl: true,
+            type: true,
+            year: true,
+            isSequel: true,
+            rootAnilistId: true,
+          },
+          take: fetchLimit,
+        }),
+        this.prisma.anime.findMany({
+          where: {
+            isSequel: true,
+            rootAnilistId: { not: null },
+            OR: [
+              { titleRomaji: { contains: query, mode: 'insensitive' } },
+              { titleEn: { contains: query, mode: 'insensitive' } },
+              { titleUk: { contains: query, mode: 'insensitive' } },
+              { titleRu: { contains: query, mode: 'insensitive' } },
+            ],
+          },
+          select: { rootAnilistId: true },
+          take: 25,
+        }),
+      ]);
+
+      const sequelRootIds = Array.from(
+        new Set(
+          matchedSequels
+            .map((s) => s.rootAnilistId)
+            .filter((id): id is number => typeof id === 'number'),
+        ),
+      );
+
+      const resolvedRoots =
+        sequelRootIds.length > 0
+          ? await this.prisma.anime.findMany({
+              where: {
+                isSequel: false,
+                anilistId: { in: sequelRootIds },
+              },
+              orderBy: [{ popularity: 'desc' }, { id: 'asc' }],
+              select: {
+                id: true,
+                anilistId: true,
+                titleEn: true,
+                titleRomaji: true,
+                titleJa: true,
+                titleUk: true,
+                titleRu: true,
+                synonyms: true,
+                coverUrl: true,
+                type: true,
+                year: true,
+                isSequel: true,
+                rootAnilistId: true,
+              },
+            })
+          : [];
+
+      return this.filterAndDeduplicateFranchises(
+        [...fallbackRoots, ...resolvedRoots],
+        limit,
+      );
     }
   }
 
   /**
-   * Defensively excludes any remaining season/part/sequel titles, cleans trailing
-   * `"Season 1"` / `"1st Season"` / `"Сезон 1"` display suffixes, and deduplicates
-   * results by `rootAnilistId` / normalized base title so each franchise appears once.
+   * Defensively excludes any remaining season/part/OVA/movie/sequel titles, cleans trailing
+   * `"Season 1"` / `", season 1"` / `"1st Season"` / `"Сезон 1"` / `"(TV)"` display suffixes,
+   * and deduplicates results by `id`, `rootAnilistId`, normalized base title, AND shorter
+   * franchise prefix (before `:` or ` - `) so each franchise appears at most once.
    */
   private filterAndDeduplicateFranchises(
     candidates: AnimeSearchResult[],
     limit: number,
   ): AnimeSearchResult[] {
+    const seenIds = new Set<number>();
     const seenRootIds = new Set<number>();
     const seenBaseTitles = new Set<string>();
+    const seenFullTitles: string[] = [];
     const deduped: AnimeSearchResult[] = [];
 
     for (const raw of candidates) {
+      if (seenIds.has(raw.id)) continue;
       if (raw.isSequel) continue;
       if (hasExplicitSequelIndicator(raw)) continue;
 
@@ -402,11 +522,43 @@ export class AnimeService {
         continue;
       }
 
+      // Prefix deduplication: if a shorter root franchise with the same prefix (before `:` / ` - `)
+      // is already in the results, skip this child/spin-off subtitle entry.
+      const prefixKeys = Array.from(
+        new Set(
+          [
+            extractFranchisePrefix(cleaned.titleEn),
+            extractFranchisePrefix(cleaned.titleRomaji),
+            extractFranchisePrefix(cleaned.titleUk),
+            extractFranchisePrefix(cleaned.titleRu),
+          ].filter((p) => p.length >= 5),
+        ),
+      );
+
+      const matchesExistingPrefix =
+        prefixKeys.some((prefix) => seenBaseTitles.has(prefix)) ||
+        baseKeys.some((bk) =>
+          seenFullTitles.some(
+            (existing) =>
+              existing.length >= 6 &&
+              bk.length > existing.length &&
+              bk.startsWith(`${existing} `),
+          ),
+        );
+
+      if (matchesExistingPrefix) {
+        continue;
+      }
+
+      seenIds.add(cleaned.id);
       if (franchiseRootId != null) {
         seenRootIds.add(franchiseRootId);
       }
       for (const key of baseKeys) {
         seenBaseTitles.add(key);
+        if (key.length >= 6) {
+          seenFullTitles.push(key);
+        }
       }
 
       deduped.push(cleaned);
@@ -542,10 +694,16 @@ export class AnimeService {
     const effectivePoolSize =
       poolLimit !== null ? Math.min(eligibleCount, poolLimit) : eligibleCount;
 
-    // Defensive guard against any unmarked season/part entries slipping into random selection
-    let lastPicked: Anime | null = null;
-    for (let attempt = 0; attempt < 5; attempt++) {
-      const randomOffset = Math.floor(Math.random() * effectivePoolSize);
+    // Defensive guard against any unmarked season/part/OVA/special entries slipping into random selection
+    const triedOffsets = new Set<number>();
+    const maxAttempts = Math.min(25, effectivePoolSize);
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      let randomOffset = Math.floor(Math.random() * effectivePoolSize);
+      if (triedOffsets.has(randomOffset)) {
+        randomOffset = (randomOffset + attempt + 1) % effectivePoolSize;
+      }
+      triedOffsets.add(randomOffset);
+
       const [candidate] = await this.prisma.anime.findMany({
         where: activeWhere,
         orderBy: [{ popularity: 'desc' }, { id: 'asc' }],
@@ -553,19 +711,30 @@ export class AnimeService {
         take: 1,
       });
       if (!candidate) continue;
-      lastPicked = candidate;
-      if (!hasExplicitSequelIndicator(candidate)) {
-        return candidate;
+      if (candidate.isSequel || hasExplicitSequelIndicator(candidate)) {
+        continue;
       }
+      return candidate;
     }
 
-    if (!lastPicked) {
-      throw new BadRequestException(
-        'No eligible root anime entries available in database. Import the catalog first.',
-      );
+    // Deterministic clean scan fallback within the active pool (never returns a sequel-titled row)
+    const fallbackBatch = await this.prisma.anime.findMany({
+      where: activeWhere,
+      orderBy: [{ popularity: 'desc' }, { id: 'asc' }],
+      take: Math.min(100, effectivePoolSize),
+    });
+    const cleanCandidates = fallbackBatch.filter(
+      (c) => !c.isSequel && !hasExplicitSequelIndicator(c),
+    );
+    if (cleanCandidates.length > 0) {
+      return cleanCandidates[
+        Math.floor(Math.random() * cleanCandidates.length)
+      ];
     }
 
-    return lastPicked;
+    throw new BadRequestException(
+      'No eligible root anime entries available in database. Import the catalog first.',
+    );
   }
 
   async findPublicById(id: number): Promise<AnimeSearchResult> {
