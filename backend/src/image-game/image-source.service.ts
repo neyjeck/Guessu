@@ -28,7 +28,13 @@ interface AniListCharacterNode {
 interface FandomImageCandidate {
   title: string;
   url: string;
+  length: number;
 }
+
+type AiClassificationResult =
+  | { status: 'ok'; pool: TieredImagePool }
+  | { status: 'insufficient' }
+  | { status: 'unavailable'; reason: string };
 
 const ANILIST_MEDIA_CHARACTERS_QUERY = `
 query ($anilistId: Int) {
@@ -94,7 +100,10 @@ const BAD_FILENAME_PATTERNS =
   /(?:\.svg\b|default\.(?:jpg|jpeg|png|webp)|placeholder|no[-_]?image|site[-_]?logo|wikia|fandom|icon|badge|stub|flag|button|navbox|emblem|arrow|bullet|pixel|spacer|transparent)/i;
 
 const BAD_PAGE_TITLE_PREFIXES =
-  /^(?:list of|category:|file:|template:|user:|talk:|episode\s+\d|chapter\s+\d|volume\s+\d|gallery|portal:|help:)/i;
+  /^(?:list of\b|category:|file:|template:|user:|user blog:|blog:|talk:|episode\b|chapter\b|volume\b|gallery\b|disambiguation\b|portal:|help:|special:|module:|mediawiki:|thread:|message wall:|forum:)/i;
+
+const BAD_PAGE_TITLE_CONTAINS =
+  /(?:\/gallery\b|\(disambiguation\)|\bdisambiguation\b|\bgallery\b|\bepisode\s+\d|\bchapter\s+\d|\bvolume\s+\d)/i;
 
 @Injectable()
 export class ImageSourceService {
@@ -102,10 +111,17 @@ export class ImageSourceService {
   private static readonly NEGATIVE_CACHE_TTL_SECONDS = 24 * 60 * 60; // 24 hours
   private static readonly EXTERNAL_TIMEOUT_MS = 6_000;
   private static readonly GEMINI_TIMEOUT_MS = 18_000;
+  private static readonly GROQ_TIMEOUT_MS = 18_000;
+  private static readonly GEMINI_COOLDOWN_MS = 90_000; // 90 seconds
+  private static readonly GROQ_COOLDOWN_MS = 90_000; // 90 seconds
   private static readonly MAX_FANDOM_CANDIDATES = 25;
   private static readonly USER_AGENT =
     'AnimeGuesserImageSource/1.0 (https://github.com/anime-guesser)';
   private static readonly GEMINI_FALLBACK_MODELS = [DEFAULT_GEMINI_MODEL];
+  private static readonly GROQ_CLASSIFIER_MODEL = 'llama-3.3-70b-versatile';
+
+  private geminiCooldownUntil = 0;
+  private groqCooldownUntil = 0;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -383,9 +399,12 @@ export class ImageSourceService {
   }
 
   /**
-   * Sources up to 25 valid `{ title, url }` candidates for `locations` or `powers`
-   * from the anime's Fandom wiki and calls Gemini (`gemini-3.8-flash`) ONCE to filter
-   * and classify ALL valid candidates into the 4 difficulty buckets (`>= 1` per bucket).
+   * Sources up to 25 valid `{ title, url, length }` candidates for `locations` or `powers`
+   * from the anime's Fandom wiki and classifies ALL authentic entries into the 4 difficulty
+   * buckets via a 3-stage quota-proof pipeline:
+   *   1) Gemini (`gemini-3.8-flash`) with 90s in-memory cooldown on 429 / RESOURCE_EXHAUSTED
+   *   2) Groq (`llama-3.3-70b-versatile`) JSON mode fallback
+   *   3) Zero-AI deterministic fallback sorted by wiki article byte length
    */
   private async sourceFandomPoolWithGemini(
     anime: Anime,
@@ -396,36 +415,85 @@ export class ImageSourceService {
       return { pool: null, shouldNegativeCache: true };
     }
 
-    const activeSlug = await this.discoverLiveFandomSlug(slugs);
-    if (!activeSlug) {
-      return { pool: null, shouldNegativeCache: true };
+    const discovery = await this.discoverLiveFandomSlug(slugs);
+    if (!discovery.slug) {
+      return {
+        pool: null,
+        shouldNegativeCache: !discovery.hadTransientError,
+      };
     }
 
-    const candidates = await this.fetchFandomCategoryCandidates(
-      activeSlug,
+    const fetchResult = await this.fetchFandomCategoryCandidates(
+      discovery.slug,
       category,
       anime,
     );
 
-    if (candidates.length < 4) {
-      return { pool: null, shouldNegativeCache: true };
+    if (fetchResult.candidates.length < 4) {
+      return {
+        pool: null,
+        shouldNegativeCache: !fetchResult.hadTransientError,
+      };
     }
 
-    const cappedCandidates = candidates.slice(
+    const cappedCandidates = fetchResult.candidates.slice(
       0,
       ImageSourceService.MAX_FANDOM_CANDIDATES,
     );
-    const pool = await this.classifyCandidatesWithGemini(
+    const { systemPrompt, userPrompt } = this.buildClassificationPrompts(
       anime,
       category,
       cappedCandidates,
     );
 
-    if (!pool) {
+    // Stage 1: Gemini (with 90s cooldown on 429 / RESOURCE_EXHAUSTED)
+    const geminiResult = await this.classifyCandidatesWithGemini(
+      systemPrompt,
+      userPrompt,
+      cappedCandidates,
+    );
+    if (geminiResult.status === 'ok') {
+      return { pool: geminiResult.pool, shouldNegativeCache: false };
+    }
+    if (geminiResult.status === 'insufficient') {
       return { pool: null, shouldNegativeCache: true };
     }
 
-    return { pool, shouldNegativeCache: false };
+    // Stage 2: Groq fallback (`llama-3.3-70b-versatile`)
+    this.logger.debug(
+      `Gemini unavailable for animeId=${anime.id} category=${category} (${geminiResult.reason}); trying Groq fallback`,
+    );
+    const groqResult = await this.classifyCandidatesWithGroq(
+      systemPrompt,
+      userPrompt,
+      cappedCandidates,
+    );
+    if (groqResult.status === 'ok') {
+      this.logger.log(
+        `Classified Fandom "${category}" pool via Groq fallback (${ImageSourceService.GROQ_CLASSIFIER_MODEL}) for animeId=${anime.id}`,
+      );
+      return { pool: groqResult.pool, shouldNegativeCache: false };
+    }
+    if (groqResult.status === 'insufficient') {
+      return { pool: null, shouldNegativeCache: true };
+    }
+
+    // Stage 3: Zero-AI deterministic fallback sorted by wiki article byte length
+    this.logger.warn(
+      `Both Gemini (${geminiResult.reason}) and Groq (${groqResult.reason}) unavailable for animeId=${anime.id} category=${category}; using deterministic length-based fallback`,
+    );
+    const deterministicPool = this.buildDeterministicFandomPool(
+      anime,
+      cappedCandidates,
+    );
+    if (deterministicPool) {
+      return { pool: deterministicPool, shouldNegativeCache: false };
+    }
+
+    return {
+      pool: null,
+      shouldNegativeCache: !fetchResult.hadTransientError,
+    };
   }
 
   private collectCandidateFandomSlugs(anime: Anime): string[] {
@@ -460,7 +528,11 @@ export class ImageSourceService {
     return slugs.slice(0, 5);
   }
 
-  private async discoverLiveFandomSlug(slugs: string[]): Promise<string | null> {
+  private async discoverLiveFandomSlug(
+    slugs: string[],
+  ): Promise<{ slug: string | null; hadTransientError: boolean }> {
+    let hadTransientError = false;
+
     for (const slug of slugs) {
       const apiUrl = `https://${slug}.fandom.com/api.php?action=query&meta=siteinfo&siprop=general&format=json`;
       try {
@@ -474,28 +546,35 @@ export class ImageSourceService {
           },
           3_000,
         );
-        if (!resp.ok) continue;
+        if (!resp.ok) {
+          if (resp.status === 429 || resp.status >= 500) {
+            hadTransientError = true;
+          }
+          continue;
+        }
         if (resp.url.includes('community.fandom.com')) continue;
         const json = (await resp.json()) as {
           query?: { general?: { sitename?: string } };
         };
         if (json.query?.general?.sitename) {
-          return slug;
+          return { slug, hadTransientError: false };
         }
       } catch {
+        hadTransientError = true;
         continue;
       }
     }
-    return null;
+    return { slug: null, hadTransientError };
   }
 
   private async fetchFandomCategoryCandidates(
     slug: string,
     category: 'locations' | 'powers',
     anime: Anime,
-  ): Promise<FandomImageCandidate[]> {
+  ): Promise<{ candidates: FandomImageCandidate[]; hadTransientError: boolean }> {
     const apiBase = `https://${slug}.fandom.com/api.php`;
     const keywords = FANDOM_CATEGORY_KEYWORDS[category];
+    let hadTransientError = false;
 
     // Discover matching Category: namespaces on this wiki + direct canonical category names
     const categoryTitles = new Set<string>(
@@ -532,8 +611,11 @@ export class ImageSourceService {
             categoryTitles.add(title);
           }
         }
+      } else if (catResp.status === 429 || catResp.status >= 500) {
+        hadTransientError = true;
       }
     } catch {
+      hadTransientError = true;
       // Proceed with direct canonical category names
     }
 
@@ -542,15 +624,13 @@ export class ImageSourceService {
     const seenUrls = new Set<string>();
     const candidates: FandomImageCandidate[] = [];
 
-    const addPages = (
-      pages: Record<
-        string,
-        {
-          title?: string;
-          thumbnail?: { source?: string; width?: number; height?: number };
-        }
-      >,
-    ) => {
+    type FandomApiPage = {
+      title?: string;
+      length?: number;
+      thumbnail?: { source?: string; width?: number; height?: number };
+    };
+
+    const addPages = (pages: Record<string, FandomApiPage>) => {
       for (const page of Object.values(pages)) {
         if (candidates.length >= ImageSourceService.MAX_FANDOM_CANDIDATES) {
           break;
@@ -559,6 +639,12 @@ export class ImageSourceService {
         const thumbUrl = page.thumbnail?.source?.trim();
         const width = page.thumbnail?.width;
         const height = page.thumbnail?.height;
+        const length =
+          typeof page.length === 'number' &&
+          Number.isFinite(page.length) &&
+          page.length > 0
+            ? page.length
+            : 0;
 
         if (!title || !thumbUrl) continue;
         if (seenTitles.has(title.toLowerCase()) || seenUrls.has(thumbUrl)) {
@@ -578,11 +664,11 @@ export class ImageSourceService {
 
         seenTitles.add(title.toLowerCase());
         seenUrls.add(thumbUrl);
-        candidates.push({ title, url: thumbUrl });
+        candidates.push({ title, url: thumbUrl, length });
       }
     };
 
-    // Query category members + pageimages in small parallel batches
+    // Query category members + pageimages|info in small parallel batches
     const categoriesToQuery = Array.from(categoryTitles).slice(0, 10);
     const batchResults = await Promise.allSettled(
       categoriesToQuery.map(async (catTitle) => {
@@ -592,7 +678,7 @@ export class ImageSourceService {
           gcmtitle: catTitle,
           gcmnamespace: '0',
           gcmlimit: '25',
-          prop: 'pageimages',
+          prop: 'pageimages|info',
           piprop: 'thumbnail',
           pithumbsize: '700',
           format: 'json',
@@ -607,25 +693,32 @@ export class ImageSourceService {
           },
           4_500,
         );
-        if (!resp.ok) return {};
+        if (!resp.ok) {
+          return {
+            pages: {} as Record<string, FandomApiPage>,
+            transientError: resp.status === 429 || resp.status >= 500,
+          };
+        }
         const json = (await resp.json()) as {
           query?: {
-            pages?: Record<
-              string,
-              {
-                title?: string;
-                thumbnail?: { source?: string; width?: number; height?: number };
-              }
-            >;
+            pages?: Record<string, FandomApiPage>;
           };
         };
-        return json.query?.pages ?? {};
+        return {
+          pages: json.query?.pages ?? {},
+          transientError: false,
+        };
       }),
     );
 
     for (const settled of batchResults) {
-      if (settled.status === 'fulfilled' && settled.value) {
-        addPages(settled.value);
+      if (settled.status === 'fulfilled') {
+        if (settled.value.transientError) {
+          hadTransientError = true;
+        }
+        addPages(settled.value.pages);
+      } else {
+        hadTransientError = true;
       }
       if (candidates.length >= ImageSourceService.MAX_FANDOM_CANDIDATES) break;
     }
@@ -640,7 +733,7 @@ export class ImageSourceService {
           gsrsearch: fallbackQuery,
           gsrnamespace: '0',
           gsrlimit: '25',
-          prop: 'pageimages',
+          prop: 'pageimages|info',
           piprop: 'thumbnail',
           pithumbsize: '700',
           format: 'json',
@@ -658,52 +751,28 @@ export class ImageSourceService {
         if (resp.ok) {
           const json = (await resp.json()) as {
             query?: {
-              pages?: Record<
-                string,
-                {
-                  title?: string;
-                  thumbnail?: {
-                    source?: string;
-                    width?: number;
-                    height?: number;
-                  };
-                }
-              >;
+              pages?: Record<string, FandomApiPage>;
             };
           };
           if (json.query?.pages) {
             addPages(json.query.pages);
           }
+        } else if (resp.status === 429 || resp.status >= 500) {
+          hadTransientError = true;
         }
       } catch {
-        // Ignore fallback search failure
+        hadTransientError = true;
       }
     }
 
-    return candidates;
+    return { candidates, hadTransientError };
   }
 
-  /**
-   * Passes up to 25 Fandom `{ title, url }` candidates to Gemini (`gemini-3.8-flash`)
-   * in a single call to filter and classify ALL authentic entries into the 4 difficulty buckets.
-   */
-  private async classifyCandidatesWithGemini(
+  private buildClassificationPrompts(
     anime: Anime,
     category: 'locations' | 'powers',
     candidates: FandomImageCandidate[],
-  ): Promise<TieredImagePool | null> {
-    const apiKey = this.configService.get<string>('GEMINI_API_KEY')?.trim();
-    if (!apiKey || apiKey.startsWith('your_')) {
-      throw new Error(
-        'GEMINI_API_KEY is missing or placeholder; cannot classify Fandom image candidates',
-      );
-    }
-
-    const configuredModel = resolveGeminiModel(this.configService);
-    const candidateModels = Array.from(
-      new Set([configuredModel, ...ImageSourceService.GEMINI_FALLBACK_MODELS]),
-    );
-
+  ): { systemPrompt: string; userPrompt: string } {
     const animeTitle =
       anime.titleEn ?? anime.titleRomaji ?? `Anime #${anime.id}`;
     const categoryDescription =
@@ -726,7 +795,10 @@ export class ImageSourceService {
     ].join('\n');
 
     const candidateLines = candidates
-      .map((c, idx) => `${idx}: title="${c.title}" | url="${c.url}"`)
+      .map(
+        (c, idx) =>
+          `${idx}: title="${c.title}" | bytes=${c.length} | url="${c.url}"`,
+      )
       .join('\n');
 
     const userPrompt = [
@@ -736,7 +808,42 @@ export class ImageSourceService {
       candidateLines,
     ].join('\n');
 
-    let lastError: Error | null = null;
+    return { systemPrompt, userPrompt };
+  }
+
+  /**
+   * Stage 1: Passes up to 25 Fandom candidates to Gemini (`gemini-3.8-flash`).
+   * Sets a 90-second in-memory cooldown on HTTP 429 or `RESOURCE_EXHAUSTED` so subsequent
+   * attempts immediately skip Gemini instead of spamming the API in a retry loop.
+   */
+  private async classifyCandidatesWithGemini(
+    systemPrompt: string,
+    userPrompt: string,
+    candidates: FandomImageCandidate[],
+  ): Promise<AiClassificationResult> {
+    const now = Date.now();
+    if (now < this.geminiCooldownUntil) {
+      const remainingSec = Math.ceil((this.geminiCooldownUntil - now) / 1000);
+      return {
+        status: 'unavailable',
+        reason: `Gemini cooldown active (${remainingSec}s remaining)`,
+      };
+    }
+
+    const apiKey = this.configService.get<string>('GEMINI_API_KEY')?.trim();
+    if (!apiKey || apiKey.startsWith('your_')) {
+      return {
+        status: 'unavailable',
+        reason: 'GEMINI_API_KEY missing or placeholder',
+      };
+    }
+
+    const configuredModel = resolveGeminiModel(this.configService);
+    const candidateModels = Array.from(
+      new Set([configuredModel, ...ImageSourceService.GEMINI_FALLBACK_MODELS]),
+    );
+
+    let lastReason = 'Gemini classification failed';
 
     for (const model of candidateModels) {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
@@ -771,17 +878,19 @@ export class ImageSourceService {
 
         if (!resp.ok) {
           const errBody = await resp.text().catch(() => '');
-          lastError = new Error(
-            `Gemini HTTP ${resp.status} (model=${model}): ${errBody.slice(0, 300)}`,
-          );
-          if (
-            resp.status === 404 ||
-            resp.status === 429 ||
-            resp.status === 503
-          ) {
+          lastReason = `Gemini HTTP ${resp.status} (model=${model}): ${errBody.slice(0, 200)}`;
+          if (resp.status === 429 || /RESOURCE_EXHAUSTED/i.test(errBody)) {
+            this.geminiCooldownUntil =
+              Date.now() + ImageSourceService.GEMINI_COOLDOWN_MS;
+            this.logger.warn(
+              `Gemini quota/rate limit hit (HTTP ${resp.status}, model=${model}); skipping Gemini for 90s`,
+            );
+            return { status: 'unavailable', reason: lastReason };
+          }
+          if (resp.status === 404 || resp.status === 503) {
             continue;
           }
-          throw lastError;
+          return { status: 'unavailable', reason: lastReason };
         }
 
         const data = (await resp.json()) as {
@@ -791,21 +900,238 @@ export class ImageSourceService {
         };
         const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
         if (!rawText) {
-          lastError = new Error(`Gemini returned empty output (model=${model})`);
+          lastReason = `Gemini returned empty output (model=${model})`;
           continue;
         }
 
         const parsed = this.parseJsonObject(rawText);
-        return this.buildValidatedPoolFromGemini(parsed, candidates);
+        const evaluated = this.evaluateAiParsedPool(parsed, candidates);
+        if (evaluated.status !== 'unavailable') {
+          return evaluated;
+        }
+        lastReason = evaluated.reason;
       } catch (err) {
-        lastError = err instanceof Error ? err : new Error(String(err));
+        const msg = err instanceof Error ? err.message : String(err);
+        lastReason = `Gemini error (model=${model}): ${msg}`;
+        if (/\b429\b|RESOURCE_EXHAUSTED/i.test(msg)) {
+          this.geminiCooldownUntil =
+            Date.now() + ImageSourceService.GEMINI_COOLDOWN_MS;
+          this.logger.warn(
+            `Gemini quota error detected (model=${model}); skipping Gemini for 90s`,
+          );
+          return { status: 'unavailable', reason: lastReason };
+        }
       }
     }
 
-    if (lastError) {
-      throw lastError;
+    return { status: 'unavailable', reason: lastReason };
+  }
+
+  /**
+   * Stage 2: Classifies Fandom candidates via Groq JSON mode (`llama-3.3-70b-versatile`)
+   * whenever Gemini is on cooldown or fails and `GROQ_API_KEY` is configured.
+   */
+  private async classifyCandidatesWithGroq(
+    systemPrompt: string,
+    userPrompt: string,
+    candidates: FandomImageCandidate[],
+  ): Promise<AiClassificationResult> {
+    const now = Date.now();
+    if (now < this.groqCooldownUntil) {
+      const remainingSec = Math.ceil((this.groqCooldownUntil - now) / 1000);
+      return {
+        status: 'unavailable',
+        reason: `Groq cooldown active (${remainingSec}s remaining)`,
+      };
     }
-    return null;
+
+    const apiKey = this.configService.get<string>('GROQ_API_KEY')?.trim();
+    if (
+      !apiKey ||
+      apiKey.startsWith('gsk_your_') ||
+      apiKey.startsWith('your_')
+    ) {
+      return {
+        status: 'unavailable',
+        reason: 'GROQ_API_KEY missing or placeholder',
+      };
+    }
+
+    try {
+      const resp = await this.fetchWithTimeout(
+        'https://api.groq.com/openai/v1/chat/completions',
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            model: ImageSourceService.GROQ_CLASSIFIER_MODEL,
+            temperature: 0.2,
+            max_completion_tokens: 1400,
+            response_format: { type: 'json_object' },
+            messages: [
+              { role: 'system', content: systemPrompt },
+              { role: 'user', content: userPrompt },
+            ],
+          }),
+        },
+        ImageSourceService.GROQ_TIMEOUT_MS,
+      );
+
+      if (!resp.ok) {
+        const errBody = await resp.text().catch(() => '');
+        const reason = `Groq HTTP ${resp.status} (model=${ImageSourceService.GROQ_CLASSIFIER_MODEL}): ${errBody.slice(0, 200)}`;
+        if (resp.status === 429 || /rate_limit_exceeded/i.test(errBody)) {
+          this.groqCooldownUntil =
+            Date.now() + ImageSourceService.GROQ_COOLDOWN_MS;
+          this.logger.warn(
+            `Groq rate limit hit (HTTP ${resp.status}); skipping Groq for 90s`,
+          );
+        }
+        return { status: 'unavailable', reason };
+      }
+
+      const data = (await resp.json()) as {
+        choices?: Array<{ message?: { content?: string } }>;
+      };
+      const rawContent = data.choices?.[0]?.message?.content;
+      if (!rawContent) {
+        return {
+          status: 'unavailable',
+          reason: `Groq returned empty content (model=${ImageSourceService.GROQ_CLASSIFIER_MODEL})`,
+        };
+      }
+
+      const parsed = this.parseJsonObject(rawContent);
+      return this.evaluateAiParsedPool(parsed, candidates);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return {
+        status: 'unavailable',
+        reason: `Groq error: ${msg}`,
+      };
+    }
+  }
+
+  /**
+   * Stage 3: Zero-AI deterministic fallback when both Gemini and Groq are unavailable.
+   * Filters out non-content wiki titles and anime title matches, requires >= 4 clean
+   * candidates with valid thumbnails, sorts ascending by wiki article byte `length`
+   * (shorter stubs = HARD; longest comprehensive articles = EASY), and distributes ALL
+   * valid candidates across the 4 buckets (`>= 1` item per bucket).
+   */
+  private buildDeterministicFandomPool(
+    anime: Anime,
+    candidates: FandomImageCandidate[],
+  ): TieredImagePool | null {
+    const forbiddenTitleTokens = this.extractForbiddenTitleTokens(anime);
+    const seenTitles = new Set<string>();
+    const seenUrls = new Set<string>();
+    const clean: FandomImageCandidate[] = [];
+
+    for (const candidate of candidates) {
+      const title = candidate.title.trim();
+      const url = candidate.url.trim();
+      const normalizedTitle = title.toLowerCase();
+
+      if (!title || !url) continue;
+      if (seenTitles.has(normalizedTitle) || seenUrls.has(url)) continue;
+      if (
+        !this.isValidFandomCandidate(
+          title,
+          url,
+          undefined,
+          undefined,
+          forbiddenTitleTokens,
+        )
+      ) {
+        continue;
+      }
+
+      seenTitles.add(normalizedTitle);
+      seenUrls.add(url);
+      clean.push({
+        title,
+        url,
+        length:
+          Number.isFinite(candidate.length) && candidate.length > 0
+            ? candidate.length
+            : 0,
+      });
+    }
+
+    if (clean.length < 4) {
+      return null;
+    }
+
+    const sortedByLength = [...clean].sort(
+      (a, b) => a.length - b.length || a.title.localeCompare(b.title),
+    );
+
+    const buckets: TieredImagePoolBuckets = {
+      HARD: [],
+      MEDIUM_HARD: [],
+      MEDIUM: [],
+      EASY: [],
+    };
+
+    const total = sortedByLength.length;
+    for (let i = 0; i < total; i++) {
+      const tierIdx = Math.min(3, Math.floor((i * 4) / total));
+      const tier = STEP_TIERS[tierIdx];
+      const item = sortedByLength[i];
+      buckets[tier].push({
+        url: item.url,
+        label: item.title.slice(0, 120).trim(),
+      });
+    }
+
+    return {
+      version: 2,
+      buckets,
+    };
+  }
+
+  private evaluateAiParsedPool(
+    parsed: unknown,
+    candidates: FandomImageCandidate[],
+  ): AiClassificationResult {
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return {
+        status: 'unavailable',
+        reason: 'AI response JSON is not an object',
+      };
+    }
+
+    const rootObj = parsed as Record<string, unknown>;
+    const rawBuckets =
+      rootObj.buckets &&
+      typeof rootObj.buckets === 'object' &&
+      !Array.isArray(rootObj.buckets)
+        ? (rootObj.buckets as Record<string, unknown>)
+        : rootObj;
+
+    const hasExpectedTierArray = STEP_TIERS.some((tier) => {
+      const matchedKey = Object.keys(rawBuckets).find(
+        (k) => k.toUpperCase() === tier,
+      );
+      return Boolean(matchedKey && Array.isArray(rawBuckets[matchedKey]));
+    });
+
+    if (!hasExpectedTierArray) {
+      return {
+        status: 'unavailable',
+        reason: 'AI response missing expected difficulty bucket arrays',
+      };
+    }
+
+    const pool = this.buildValidatedPoolFromGemini(parsed, candidates);
+    if (!pool) {
+      return { status: 'insufficient' };
+    }
+    return { status: 'ok', pool };
   }
 
   private buildValidatedPoolFromGemini(
@@ -980,6 +1306,7 @@ export class ImageSourceService {
   ): boolean {
     if (!/^https?:\/\//i.test(url)) return false;
     if (BAD_PAGE_TITLE_PREFIXES.test(title)) return false;
+    if (BAD_PAGE_TITLE_CONTAINS.test(title)) return false;
 
     // Reject tiny thumbnails / icons
     if (typeof width === 'number' && width < 150) return false;
@@ -995,12 +1322,20 @@ export class ImageSourceService {
       .toLowerCase()
       .replace(/[^a-z0-9]/g, '');
     const normalizedPageTitle = title.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const normalizedTitleBase = title
+      .replace(/\s*\([^)]*\)\s*/g, ' ')
+      .replace(/\bwiki\b/gi, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '');
 
     for (const token of forbiddenTitleTokens) {
       if (normalizedFilename.includes(token)) {
         return false;
       }
-      if (normalizedPageTitle === token) {
+      if (
+        normalizedPageTitle === token ||
+        (normalizedTitleBase.length >= 4 && normalizedTitleBase === token)
+      ) {
         return false;
       }
     }

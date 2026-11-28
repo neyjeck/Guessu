@@ -19,6 +19,7 @@ export interface AnimeSearchResultItem {
 
 interface AnimeAutocompleteInputProps {
   onSelect?: (anime: AnimeSearchResultItem) => void;
+  onClear?: () => void;
   placeholder?: string;
   disabled?: boolean;
 }
@@ -106,6 +107,7 @@ function resolveDisplayTitles(
 
 export function AnimeAutocompleteInput({
   onSelect,
+  onClear,
   placeholder,
   disabled = false,
 }: AnimeAutocompleteInputProps) {
@@ -113,12 +115,29 @@ export function AnimeAutocompleteInput({
   const listboxId = useId();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const skipNextSearchRef = useRef(false);
+  const debounceTimerRef = useRef<number | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   const [query, setQuery] = useState('');
+  const [selectedAnime, setSelectedAnime] =
+    useState<AnimeSearchResultItem | null>(null);
+  const [selectedTitle, setSelectedTitle] = useState('');
   const [results, setResults] = useState<AnimeSearchResultItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState<number>(-1);
+
+  const cancelPendingSearch = () => {
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+  };
 
   // Close dropdown when clicking outside
   useEffect(() => {
@@ -137,7 +156,18 @@ export function AnimeAutocompleteInput({
 
   // Debounced (200ms) search calling GET /api/anime/search?q=...
   useEffect(() => {
+    cancelPendingSearch();
+
+    if (skipNextSearchRef.current) {
+      skipNextSearchRef.current = false;
+      return;
+    }
+
     const trimmed = query.trim();
+    if (selectedAnime && trimmed === selectedTitle) {
+      return;
+    }
+
     if (trimmed.length < 2) {
       setResults([]);
       setIsLoading(false);
@@ -147,7 +177,10 @@ export function AnimeAutocompleteInput({
     }
 
     const abortController = new AbortController();
-    const timer = window.setTimeout(async () => {
+    abortControllerRef.current = abortController;
+
+    debounceTimerRef.current = window.setTimeout(async () => {
+      debounceTimerRef.current = null;
       setIsLoading(true);
       try {
         const response = await apiClient.get<AnimeSearchResultItem[]>(
@@ -157,6 +190,9 @@ export function AnimeAutocompleteInput({
             signal: abortController.signal,
           },
         );
+        if (abortController.signal.aborted) {
+          return;
+        }
         setResults(response.data);
         setIsOpen(true);
         setActiveIndex(response.data.length > 0 ? 0 : -1);
@@ -172,21 +208,41 @@ export function AnimeAutocompleteInput({
     }, 200);
 
     return () => {
-      window.clearTimeout(timer);
-      abortController.abort();
+      cancelPendingSearch();
     };
-  }, [query]);
+  }, [query, selectedAnime, selectedTitle]);
 
   const handleSelect = (item: AnimeSearchResultItem) => {
+    cancelPendingSearch();
     const { primary } = resolveDisplayTitles(item, lang, query);
+    skipNextSearchRef.current = true;
+    setSelectedAnime(item);
+    setSelectedTitle(primary.trim());
     setQuery(primary);
+    setResults([]);
+    setIsLoading(false);
     setIsOpen(false);
     setActiveIndex(-1);
     onSelect?.(item);
   };
 
+  const handleInputChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    skipNextSearchRef.current = false;
+    if (selectedAnime !== null) {
+      setSelectedAnime(null);
+      setSelectedTitle('');
+      onClear?.();
+    }
+    setQuery(event.target.value);
+  };
+
   const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
-    if (!isOpen && results.length > 0 && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+    if (
+      !isOpen &&
+      !selectedAnime &&
+      results.length > 0 &&
+      (event.key === 'ArrowDown' || event.key === 'ArrowUp')
+    ) {
       setIsOpen(true);
       return;
     }
@@ -217,10 +273,16 @@ export function AnimeAutocompleteInput({
   };
 
   const clearInput = () => {
+    cancelPendingSearch();
+    skipNextSearchRef.current = false;
+    setSelectedAnime(null);
+    setSelectedTitle('');
     setQuery('');
     setResults([]);
+    setIsLoading(false);
     setIsOpen(false);
     setActiveIndex(-1);
+    onClear?.();
     inputRef.current?.focus();
   };
 
@@ -247,9 +309,9 @@ export function AnimeAutocompleteInput({
           }
           disabled={disabled}
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={handleInputChange}
           onFocus={() => {
-            if (query.trim().length >= 2 && results.length > 0) {
+            if (!selectedAnime && query.trim().length >= 2 && results.length > 0) {
               setIsOpen(true);
             }
           }}

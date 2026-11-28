@@ -109,6 +109,7 @@ export function ProfilePage() {
       return;
     }
 
+    const abortController = new AbortController();
     setIsSearchingAnime(true);
     const timer = window.setTimeout(async () => {
       try {
@@ -116,17 +117,27 @@ export function ProfilePage() {
           '/anime/search',
           {
             params: { q: trimmed, limit: 12 },
+            signal: abortController.signal,
           },
         );
-        setAnimeResults(res.data);
+        if (!abortController.signal.aborted) {
+          setAnimeResults(res.data);
+        }
       } catch {
-        setAnimeResults([]);
+        if (!abortController.signal.aborted) {
+          setAnimeResults([]);
+        }
       } finally {
-        setIsSearchingAnime(false);
+        if (!abortController.signal.aborted) {
+          setIsSearchingAnime(false);
+        }
       }
     }, 260);
 
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      abortController.abort();
+    };
   }, [animeQuery, animeModalOpen]);
 
   // Debounced character search for Favorite Characters Modal
@@ -139,6 +150,7 @@ export function ProfilePage() {
       return;
     }
 
+    const abortController = new AbortController();
     setIsSearchingChar(true);
     const timer = window.setTimeout(async () => {
       try {
@@ -146,17 +158,27 @@ export function ProfilePage() {
           '/anime/characters/search',
           {
             params: { q: trimmed },
+            signal: abortController.signal,
           },
         );
-        setCharResults(res.data);
+        if (!abortController.signal.aborted) {
+          setCharResults(res.data);
+        }
       } catch {
-        setCharResults([]);
+        if (!abortController.signal.aborted) {
+          setCharResults([]);
+        }
       } finally {
-        setIsSearchingChar(false);
+        if (!abortController.signal.aborted) {
+          setIsSearchingChar(false);
+        }
       }
     }, 280);
 
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      abortController.abort();
+    };
   }, [charQuery, charModalOpen]);
 
   if (!user) {
