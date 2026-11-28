@@ -587,7 +587,11 @@ export class AnimeEnrichmentService {
     return null;
   }
 
-  private buildFandomSlugs(
+  /**
+   * Builds candidate Fandom wiki subdomain slugs from an anime's English and Romaji titles.
+   * Public so downstream modules (e.g. ImageSourceService) can reuse Fandom wiki discovery.
+   */
+  buildFandomSlugs(
     titleEn: string | null,
     titleRomaji: string | null,
   ): string[] {
@@ -604,7 +608,7 @@ export class AnimeEnrichmentService {
         candidates.push(dashed);
       }
     }
-    return candidates.slice(0, 2);
+    return candidates.slice(0, 4);
   }
 
   private extractTriviaFromFandomHtml(html: string): string[] {

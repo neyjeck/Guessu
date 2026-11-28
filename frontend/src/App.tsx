@@ -4,6 +4,7 @@ import {
   Award,
   Flame,
   Gamepad2,
+  Image as ImageIcon,
   LogIn,
   LogOut,
   MailCheck,
@@ -16,11 +17,12 @@ import {
 import { AuthModal, AuthTab } from './components/AuthModal';
 import { useAuth } from './context/AuthContext';
 import { useLanguage } from './context/LanguageContext';
+import { ImageGameTest } from './pages/ImageGameTest';
 import { ProfilePage } from './pages/ProfilePage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SoloGameTest, UserGameStats } from './pages/SoloGameTest';
 
-export type NavSection = 'play' | 'profile' | 'settings';
+export type NavSection = 'play' | 'image-game' | 'profile' | 'settings';
 
 export function App() {
   const { user, isLoading, authError, logout } = useAuth();
@@ -82,6 +84,14 @@ export function App() {
             >
               <Gamepad2 size={16} />
               <span>{t.navPlay}</span>
+            </button>
+            <button
+              type="button"
+              className={`nav-tab-btn ${activeSection === 'image-game' ? 'active' : ''}`}
+              onClick={() => setActiveSection('image-game')}
+            >
+              <ImageIcon size={16} />
+              <span>Image Mode</span>
             </button>
             <button
               type="button"
@@ -227,17 +237,26 @@ export function App() {
             </div>
           ))}
 
-        {/* Play View: kept mounted when logged in so switching tabs preserves the active round */}
+        {/* Play & Image Mode Views: kept mounted when logged in so switching tabs preserves active rounds */}
         {user ? (
-          <div
-            style={{
-              display: activeSection === 'play' ? 'block' : 'none',
-            }}
-          >
-            <SoloGameTest onStatsUpdate={(stats) => setLiveStats(stats)} />
-          </div>
+          <>
+            <div
+              style={{
+                display: activeSection === 'play' ? 'block' : 'none',
+              }}
+            >
+              <SoloGameTest onStatsUpdate={(stats) => setLiveStats(stats)} />
+            </div>
+            <div
+              style={{
+                display: activeSection === 'image-game' ? 'block' : 'none',
+              }}
+            >
+              <ImageGameTest onStatsUpdate={(stats) => setLiveStats(stats)} />
+            </div>
+          </>
         ) : (
-          activeSection === 'play' && (
+          (activeSection === 'play' || activeSection === 'image-game') && (
             <div className="guest-auth-card">
               <Sparkles size={32} className="guest-auth-icon" />
               <h2>{t.authPromptTitle}</h2>
