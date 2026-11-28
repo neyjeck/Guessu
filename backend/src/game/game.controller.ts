@@ -46,4 +46,13 @@ export class GameController {
   async giveUp(@Req() req: AuthenticatedRequest): Promise<SoloGameResponse> {
     return this.gameService.giveUpSoloRound(req.user.id);
   }
+
+  @Post('language')
+  @HttpCode(HttpStatus.OK)
+  async switchLanguage(
+    @Req() req: AuthenticatedRequest,
+    @Body() dto: StartGameDto,
+  ): Promise<SoloGameResponse> {
+    return this.gameService.switchSoloRoundLanguage(req.user.id, dto);
+  }
 }

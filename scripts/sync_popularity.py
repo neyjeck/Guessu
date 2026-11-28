@@ -596,7 +596,14 @@ def sync_top_popularity(
             per_page=per_page,
             delay_seconds=delay_seconds,
         )
-        return apply_popularity_updates(database_url, entries)
+        result = apply_popularity_updates(database_url, entries)
+        try:
+            from mark_all_sequels import mark_all_sequels_in_db
+
+            mark_all_sequels_in_db(database_url)
+        except Exception as exc:
+            print(f"[PopularitySync] Warning: full-catalog sequel pass failed: {exc}")
+        return result
     finally:
         if own_session:
             active_session.close()

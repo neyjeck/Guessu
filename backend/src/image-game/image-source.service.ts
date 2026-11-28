@@ -1,13 +1,19 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Anime, Prisma } from '@prisma/client';
+import {
+  DEFAULT_GEMINI_MODEL,
+  resolveGeminiModel,
+} from '../ai/gemini-model.util';
 import { AnimeEnrichmentService } from '../anime/anime-enrichment.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
 import {
   ImageDifficultyTier,
   ImageGameCategory,
-  ImagePackItem,
+  ImagePoolEntry,
+  TieredImagePool,
+  TieredImagePoolBuckets,
 } from './dto/image-game.dto';
 
 interface AniListCharacterNode {
@@ -47,7 +53,7 @@ query ($anilistId: Int) {
 }
 `;
 
-const STEP_TIERS: readonly [
+export const STEP_TIERS: readonly [
   ImageDifficultyTier,
   ImageDifficultyTier,
   ImageDifficultyTier,
@@ -96,12 +102,10 @@ export class ImageSourceService {
   private static readonly NEGATIVE_CACHE_TTL_SECONDS = 24 * 60 * 60; // 24 hours
   private static readonly EXTERNAL_TIMEOUT_MS = 6_000;
   private static readonly GEMINI_TIMEOUT_MS = 18_000;
+  private static readonly MAX_FANDOM_CANDIDATES = 25;
   private static readonly USER_AGENT =
     'AnimeGuesserImageSource/1.0 (https://github.com/anime-guesser)';
-  private static readonly GEMINI_FALLBACK_MODELS = [
-    'gemini-3.8-flash',
-    'gemini-2.5-flash',
-  ];
+  private static readonly GEMINI_FALLBACK_MODELS = [DEFAULT_GEMINI_MODEL];
 
   constructor(
     private readonly prisma: PrismaService,
@@ -111,17 +115,21 @@ export class ImageSourceService {
   ) {}
 
   /**
-   * Returns a cached 4-image pack from PostgreSQL (`AnimeImagePack`) or lazily sources,
-   * ranks (Step 1 HARD -> Step 4 EASY), and persists one for the given anime + category.
+   * Returns a cached `version: 2` tiered image pool from PostgreSQL (`AnimeImagePack`)
+   * or lazily sources, classifies into `HARD` / `MEDIUM_HARD` / `MEDIUM` / `EASY` buckets,
+   * and persists one for the given anime + category.
    *
-   * Returns `null` if the anime cannot yield 4 valid images and records a 24h negative
+   * Legacy flat 4-item arrays (`Array.isArray(pack.items)`) are treated as stale and
+   * lazily rebuilt into the `version: 2` tiered pool format.
+   *
+   * Returns `null` if the anime cannot yield >= 4 valid images and records a 24h negative
    * cache key in Redis (`img_pack_skip:<animeId>:<category>`) so the game loop skips it.
    */
-  async getOrCreateImagePack(
+  async getOrCreateImagePool(
     anime: Anime,
     category: ImageGameCategory,
-  ): Promise<ImagePackItem[] | null> {
-    // 1. Check PostgreSQL cache first
+  ): Promise<TieredImagePool | null> {
+    // 1. Check PostgreSQL cache first (legacy flat arrays are treated as stale and rebuilt)
     const cached = await this.prisma.animeImagePack.findUnique({
       where: {
         animeId_category: {
@@ -132,10 +140,13 @@ export class ImageSourceService {
     });
 
     if (cached) {
-      const parsed = this.validateStoredItems(cached.items);
+      const parsed = this.validateStoredPool(cached.items);
       if (parsed) {
         return parsed;
       }
+      this.logger.debug(
+        `Rebuilding stale/legacy AnimeImagePack into version:2 pool for animeId=${anime.id} category=${category}`,
+      );
     }
 
     // 2. Check Redis 24h negative skip cache
@@ -144,8 +155,8 @@ export class ImageSourceService {
       return null;
     }
 
-    // 3. Source & rank 4 items
-    let items: ImagePackItem[] | null = null;
+    // 3. Source & classify all valid candidates into the 4 difficulty buckets
+    let pool: TieredImagePool | null = null;
     let shouldNegativeCache = true;
 
     try {
@@ -154,22 +165,22 @@ export class ImageSourceService {
         category === 'female' ||
         category === 'male'
       ) {
-        items = await this.sourceCharactersFromAniList(anime, category);
+        pool = await this.sourceCharacterPoolFromAniList(anime, category);
       } else {
-        const result = await this.sourceFromFandomAndGemini(anime, category);
-        items = result.items;
+        const result = await this.sourceFandomPoolWithGemini(anime, category);
+        pool = result.pool;
         shouldNegativeCache = result.shouldNegativeCache;
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       this.logger.warn(
-        `Image sourcing failed for animeId=${anime.id} category=${category}: ${msg}`,
+        `Image pool sourcing failed for animeId=${anime.id} category=${category}: ${msg}`,
       );
       shouldNegativeCache = false;
-      items = null;
+      pool = null;
     }
 
-    if (items && items.length === 4) {
+    if (pool) {
       try {
         await this.prisma.animeImagePack.upsert({
           where: {
@@ -181,19 +192,19 @@ export class ImageSourceService {
           create: {
             animeId: anime.id,
             category,
-            items: items as unknown as Prisma.InputJsonValue,
+            items: pool as unknown as Prisma.InputJsonValue,
           },
           update: {
-            items: items as unknown as Prisma.InputJsonValue,
+            items: pool as unknown as Prisma.InputJsonValue,
           },
         });
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         this.logger.warn(
-          `Failed to persist AnimeImagePack for animeId=${anime.id} category=${category}: ${msg}`,
+          `Failed to persist AnimeImagePack pool for animeId=${anime.id} category=${category}: ${msg}`,
         );
       }
-      return items;
+      return pool;
     }
 
     if (shouldNegativeCache) {
@@ -204,13 +215,14 @@ export class ImageSourceService {
   }
 
   /**
-   * Sources characters from AniList GraphQL API for `characters`, `female`, or `male`
-   * categories and selects 4 distinct characters ranked strictly from Hard to Easy.
+   * Fetches up to 50 valid characters from AniList GraphQL API for `characters`, `female`,
+   * or `male` categories, sorts them by obscurity (`role` weight + `favourites` ascending),
+   * and distributes ALL valid candidates across the 4 difficulty buckets (`>= 1` per bucket).
    */
-  private async sourceCharactersFromAniList(
+  private async sourceCharacterPoolFromAniList(
     anime: Anime,
     category: 'characters' | 'female' | 'male',
-  ): Promise<ImagePackItem[] | null> {
+  ): Promise<TieredImagePool | null> {
     if (!anime.anilistId) {
       return null;
     }
@@ -262,6 +274,7 @@ export class ImageSourceService {
 
     const seenIds = new Set<number>();
     const seenUrls = new Set<string>();
+    const seenNames = new Set<string>();
     const validCharacters: AniListCharacterNode[] = [];
 
     for (const edge of edges) {
@@ -287,12 +300,18 @@ export class ImageSourceService {
       if (category === 'male' && gender?.toLowerCase() !== 'male') {
         continue;
       }
-      if (seenIds.has(id) || seenUrls.has(imageUrl)) {
+      const normalizedName = name.toLowerCase();
+      if (
+        seenIds.has(id) ||
+        seenUrls.has(imageUrl) ||
+        seenNames.has(normalizedName)
+      ) {
         continue;
       }
 
       seenIds.add(id);
       seenUrls.add(imageUrl);
+      seenNames.add(normalizedName);
       validCharacters.push({
         id,
         name,
@@ -301,146 +320,85 @@ export class ImageSourceService {
         favourites,
         imageUrl,
       });
+
+      if (validCharacters.length >= 50) {
+        break;
+      }
     }
 
     if (validCharacters.length < 4) {
       return null;
     }
 
-    const selected = this.selectFourCharactersHardToEasy(validCharacters);
-    if (!selected) {
-      return null;
-    }
-
-    return selected.map((char, idx) => ({
-      step: (idx + 1) as 1 | 2 | 3 | 4,
-      tier: STEP_TIERS[idx],
-      url: char.imageUrl,
-      label: char.name,
-    }));
+    return this.distributeCharactersIntoTieredPool(validCharacters);
   }
 
   /**
-   * Selects 4 distinct characters ordered strictly from Hard (obscure) to Easy (iconic):
-   *  - Step 1 (HARD): BACKGROUND character or lowest-favourites character
-   *  - Step 2 (MEDIUM_HARD): lower-popularity SUPPORTING character
-   *  - Step 3 (MEDIUM): well-known SUPPORTING or secondary MAIN character
-   *  - Step 4 (EASY): highest-favourites MAIN protagonist
+   * Sorts all valid characters by obscurity (role weight + favourites ascending,
+   * from most obscure BACKGROUND to most iconic MAIN) and distributes ALL of them
+   * across `HARD`, `MEDIUM_HARD`, `MEDIUM`, and `EASY` (guaranteeing >= 1 per bucket).
    */
-  private selectFourCharactersHardToEasy(
+  private distributeCharactersIntoTieredPool(
     characters: AniListCharacterNode[],
-  ):
-    | [
-        AniListCharacterNode,
-        AniListCharacterNode,
-        AniListCharacterNode,
-        AniListCharacterNode,
-      ]
-    | null {
+  ): TieredImagePool | null {
     if (characters.length < 4) {
       return null;
     }
 
     const roleWeight = (role: string): number => {
-      if (role === 'MAIN') return 3;
-      if (role === 'SUPPORTING') return 2;
-      return 1; // BACKGROUND or other
+      if (role === 'MAIN') return 2;
+      if (role === 'SUPPORTING') return 1;
+      return 0; // BACKGROUND or other
     };
 
-    const pickedIds = new Set<number>();
-    const pick = (candidate: AniListCharacterNode | undefined): AniListCharacterNode | null => {
-      if (!candidate || pickedIds.has(candidate.id)) return null;
-      pickedIds.add(candidate.id);
-      return candidate;
-    };
-
-    const mainsDesc = characters
-      .filter((c) => c.role === 'MAIN')
-      .sort((a, b) => b.favourites - a.favourites);
-
-    const supportingsDesc = characters
-      .filter((c) => c.role === 'SUPPORTING')
-      .sort((a, b) => b.favourites - a.favourites);
-
-    const backgroundsAsc = characters
-      .filter((c) => c.role === 'BACKGROUND')
-      .sort((a, b) => a.favourites - b.favourites);
-
-    const allDesc = [...characters].sort(
-      (a, b) =>
-        b.favourites - a.favourites ||
-        roleWeight(b.role) - roleWeight(a.role),
-    );
-    const allAsc = [...characters].sort(
+    const sortedByObscurity = [...characters].sort(
       (a, b) =>
         roleWeight(a.role) - roleWeight(b.role) ||
-        a.favourites - b.favourites,
+        a.favourites - b.favourites ||
+        a.id - b.id,
     );
 
-    // Step 4 (EASY): highest-favourites MAIN protagonist (fallback: highest-favourites overall)
-    const step4 = pick(mainsDesc[0] ?? allDesc[0]);
-    if (!step4) return null;
+    const buckets: TieredImagePoolBuckets = {
+      HARD: [],
+      MEDIUM_HARD: [],
+      MEDIUM: [],
+      EASY: [],
+    };
 
-    // Step 1 (HARD): lowest-favourites BACKGROUND character (fallback: most obscure remaining)
-    const step1Candidate =
-      backgroundsAsc.find((c) => !pickedIds.has(c.id)) ??
-      allAsc.find((c) => !pickedIds.has(c.id));
-    const step1 = pick(step1Candidate);
-    if (!step1) return null;
-
-    // Step 3 (MEDIUM): well-known SUPPORTING or secondary MAIN character
-    const remainingMainAndSupportDesc = [
-      ...mainsDesc.filter((c) => !pickedIds.has(c.id)),
-      ...supportingsDesc.filter((c) => !pickedIds.has(c.id)),
-    ].sort((a, b) => b.favourites - a.favourites);
-
-    const step3Candidate =
-      remainingMainAndSupportDesc[0] ??
-      allDesc.find((c) => !pickedIds.has(c.id));
-    const step3 = pick(step3Candidate);
-    if (!step3) return null;
-
-    // Step 2 (MEDIUM_HARD): lower-popularity SUPPORTING character
-    const remainingSupportAsc = supportingsDesc
-      .filter((c) => !pickedIds.has(c.id))
-      .reverse(); // ascending favourites
-
-    let step2Candidate: AniListCharacterNode | undefined;
-    if (remainingSupportAsc.length > 0) {
-      // Pick from the lower popularity band of supporting characters
-      const targetIdx = Math.floor(remainingSupportAsc.length * 0.25);
-      step2Candidate = remainingSupportAsc[targetIdx] ?? remainingSupportAsc[0];
-    } else {
-      step2Candidate = allAsc.find((c) => !pickedIds.has(c.id));
-    }
-    const step2 = pick(step2Candidate);
-    if (!step2) return null;
-
-    // Ensure Step 2 is not more famous than Step 3
-    if (step2.favourites > step3.favourites) {
-      return [step1, step3, step2, step4];
+    const total = sortedByObscurity.length;
+    for (let i = 0; i < total; i++) {
+      const tierIdx = Math.min(3, Math.floor((i * 4) / total));
+      const tier = STEP_TIERS[tierIdx];
+      const char = sortedByObscurity[i];
+      buckets[tier].push({
+        url: char.imageUrl,
+        label: char.name,
+      });
     }
 
-    return [step1, step2, step3, step4];
+    return {
+      version: 2,
+      buckets,
+    };
   }
 
   /**
-   * Sources `locations` or `powers` image candidates from the anime's Fandom wiki
-   * (reusing Fandom slug discovery from `AnimeEnrichmentService`) and asks Gemini
-   * to pick 4 distinct, valid entries ranked strictly from Hard to Easy.
+   * Sources up to 25 valid `{ title, url }` candidates for `locations` or `powers`
+   * from the anime's Fandom wiki and calls Gemini (`gemini-3.8-flash`) ONCE to filter
+   * and classify ALL valid candidates into the 4 difficulty buckets (`>= 1` per bucket).
    */
-  private async sourceFromFandomAndGemini(
+  private async sourceFandomPoolWithGemini(
     anime: Anime,
     category: 'locations' | 'powers',
-  ): Promise<{ items: ImagePackItem[] | null; shouldNegativeCache: boolean }> {
+  ): Promise<{ pool: TieredImagePool | null; shouldNegativeCache: boolean }> {
     const slugs = this.collectCandidateFandomSlugs(anime);
     if (slugs.length === 0) {
-      return { items: null, shouldNegativeCache: true };
+      return { pool: null, shouldNegativeCache: true };
     }
 
     const activeSlug = await this.discoverLiveFandomSlug(slugs);
     if (!activeSlug) {
-      return { items: null, shouldNegativeCache: true };
+      return { pool: null, shouldNegativeCache: true };
     }
 
     const candidates = await this.fetchFandomCategoryCandidates(
@@ -450,21 +408,24 @@ export class ImageSourceService {
     );
 
     if (candidates.length < 4) {
-      return { items: null, shouldNegativeCache: true };
+      return { pool: null, shouldNegativeCache: true };
     }
 
-    const cappedCandidates = candidates.slice(0, 20);
-    const ranked = await this.rankCandidatesWithGemini(
+    const cappedCandidates = candidates.slice(
+      0,
+      ImageSourceService.MAX_FANDOM_CANDIDATES,
+    );
+    const pool = await this.classifyCandidatesWithGemini(
       anime,
       category,
       cappedCandidates,
     );
 
-    if (!ranked) {
-      return { items: null, shouldNegativeCache: true };
+    if (!pool) {
+      return { pool: null, shouldNegativeCache: true };
     }
 
-    return { items: ranked, shouldNegativeCache: false };
+    return { pool, shouldNegativeCache: false };
   }
 
   private collectCandidateFandomSlugs(anime: Anime): string[] {
@@ -591,6 +552,9 @@ export class ImageSourceService {
       >,
     ) => {
       for (const page of Object.values(pages)) {
+        if (candidates.length >= ImageSourceService.MAX_FANDOM_CANDIDATES) {
+          break;
+        }
         const title = page.title?.trim();
         const thumbUrl = page.thumbnail?.source?.trim();
         const width = page.thumbnail?.width;
@@ -663,11 +627,11 @@ export class ImageSourceService {
       if (settled.status === 'fulfilled' && settled.value) {
         addPages(settled.value);
       }
-      if (candidates.length >= 25) break;
+      if (candidates.length >= ImageSourceService.MAX_FANDOM_CANDIDATES) break;
     }
 
-    // Fallback search within the same wiki if category pages yielded fewer than 6 candidates
-    if (candidates.length < 6) {
+    // Fallback search within the same wiki if category pages yielded fewer than 8 candidates
+    if (candidates.length < 8) {
       try {
         const fallbackQuery = keywords.slice(0, 5).join(' OR ');
         const params = new URLSearchParams({
@@ -675,7 +639,7 @@ export class ImageSourceService {
           generator: 'search',
           gsrsearch: fallbackQuery,
           gsrnamespace: '0',
-          gsrlimit: '20',
+          gsrlimit: '25',
           prop: 'pageimages',
           piprop: 'thumbnail',
           pithumbsize: '700',
@@ -720,24 +684,22 @@ export class ImageSourceService {
   }
 
   /**
-   * Passes up to 20 Fandom `{ title, url }` candidates to Gemini and asks it to pick
-   * 4 distinct, authentic entries for the category ranked strictly Hard -> Easy.
+   * Passes up to 25 Fandom `{ title, url }` candidates to Gemini (`gemini-3.8-flash`)
+   * in a single call to filter and classify ALL authentic entries into the 4 difficulty buckets.
    */
-  private async rankCandidatesWithGemini(
+  private async classifyCandidatesWithGemini(
     anime: Anime,
     category: 'locations' | 'powers',
     candidates: FandomImageCandidate[],
-  ): Promise<ImagePackItem[] | null> {
+  ): Promise<TieredImagePool | null> {
     const apiKey = this.configService.get<string>('GEMINI_API_KEY')?.trim();
     if (!apiKey || apiKey.startsWith('your_')) {
       throw new Error(
-        'GEMINI_API_KEY is missing or placeholder; cannot rank Fandom image candidates',
+        'GEMINI_API_KEY is missing or placeholder; cannot classify Fandom image candidates',
       );
     }
 
-    const configuredModel =
-      this.configService.get<string>('GEMINI_MODEL')?.trim() ||
-      'gemini-3.8-flash';
+    const configuredModel = resolveGeminiModel(this.configService);
     const candidateModels = Array.from(
       new Set([configuredModel, ...ImageSourceService.GEMINI_FALLBACK_MODELS]),
     );
@@ -746,20 +708,20 @@ export class ImageSourceService {
       anime.titleEn ?? anime.titleRomaji ?? `Anime #${anime.id}`;
     const categoryDescription =
       category === 'locations'
-        ? 'iconic LOCATIONS, PLACES, SETTINGS, CITIES, or LANDMARKS (reject characters, episodes, or meta pages)'
-        : 'iconic POWERS, ABILITIES, TECHNIQUES, MAGIC, WEAPONS, JUTSU, QUIRKS, STANDS, DEVIL FRUITS, or SPELLS (reject characters, episodes, or meta pages)';
+        ? 'authentic LOCATIONS, PLACES, SETTINGS, CITIES, or LANDMARKS (strictly reject characters, episodes, volumes, or meta pages)'
+        : 'authentic POWERS, ABILITIES, TECHNIQUES, MAGIC, WEAPONS, JUTSU, QUIRKS, STANDS, DEVIL FRUITS, or SPELLS (strictly reject characters, episodes, volumes, or meta pages)';
 
     const systemPrompt = [
       'You are an anime trivia game curator.',
-      `Select exactly 4 DISTINCT, authentic entries from the provided candidate list that genuinely belong to the category "${category}": ${categoryDescription}.`,
-      'Rank the 4 selected entries STRICTLY from HARD (obscure/minor) to EASY (most iconic/recognizable):',
-      '- step 1 (HARD): obscure, minor, or rarely seen entry',
-      '- step 2 (MEDIUM_HARD): moderately obscure or mid-tier entry',
-      '- step 3 (MEDIUM): well-known entry recognizable by fans',
-      '- step 4 (EASY): the most iconic, flagship, instantly recognizable entry',
+      `Filter the provided candidate list to keep ALL authentic entries that genuinely belong to the category "${category}": ${categoryDescription}.`,
+      'Classify ALL kept valid entries into 4 difficulty buckets (each candidate index used at most once, guaranteeing at least 1 entry per bucket whenever >= 4 valid candidates exist):',
+      '- HARD: obscure, minor, or rarely seen entries',
+      '- MEDIUM_HARD: moderately obscure or mid-tier entries',
+      '- MEDIUM: well-known entries recognizable by fans',
+      '- EASY: the most iconic, flagship, instantly recognizable entries',
       'Return STRICT JSON ONLY in this exact format:',
-      '{"selected":[{"step":1,"tier":"HARD","index":0,"label":"Clean Name"},{"step":2,"tier":"MEDIUM_HARD","index":1,"label":"Clean Name"},{"step":3,"tier":"MEDIUM","index":2,"label":"Clean Name"},{"step":4,"tier":"EASY","index":3,"label":"Clean Name"}]}',
-      'If fewer than 4 candidates genuinely match the category, return {"selected":[]}.',
+      '{"buckets":{"HARD":[{"index":0,"label":"Clean Name"}],"MEDIUM_HARD":[{"index":1,"label":"Clean Name"}],"MEDIUM":[{"index":2,"label":"Clean Name"}],"EASY":[{"index":3,"label":"Clean Name"}]}}',
+      'If fewer than 4 candidates genuinely match the category, return {"buckets":{"HARD":[],"MEDIUM_HARD":[],"MEDIUM":[],"EASY":[]}}.',
       'NEVER invent new indices or URLs. Use only valid candidate indices from the list.',
     ].join('\n');
 
@@ -799,7 +761,7 @@ export class ImageSourceService {
               ],
               generationConfig: {
                 temperature: 0.2,
-                maxOutputTokens: 700,
+                maxOutputTokens: 1400,
                 responseMimeType: 'application/json',
               },
             }),
@@ -834,7 +796,7 @@ export class ImageSourceService {
         }
 
         const parsed = this.parseJsonObject(rawText);
-        return this.buildValidatedPackFromGemini(parsed, candidates);
+        return this.buildValidatedPoolFromGemini(parsed, candidates);
       } catch (err) {
         lastError = err instanceof Error ? err : new Error(String(err));
       }
@@ -846,54 +808,139 @@ export class ImageSourceService {
     return null;
   }
 
-  private buildValidatedPackFromGemini(
+  private buildValidatedPoolFromGemini(
     parsed: unknown,
     candidates: FandomImageCandidate[],
-  ): ImagePackItem[] | null {
-    if (!parsed || typeof parsed !== 'object') {
+  ): TieredImagePool | null {
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       return null;
     }
 
-    const rawSelected = (parsed as { selected?: unknown }).selected;
-    if (!Array.isArray(rawSelected) || rawSelected.length !== 4) {
-      return null;
-    }
+    const rootObj = parsed as Record<string, unknown>;
+    const rawBuckets =
+      rootObj.buckets &&
+      typeof rootObj.buckets === 'object' &&
+      !Array.isArray(rootObj.buckets)
+        ? (rootObj.buckets as Record<string, unknown>)
+        : rootObj;
 
     const usedIndices = new Set<number>();
-    const items: ImagePackItem[] = [];
+    const usedUrls = new Set<string>();
+    const usedLabels = new Set<string>();
 
-    for (let i = 0; i < 4; i++) {
-      const entry = rawSelected[i] as Record<string, unknown> | null;
-      if (!entry || typeof entry !== 'object') {
-        return null;
+    const buckets: TieredImagePoolBuckets = {
+      HARD: [],
+      MEDIUM_HARD: [],
+      MEDIUM: [],
+      EASY: [],
+    };
+
+    for (const tier of STEP_TIERS) {
+      const matchedKey = Object.keys(rawBuckets).find(
+        (k) => k.toUpperCase() === tier,
+      );
+      const rawList = matchedKey ? rawBuckets[matchedKey] : [];
+      if (!Array.isArray(rawList)) {
+        continue;
       }
 
-      const idx = Number(entry.index);
-      if (
-        !Number.isInteger(idx) ||
-        idx < 0 ||
-        idx >= candidates.length ||
-        usedIndices.has(idx)
-      ) {
-        return null;
+      for (const rawEntry of rawList) {
+        let idx = -1;
+        let labelOverride = '';
+
+        if (typeof rawEntry === 'number') {
+          idx = rawEntry;
+        } else if (
+          rawEntry &&
+          typeof rawEntry === 'object' &&
+          !Array.isArray(rawEntry)
+        ) {
+          const rec = rawEntry as Record<string, unknown>;
+          idx = Number(rec.index);
+          if (typeof rec.label === 'string' && rec.label.trim().length > 0) {
+            labelOverride = rec.label.trim();
+          }
+        }
+
+        if (
+          !Number.isInteger(idx) ||
+          idx < 0 ||
+          idx >= candidates.length ||
+          usedIndices.has(idx)
+        ) {
+          continue;
+        }
+
+        const candidate = candidates[idx];
+        const label = (labelOverride || candidate.title).slice(0, 120).trim();
+        const normalizedLabel = label.toLowerCase();
+
+        if (
+          !label ||
+          usedUrls.has(candidate.url) ||
+          usedLabels.has(normalizedLabel)
+        ) {
+          continue;
+        }
+
+        usedIndices.add(idx);
+        usedUrls.add(candidate.url);
+        usedLabels.add(normalizedLabel);
+        buckets[tier].push({
+          url: candidate.url,
+          label,
+        });
       }
-      usedIndices.add(idx);
-
-      const candidate = candidates[idx];
-      const rawLabel =
-        typeof entry.label === 'string' && entry.label.trim().length > 0
-          ? entry.label.trim()
-          : candidate.title;
-
-      items.push({
-        step: (i + 1) as 1 | 2 | 3 | 4,
-        tier: STEP_TIERS[i],
-        url: candidate.url,
-        label: rawLabel.slice(0, 120),
-      });
     }
 
-    return items;
+    const totalItems = STEP_TIERS.reduce(
+      (sum, tier) => sum + buckets[tier].length,
+      0,
+    );
+    if (totalItems < 4) {
+      return null;
+    }
+
+    // Guarantee >= 1 item per bucket by borrowing from the closest adjacent bucket with > 1 item
+    for (let i = 0; i < STEP_TIERS.length; i++) {
+      const tier = STEP_TIERS[i];
+      if (buckets[tier].length > 0) continue;
+
+      let donorIdx = -1;
+      for (let dist = 1; dist < STEP_TIERS.length; dist++) {
+        if (i - dist >= 0 && buckets[STEP_TIERS[i - dist]].length > 1) {
+          donorIdx = i - dist;
+          break;
+        }
+        if (
+          i + dist < STEP_TIERS.length &&
+          buckets[STEP_TIERS[i + dist]].length > 1
+        ) {
+          donorIdx = i + dist;
+          break;
+        }
+      }
+
+      if (donorIdx === -1) {
+        return null;
+      }
+
+      const donorBucket = buckets[STEP_TIERS[donorIdx]];
+      const moved =
+        donorIdx < i ? donorBucket.pop() : donorBucket.shift();
+      if (moved) {
+        buckets[tier].push(moved);
+      }
+    }
+
+    if (STEP_TIERS.some((tier) => buckets[tier].length === 0)) {
+      return null;
+    }
+
+    return {
+      version: 2,
+      buckets,
+    };
   }
 
   private parseJsonObject(rawText: string): unknown {
@@ -995,30 +1042,67 @@ export class ImageSourceService {
     return Array.from(tokens);
   }
 
-  private validateStoredItems(raw: Prisma.JsonValue): ImagePackItem[] | null {
-    if (!Array.isArray(raw) || raw.length !== 4) {
+  /**
+   * Validates that stored `AnimeImagePack.items` matches the `version: 2` tiered pool format.
+   * Any legacy flat 4-item array (`Array.isArray(raw)`) returns `null` so it is lazily rebuilt.
+   */
+  private validateStoredPool(raw: Prisma.JsonValue): TieredImagePool | null {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
       return null;
     }
-    const items: ImagePackItem[] = [];
-    for (let i = 0; i < 4; i++) {
-      const entry = raw[i];
-      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
-        return null;
-      }
-      const rec = entry as Record<string, unknown>;
-      const url = typeof rec.url === 'string' ? rec.url.trim() : '';
-      const label = typeof rec.label === 'string' ? rec.label.trim() : '';
-      if (!url || !label) {
-        return null;
-      }
-      items.push({
-        step: (i + 1) as 1 | 2 | 3 | 4,
-        tier: STEP_TIERS[i],
-        url,
-        label,
-      });
+
+    const rec = raw as Record<string, unknown>;
+    if (rec.version !== 2) {
+      return null;
     }
-    return items;
+
+    const rawBuckets = rec.buckets;
+    if (
+      !rawBuckets ||
+      typeof rawBuckets !== 'object' ||
+      Array.isArray(rawBuckets)
+    ) {
+      return null;
+    }
+
+    const bucketsRec = rawBuckets as Record<string, unknown>;
+    const buckets: TieredImagePoolBuckets = {
+      HARD: [],
+      MEDIUM_HARD: [],
+      MEDIUM: [],
+      EASY: [],
+    };
+
+    for (const tier of STEP_TIERS) {
+      const list = bucketsRec[tier];
+      if (!Array.isArray(list) || list.length === 0) {
+        return null;
+      }
+
+      const validEntries: ImagePoolEntry[] = [];
+      for (const item of list) {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) {
+          continue;
+        }
+        const entry = item as Record<string, unknown>;
+        const url = typeof entry.url === 'string' ? entry.url.trim() : '';
+        const label = typeof entry.label === 'string' ? entry.label.trim() : '';
+        if (url && label) {
+          validEntries.push({ url, label });
+        }
+      }
+
+      if (validEntries.length === 0) {
+        return null;
+      }
+
+      buckets[tier] = validEntries;
+    }
+
+    return {
+      version: 2,
+      buckets,
+    };
   }
 
   private buildSkipKey(animeId: number, category: ImageGameCategory): string {

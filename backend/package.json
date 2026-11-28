@@ -21,7 +21,8 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:seed": "prisma db seed",
     "catalog:import": "python3 ../scripts/import_full_catalog.py",
-    "catalog:sync-popularity": "python3 ../scripts/sync_popularity.py"
+    "catalog:sync-popularity": "python3 ../scripts/sync_popularity.py",
+    "catalog:mark-sequels": "python3 ../scripts/mark_all_sequels.py"
   },
   "prisma": {
     "seed": "ts-node prisma/seed.ts"

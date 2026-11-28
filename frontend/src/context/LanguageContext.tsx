@@ -5,8 +5,31 @@ export type AppLanguage = 'uk' | 'en' | 'ru';
 export interface TranslationDictionary {
   brandTitle: string;
   navPlay: string;
+  navImageMode: string;
   navProfile: string;
   navSettings: string;
+  switchingClueLang: string;
+  imgCategoryCharacters: string;
+  imgCategoryFemale: string;
+  imgCategoryMale: string;
+  imgCategoryLocations: string;
+  imgCategoryPowers: string;
+  imgStreakLabel: string;
+  imgStartNextBtn: string;
+  imgLoadingPrefix: string;
+  imgEmptyPrompt: string;
+  imgLockedLabel: string;
+  imgNextBtn: string;
+  imgSurrenderBtn: string;
+  imgWrongGuessesTitle: string;
+  imgWonPrefix: string;
+  imgNextRoundBtn: string;
+  imgSearchLabelPrefix: string;
+  imgStepLabel: string;
+  imgTierHard: string;
+  imgTierMediumHard: string;
+  imgTierMedium: string;
+  imgTierEasy: string;
   streakLabel: string;
   bestStreakLabel: string;
   ratingLabel: string;
@@ -108,8 +131,32 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
   uk: {
     brandTitle: 'Anime Guesser',
     navPlay: 'Грати',
+    navImageMode: 'Режим зображень',
     navProfile: 'Профіль',
     navSettings: 'Налаштування',
+    switchingClueLang: 'Оновлення підказок українською...',
+    imgCategoryCharacters: 'Персонажі',
+    imgCategoryFemale: 'Жіночі',
+    imgCategoryMale: 'Чоловічі',
+    imgCategoryLocations: 'Локації',
+    imgCategoryPowers: 'Здібності',
+    imgStreakLabel: 'Серія',
+    imgStartNextBtn: 'Новий / Наступний раунд',
+    imgLoadingPrefix: 'Завантаження 4 прогресивних зображень',
+    imgEmptyPrompt:
+      'Оберіть категорію вище та натисніть «Почати раунд» для гри у нескінченний режим (Важко → Легко).',
+    imgLockedLabel: 'Заблоковано',
+    imgNextBtn: 'Наступне фото',
+    imgSurrenderBtn: 'Здатися',
+    imgWrongGuessesTitle: 'Неправильні спроби:',
+    imgWonPrefix: 'Правильно! Серія:',
+    imgNextRoundBtn: 'Наступний раунд',
+    imgSearchLabelPrefix: 'Пошук аніме',
+    imgStepLabel: 'Крок',
+    imgTierHard: 'ВАЖКО',
+    imgTierMediumHard: 'СКЛАДНО',
+    imgTierMedium: 'СЕРЕДНЬО',
+    imgTierEasy: 'ЛЕГКО',
     streakLabel: 'Серія',
     bestStreakLabel: 'Рекорд',
     ratingLabel: 'Рейтинг',
@@ -210,8 +257,32 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
   en: {
     brandTitle: 'Anime Guesser',
     navPlay: 'Play',
+    navImageMode: 'Image Mode',
     navProfile: 'Profile',
     navSettings: 'Settings',
+    switchingClueLang: 'Refreshing clues in English...',
+    imgCategoryCharacters: 'Characters',
+    imgCategoryFemale: 'Female',
+    imgCategoryMale: 'Male',
+    imgCategoryLocations: 'Locations',
+    imgCategoryPowers: 'Powers',
+    imgStreakLabel: 'Image Streak',
+    imgStartNextBtn: 'Start / Next Round',
+    imgLoadingPrefix: 'Loading 4 progressive images',
+    imgEmptyPrompt:
+      'Select a category above and click Start Round to play Endless Image Guessing (Hard → Easy).',
+    imgLockedLabel: 'Locked',
+    imgNextBtn: 'Next Image',
+    imgSurrenderBtn: 'Surrender',
+    imgWrongGuessesTitle: 'Wrong guesses:',
+    imgWonPrefix: 'Correct! Streak:',
+    imgNextRoundBtn: 'Next Round',
+    imgSearchLabelPrefix: 'Search Anime',
+    imgStepLabel: 'Step',
+    imgTierHard: 'HARD',
+    imgTierMediumHard: 'MEDIUM HARD',
+    imgTierMedium: 'MEDIUM',
+    imgTierEasy: 'EASY',
     streakLabel: 'Streak',
     bestStreakLabel: 'Best Streak',
     ratingLabel: 'Rating',
@@ -312,8 +383,32 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
   ru: {
     brandTitle: 'Anime Guesser',
     navPlay: 'Играть',
+    navImageMode: 'Режим картинок',
     navProfile: 'Профиль',
     navSettings: 'Настройки',
+    switchingClueLang: 'Обновляем подсказки на русском...',
+    imgCategoryCharacters: 'Персонажи',
+    imgCategoryFemale: 'Женские',
+    imgCategoryMale: 'Мужские',
+    imgCategoryLocations: 'Локации',
+    imgCategoryPowers: 'Способности',
+    imgStreakLabel: 'Серия',
+    imgStartNextBtn: 'Новый / Следующий раунд',
+    imgLoadingPrefix: 'Загрузка 4 прогрессивных изображений',
+    imgEmptyPrompt:
+      'Выберите категорию выше и нажмите «Начать раунд» для бесконечного режима по картинкам (Сложно → Легко).',
+    imgLockedLabel: 'Заблокировано',
+    imgNextBtn: 'Следующее фото',
+    imgSurrenderBtn: 'Сдаться',
+    imgWrongGuessesTitle: 'Неверные попытки:',
+    imgWonPrefix: 'Верно! Серия:',
+    imgNextRoundBtn: 'Следующий раунд',
+    imgSearchLabelPrefix: 'Поиск аниме',
+    imgStepLabel: 'Шаг',
+    imgTierHard: 'СЛОЖНО',
+    imgTierMediumHard: 'ВЫШЕ СРЕДНЕГО',
+    imgTierMedium: 'СРЕДНЕ',
+    imgTierEasy: 'ЛЕГКО',
     streakLabel: 'Серия',
     bestStreakLabel: 'Рекорд',
     ratingLabel: 'Рейтинг',

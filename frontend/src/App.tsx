@@ -91,7 +91,7 @@ export function App() {
               onClick={() => setActiveSection('image-game')}
             >
               <ImageIcon size={16} />
-              <span>Image Mode</span>
+              <span>{t.navImageMode}</span>
             </button>
             <button
               type="button"

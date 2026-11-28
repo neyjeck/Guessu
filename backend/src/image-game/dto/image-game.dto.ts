@@ -13,6 +13,23 @@ export type ImageGameCategory = (typeof IMAGE_GAME_CATEGORIES)[number];
 
 export type ImageDifficultyTier = 'HARD' | 'MEDIUM_HARD' | 'MEDIUM' | 'EASY';
 
+export interface ImagePoolEntry {
+  url: string;
+  label: string;
+}
+
+export interface TieredImagePoolBuckets {
+  HARD: ImagePoolEntry[];
+  MEDIUM_HARD: ImagePoolEntry[];
+  MEDIUM: ImagePoolEntry[];
+  EASY: ImagePoolEntry[];
+}
+
+export interface TieredImagePool {
+  version: 2;
+  buckets: TieredImagePoolBuckets;
+}
+
 export interface ImagePackItem {
   step: 1 | 2 | 3 | 4;
   tier: ImageDifficultyTier;

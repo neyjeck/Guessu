@@ -53,6 +53,15 @@ function renderHighlightedText(text: string, highlight: string): React.ReactNode
   );
 }
 
+const SEASON_ONE_SUFFIX_RE =
+  /(?:\s*[:\-–—]\s*|\s+)(?:Season\s*1|1st\s+Season|Сезон\s*1|1(?:-й|-ий)?\s+сезон)\s*$/i;
+
+function cleanFranchiseDisplayTitle(title: string): string {
+  const trimmed = title.trim();
+  const cleaned = trimmed.replace(SEASON_ONE_SUFFIX_RE, '').trim();
+  return cleaned || trimmed;
+}
+
 /**
  * Selects the primary display title and up to two localized subtitle lines
  * based on the active UI language and which field matched the user's query.
@@ -72,7 +81,7 @@ function resolveDisplayTitles(
 
   const orderedCandidates = preferredByLang[lang]
     .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
-    .map((v) => v.trim());
+    .map((v) => cleanFranchiseDisplayTitle(v));
 
   const primary = orderedCandidates[0] ?? item.titleRomaji ?? item.titleEn ?? 'Unknown';
 
