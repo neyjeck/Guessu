@@ -20,12 +20,7 @@ import {
   StartImageGameDto,
   TieredImagePool,
 } from './dto/image-game.dto';
-import {
-  ImageSourceService,
-  POWERS_SMART_POOL_TAGS,
-  STEP_TIERS,
-} from './image-source.service';
-import { fetchUpstreamImage } from './upstream-image.util';
+import { ImageSourceService, STEP_TIERS } from './image-source.service';
 
 export type ImageRoundStatus = 'PLAYING' | 'WON' | 'LOST';
 
@@ -82,6 +77,9 @@ export class ImageGameService {
   private static readonly MAX_CANDIDATE_RETRIES = 10;
   private static readonly SESSION_TTL_SECONDS = 2 * 60 * 60; // 2 hours
   private static readonly RECENT_HISTORY_LIMIT = 30;
+  private static readonly PROXY_TIMEOUT_MS = 8_000;
+  private static readonly PROXY_USER_AGENT =
+    'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
   constructor(
     private readonly usersService: UsersService,
@@ -119,9 +117,6 @@ export class ImageGameService {
       }
     }
 
-    const requiredTags =
-      category === 'powers' ? POWERS_SMART_POOL_TAGS : undefined;
-
     const triedIds = new Set<string>(prevRecentIds);
     let selectedAnimeId: string | null = null;
     let resolvedItems: ImagePackItem[] | null = null;
@@ -134,7 +129,6 @@ export class ImageGameService {
       const candidate = await this.animeService.getRandomAnime(
         Array.from(triedIds),
         currentStreak,
-        requiredTags,
       );
       triedIds.add(String(candidate.id));
 
@@ -437,7 +431,7 @@ export class ImageGameService {
    * Anti-spoiler server-side media proxy:
    * - Validates `roundToken` against Redis
    * - Rejects locked steps (`step > currentStep` while `status === 'PLAYING'`)
-   * - Fetches the upstream image server-side (preventing Fandom hotlink 403s and DevTools URL spoilers)
+   * - Fetches the upstream AniList image server-side (preventing DevTools URL spoilers)
    */
   async fetchProxiedImage(
     roundToken: string,
@@ -478,11 +472,61 @@ export class ImageGameService {
       throw new NotFoundException(`Image for step ${step} not found`);
     }
 
+    const controller = new AbortController();
+    const timer = setTimeout(
+      () => controller.abort(),
+      ImageGameService.PROXY_TIMEOUT_MS,
+    );
+
     try {
-      const result = await fetchUpstreamImage(item.url, this.logger);
+      const upstream = await fetch(item.url, {
+        method: 'GET',
+        redirect: 'follow',
+        headers: {
+          'User-Agent': ImageGameService.PROXY_USER_AGENT,
+          Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+          'Accept-Language': 'en-US,en;q=0.9',
+        },
+        signal: controller.signal,
+      });
+
+      if (!upstream.ok) {
+        this.logger.warn(
+          `Media proxy upstream HTTP ${upstream.status} for step=${step} token=${token.slice(0, 8)}...`,
+        );
+        if (upstream.status === 404 || upstream.status === 410) {
+          await this.imageSourceService.invalidateCachedPool(
+            Number.parseInt(state.animeId, 10),
+            state.category,
+          );
+        }
+        throw new ServiceUnavailableException(
+          'Failed to fetch image from upstream media source',
+        );
+      }
+
+      const rawType = (upstream.headers.get('content-type') ?? '').trim();
+      const contentType = rawType.split(';')[0].trim().toLowerCase();
+      if (!contentType.startsWith('image/')) {
+        this.logger.warn(
+          `Media proxy invalid content-type "${rawType || 'none'}" for step=${step} token=${token.slice(0, 8)}...`,
+        );
+        throw new ServiceUnavailableException(
+          'Upstream media source returned non-image content',
+        );
+      }
+
+      const arrayBuffer = await upstream.arrayBuffer();
+      const buffer = Buffer.from(arrayBuffer);
+      if (buffer.length === 0) {
+        throw new ServiceUnavailableException(
+          'Upstream media source returned an empty image',
+        );
+      }
+
       return {
-        buffer: result.buffer,
-        contentType: result.contentType,
+        buffer,
+        contentType,
       };
     } catch (err) {
       if (
@@ -493,16 +537,13 @@ export class ImageGameService {
         throw err;
       }
 
-      // Automatically invalidate the cached AnimeImagePack row so stale/broken URLs are rebuilt
-      const numericAnimeId = Number.parseInt(state.animeId, 10);
-      await this.imageSourceService.invalidateCachedPool(
-        numericAnimeId,
-        state.category,
-      );
-
+      const msg = err instanceof Error ? err.message : String(err);
+      this.logger.warn(`Media proxy fetch failed: ${msg}`);
       throw new ServiceUnavailableException(
         'Failed to fetch image from upstream media source',
       );
+    } finally {
+      clearTimeout(timer);
     }
   }
 
