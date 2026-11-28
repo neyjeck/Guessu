@@ -23,12 +23,7 @@ import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { RevealedAnimeAnswer, UserGameStats } from './SoloGameTest';
 
-export type ImageGameCategory =
-  | 'characters'
-  | 'female'
-  | 'male'
-  | 'locations'
-  | 'powers';
+export type ImageGameCategory = 'characters' | 'female' | 'male';
 
 export type ImageDifficultyTier = 'HARD' | 'MEDIUM_HARD' | 'MEDIUM' | 'EASY';
 export type ImageRoundStatus = 'PLAYING' | 'WON' | 'LOST';
@@ -98,16 +93,12 @@ export function ImageGameTest({ onStatsUpdate }: ImageGameTestProps) {
     { id: 'characters', label: t.imgCategoryCharacters },
     { id: 'female', label: t.imgCategoryFemale },
     { id: 'male', label: t.imgCategoryMale },
-    { id: 'locations', label: t.imgCategoryLocations },
-    { id: 'powers', label: t.imgCategoryPowers },
   ];
 
   const categoryLabelMap: Record<ImageGameCategory, string> = {
     characters: t.imgCategoryCharacters,
     female: t.imgCategoryFemale,
     male: t.imgCategoryMale,
-    locations: t.imgCategoryLocations,
-    powers: t.imgCategoryPowers,
   };
 
   const tierLabelMap: Record<ImageDifficultyTier, string> = {

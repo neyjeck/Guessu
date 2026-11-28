@@ -5,8 +5,6 @@ export const IMAGE_GAME_CATEGORIES = [
   'characters',
   'female',
   'male',
-  'locations',
-  'powers',
 ] as const;
 
 export type ImageGameCategory = (typeof IMAGE_GAME_CATEGORIES)[number];
@@ -40,8 +38,7 @@ export interface ImagePackItem {
 export class StartImageGameDto {
   @IsString()
   @IsIn(IMAGE_GAME_CATEGORIES, {
-    message:
-      'category must be one of: characters, female, male, locations, powers',
+    message: 'category must be one of: characters, female, male',
   })
   category!: ImageGameCategory;
 }

@@ -12,8 +12,6 @@ export interface TranslationDictionary {
   imgCategoryCharacters: string;
   imgCategoryFemale: string;
   imgCategoryMale: string;
-  imgCategoryLocations: string;
-  imgCategoryPowers: string;
   imgStreakLabel: string;
   imgStartNextBtn: string;
   imgLoadingPrefix: string;
@@ -138,8 +136,6 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     imgCategoryCharacters: 'Персонажі',
     imgCategoryFemale: 'Жіночі',
     imgCategoryMale: 'Чоловічі',
-    imgCategoryLocations: 'Локації',
-    imgCategoryPowers: 'Здібності',
     imgStreakLabel: 'Серія',
     imgStartNextBtn: 'Новий / Наступний раунд',
     imgLoadingPrefix: 'Завантаження 4 прогресивних зображень',
@@ -264,8 +260,6 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     imgCategoryCharacters: 'Characters',
     imgCategoryFemale: 'Female',
     imgCategoryMale: 'Male',
-    imgCategoryLocations: 'Locations',
-    imgCategoryPowers: 'Powers',
     imgStreakLabel: 'Image Streak',
     imgStartNextBtn: 'Start / Next Round',
     imgLoadingPrefix: 'Loading 4 progressive images',
@@ -390,8 +384,6 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     imgCategoryCharacters: 'Персонажи',
     imgCategoryFemale: 'Женские',
     imgCategoryMale: 'Мужские',
-    imgCategoryLocations: 'Локации',
-    imgCategoryPowers: 'Способности',
     imgStreakLabel: 'Серия',
     imgStartNextBtn: 'Новый / Следующий раунд',
     imgLoadingPrefix: 'Загрузка 4 прогрессивных изображений',
