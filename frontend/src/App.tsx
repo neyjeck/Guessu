@@ -2,36 +2,72 @@ import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   Award,
+  Bell,
   Flame,
   Gamepad2,
   Image as ImageIcon,
   LogIn,
   LogOut,
   MailCheck,
+  Radio,
   Settings,
   Sparkles,
   Trophy,
   User,
   UserPlus,
+  Users,
+  X,
 } from 'lucide-react';
 import { AuthModal, AuthTab } from './components/AuthModal';
+import { FriendsMenu } from './components/FriendsMenu';
+import { GameLanguageSwitcher } from './components/GameLanguageSwitcher';
+import { MultiplayerGame } from './components/MultiplayerGame';
+import { MultiplayerLobby } from './components/MultiplayerLobby';
+import {
+  mapMultiplayerError,
+  PlayTogetherModal,
+} from './components/PlayTogetherModal';
+import { UserProfileModal } from './components/UserProfileModal';
 import { useAuth } from './context/AuthContext';
 import { useLanguage } from './context/LanguageContext';
+import { useMultiplayer } from './context/MultiplayerContext';
 import { ImageGameTest } from './pages/ImageGameTest';
 import { ProfilePage } from './pages/ProfilePage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SoloGameTest, UserGameStats } from './pages/SoloGameTest';
 
-export type NavSection = 'play' | 'image-game' | 'profile' | 'settings';
+export type NavSection =
+  | 'play'
+  | 'image-game'
+  | 'multiplayer'
+  | 'profile'
+  | 'settings';
 
 export function App() {
   const { user, isLoading, authError, logout } = useAuth();
   const { t } = useLanguage();
+  const {
+    lobby,
+    pendingInvite,
+    pendingLobbyCode,
+    incomingRequestCount,
+    systemNotice,
+    clearSystemNotice,
+    dismissInvite,
+    acceptInvite,
+  } = useMultiplayer();
+
   const [activeSection, setActiveSection] = useState<NavSection>('play');
   const [liveStats, setLiveStats] = useState<UserGameStats | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalTab, setAuthModalTab] = useState<AuthTab>('login');
   const [authModalEmail, setAuthModalEmail] = useState<string>('');
+
+  const [playTogetherOpen, setPlayTogetherOpen] = useState(false);
+  const [friendsMenuOpen, setFriendsMenuOpen] = useState(false);
+  const [viewingProfileUserId, setViewingProfileUserId] = useState<
+    string | null
+  >(null);
 
   useEffect(() => {
     if (user) {
@@ -52,10 +88,54 @@ export function App() {
     }
   }, [authError]);
 
+  // Automatically navigate into the multiplayer view when a lobby is joined or reconnected
+  useEffect(() => {
+    if (lobby) {
+      setActiveSection('multiplayer');
+    } else if (activeSection === 'multiplayer') {
+      setActiveSection('play');
+    }
+  }, [lobby?.code]);
+
+  // Prompt login automatically if a guest opened an invite link (?lobby=CODE)
+  useEffect(() => {
+    if (!isLoading && !user && pendingLobbyCode) {
+      setAuthModalTab('login');
+      setAuthModalOpen(true);
+    }
+  }, [isLoading, user, pendingLobbyCode]);
+
   const openAuthModal = (tab: AuthTab, targetEmail = '') => {
     setAuthModalTab(tab);
     setAuthModalEmail(targetEmail);
     setAuthModalOpen(true);
+  };
+
+  const handleOpenPlayTogether = () => {
+    if (!user) {
+      openAuthModal('login');
+      return;
+    }
+    if (lobby) {
+      setActiveSection('multiplayer');
+      return;
+    }
+    setPlayTogetherOpen(true);
+  };
+
+  const handleOpenFriends = () => {
+    if (!user) {
+      openAuthModal('login');
+      return;
+    }
+    setFriendsMenuOpen(true);
+  };
+
+  const handleAcceptInviteToast = async () => {
+    const res = await acceptInvite();
+    if (res.ok) {
+      setActiveSection('multiplayer');
+    }
   };
 
   const displayStreak = liveStats?.currentStreak ?? user?.currentStreak ?? 0;
@@ -95,6 +175,27 @@ export function App() {
             </button>
             <button
               type="button"
+              className={`nav-tab-btn mp-nav-highlight ${activeSection === 'multiplayer' ? 'active' : ''}`}
+              onClick={handleOpenPlayTogether}
+            >
+              {lobby ? <Radio size={15} /> : <Users size={16} />}
+              <span>
+                {lobby ? `${t.navLobby} (${lobby.code})` : t.navPlayTogether}
+              </span>
+            </button>
+            <button
+              type="button"
+              className="nav-tab-btn"
+              onClick={handleOpenFriends}
+            >
+              <Users size={16} />
+              <span>{t.navFriends}</span>
+              {incomingRequestCount > 0 && (
+                <span className="nav-badge-count">{incomingRequestCount}</span>
+              )}
+            </button>
+            <button
+              type="button"
               className={`nav-tab-btn ${activeSection === 'profile' ? 'active' : ''}`}
               onClick={() => setActiveSection('profile')}
             >
@@ -113,6 +214,8 @@ export function App() {
         </div>
 
         <div className="nav-stats">
+          <GameLanguageSwitcher />
+
           <span className="pill">
             <Flame size={16} /> {t.streakLabel}: <strong>{displayStreak}</strong>
           </span>
@@ -178,6 +281,44 @@ export function App() {
         </div>
       </header>
 
+      {/* Pending Invite Link Login Prompt for Guests */}
+      {!user && pendingLobbyCode && (
+        <div className="verify-email-banner" role="status">
+          <div className="verify-email-banner-text">
+            <Users size={18} />
+            <span>
+              {t.mpPendingInviteLogin} <strong>{pendingLobbyCode}</strong>.
+            </span>
+          </div>
+          <button
+            type="button"
+            className="verify-email-banner-btn"
+            onClick={() => openAuthModal('login')}
+          >
+            <LogIn size={15} />
+            {t.signIn}
+          </button>
+        </div>
+      )}
+
+      {/* System Notice Banner (e.g. Kicked from lobby or error) */}
+      {systemNotice && (
+        <div className="mp-system-notice-banner" role="alert">
+          <div className="verify-email-banner-text">
+            <AlertTriangle size={18} />
+            <span>{mapMultiplayerError(systemNotice.code, t)}</span>
+          </div>
+          <button
+            type="button"
+            className="modal-close-btn small"
+            aria-label={t.modalCloseBtn}
+            onClick={clearSystemNotice}
+          >
+            <X size={16} />
+          </button>
+        </div>
+      )}
+
       {user && !user.isEmailVerified && (
         <div
           className="verify-email-banner"
@@ -206,6 +347,21 @@ export function App() {
       <main className="arena">
         {/* Settings is accessible to everyone */}
         {activeSection === 'settings' && <SettingsPage />}
+
+        {/* Multiplayer View */}
+        {activeSection === 'multiplayer' && user && lobby && (
+          lobby.status === 'WAITING' ? (
+            <MultiplayerLobby
+              onViewProfile={(id) => setViewingProfileUserId(id)}
+              onLeftLobby={() => setActiveSection('play')}
+            />
+          ) : (
+            <MultiplayerGame
+              onViewProfile={(id) => setViewingProfileUserId(id)}
+              onLeftLobby={() => setActiveSection('play')}
+            />
+          )
+        )}
 
         {/* Profile View */}
         {activeSection === 'profile' &&
@@ -283,6 +439,64 @@ export function App() {
           )
         )}
       </main>
+
+      {/* Real-time Lobby Invite Toast */}
+      {pendingInvite && user && (
+        <div className="mp-invite-toast" role="alert" aria-live="polite">
+          <div className="mp-invite-toast-header">
+            <Bell size={18} />
+            <strong>{t.mpInviteReceivedTitle}</strong>
+            <button
+              type="button"
+              className="modal-close-btn small"
+              aria-label={t.mpInviteDismissBtn}
+              onClick={dismissInvite}
+            >
+              <X size={15} />
+            </button>
+          </div>
+          <p className="mp-invite-toast-body">
+            <strong>{pendingInvite.from.nickname}</strong>{' '}
+            {t.mpInviteFromSuffix} (
+            {pendingInvite.mode === 'image' ? t.mpModeImage : t.mpModeText},{' '}
+            {pendingInvite.roundsCount} {t.mpRoundLabel.toLowerCase()} •{' '}
+            <code>{pendingInvite.code}</code>)
+          </p>
+          <div className="mp-invite-toast-actions">
+            <button
+              type="button"
+              className="game-btn primary compact"
+              onClick={() => void handleAcceptInviteToast()}
+            >
+              {t.mpInviteJoinBtn}
+            </button>
+            <button
+              type="button"
+              className="game-btn secondary compact"
+              onClick={dismissInvite}
+            >
+              {t.mpInviteDismissBtn}
+            </button>
+          </div>
+        </div>
+      )}
+
+      <PlayTogetherModal
+        isOpen={playTogetherOpen}
+        onClose={() => setPlayTogetherOpen(false)}
+        onLobbyEntered={() => setActiveSection('multiplayer')}
+      />
+
+      <FriendsMenu
+        isOpen={friendsMenuOpen}
+        onClose={() => setFriendsMenuOpen(false)}
+        onViewProfile={(id) => setViewingProfileUserId(id)}
+      />
+
+      <UserProfileModal
+        userId={viewingProfileUserId}
+        onClose={() => setViewingProfileUserId(null)}
+      />
 
       <AuthModal
         isOpen={authModalOpen}

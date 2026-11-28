@@ -1,0 +1,122 @@
+import type { SupportedLanguage } from '../ai/ai-clue.service';
+import type { GameClueItem, RevealedAnimeAnswer } from '../game/game.service';
+import type {
+  ImageDifficultyTier,
+  ImageGameCategory,
+  ImagePackItem,
+} from '../image-game/dto/image-game.dto';
+
+export type MultiplayerMode = 'text' | 'image';
+export type MultiplayerLobbyStatus =
+  | 'WAITING'
+  | 'PLAYING'
+  | 'ROUND_RESULT'
+  | 'FINISHED';
+
+export interface MultiplayerLobbySettings {
+  mode: MultiplayerMode;
+  imageCategory: ImageGameCategory;
+  roundsCount: number;
+  stepTimeSec: number;
+  maxPlayers: number;
+  language: SupportedLanguage;
+}
+
+export interface MultiplayerPlayer {
+  userId: string;
+  nickname: string;
+  avatarUrl: string | null;
+  score: number;
+  roundsWon: number;
+  connected: boolean;
+}
+
+export interface MultiplayerRoundWinner {
+  userId: string;
+  nickname: string;
+  avatarUrl: string | null;
+  guessedAtStep: number;
+  pointsAwarded: number;
+}
+
+export interface MultiplayerRoundState {
+  roundToken: string;
+  targetAnimeId: string;
+  targetAnilistId: number | null;
+  currentStep: number;
+  totalSteps: number;
+  stepStartedAt: number;
+  stepEndsAt: number;
+  nextStepVotes: string[];
+  winnerUserId: string | null;
+  winner: MultiplayerRoundWinner | null;
+  clues?: GameClueItem[];
+  images?: ImagePackItem[];
+  imageCategory?: ImageGameCategory;
+  roundEndsAt?: number;
+}
+
+export interface MultiplayerLobby {
+  code: string;
+  hostId: string;
+  status: MultiplayerLobbyStatus;
+  settings: MultiplayerLobbySettings;
+  players: MultiplayerPlayer[];
+  currentRound: number;
+  usedAnimeIds: string[];
+  roundState: MultiplayerRoundState | null;
+  createdAt: number;
+}
+
+export interface ClientMultiplayerImageItem {
+  step: 1 | 2 | 3 | 4;
+  tier: ImageDifficultyTier;
+  url: string;
+  label?: string;
+}
+
+export interface ClientMultiplayerRoundState {
+  roundToken: string;
+  currentStep: number;
+  totalSteps: number;
+  stepStartedAt: number;
+  stepEndsAt: number;
+  nextStepVotes: string[];
+  nextStepVotesRequired: number;
+  winnerUserId: string | null;
+  winner: MultiplayerRoundWinner | null;
+  clues?: GameClueItem[];
+  images?: ClientMultiplayerImageItem[];
+  imageLabels?: Array<{ step: number; tier: ImageDifficultyTier; label: string }>;
+  targetAnime?: RevealedAnimeAnswer | null;
+  roundEndsAt?: number;
+}
+
+export interface ClientMultiplayerLobby {
+  code: string;
+  hostId: string;
+  status: MultiplayerLobbyStatus;
+  settings: MultiplayerLobbySettings;
+  players: MultiplayerPlayer[];
+  currentRound: number;
+  roundState: ClientMultiplayerRoundState | null;
+}
+
+export interface CreateLobbyPayload {
+  mode?: MultiplayerMode;
+  imageCategory?: ImageGameCategory;
+  roundsCount?: number;
+  stepTimeSec?: number;
+  maxPlayers?: number;
+  language?: SupportedLanguage;
+}
+
+export interface UpdateLobbySettingsPayload {
+  code?: string;
+  mode?: MultiplayerMode;
+  imageCategory?: ImageGameCategory;
+  roundsCount?: number;
+  stepTimeSec?: number;
+  maxPlayers?: number;
+  language?: SupportedLanguage;
+}

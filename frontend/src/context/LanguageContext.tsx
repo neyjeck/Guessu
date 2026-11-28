@@ -123,6 +123,128 @@ export interface TranslationDictionary {
   privacyShowFavoritesLabel: string;
   privacyShowFavoritesDesc: string;
   settingsSavedToast: string;
+  // Multiplayer & Friends Navigation
+  navPlayTogether: string;
+  navFriends: string;
+  navLobby: string;
+  // Play Together Modal
+  mpModalTitle: string;
+  mpTabCreate: string;
+  mpTabJoin: string;
+  mpModeLabel: string;
+  mpModeText: string;
+  mpModeTextHint: string;
+  mpModeImage: string;
+  mpModeImageHint: string;
+  mpImageCategoryLabel: string;
+  mpRoundsLabel: string;
+  mpMaxPlayersLabel: string;
+  mpStepTimeLabel: string;
+  mpClueLangLabel: string;
+  mpCreateBtn: string;
+  mpCreatingBtn: string;
+  mpCodeLabel: string;
+  mpCodePlaceholder: string;
+  mpJoinBtn: string;
+  mpJoiningBtn: string;
+  mpConnectingSocket: string;
+  // Lobby Waiting Room
+  mpLobbyRoomCode: string;
+  mpCopyCode: string;
+  mpCopyLink: string;
+  mpCopied: string;
+  mpInviteFriendsBtn: string;
+  mpInviteBtn: string;
+  mpInvitedBtn: string;
+  mpNoFriendsToInvite: string;
+  mpPlayersTitle: string;
+  mpHostBadge: string;
+  mpYouBadge: string;
+  mpOnlineLabel: string;
+  mpOfflineLabel: string;
+  mpReconnectingLabel: string;
+  mpKickBtn: string;
+  mpRulesTitle: string;
+  mpRulesHostHint: string;
+  mpRulesGuestHint: string;
+  mpStartGameBtn: string;
+  mpWaitingForHost: string;
+  mpLeaveLobbyBtn: string;
+  mpSecondsShort: string;
+  // Multiplayer Game & Results
+  mpRoundLabel: string;
+  mpStepTimerLabel: string;
+  mpFinalStepTimerLabel: string;
+  mpScoreboardTitle: string;
+  mpWinsShort: string;
+  mpPtsShort: string;
+  mpNextClueVoteBtn: string;
+  mpSkipRoundVoteBtn: string;
+  mpVotedState: string;
+  mpRaceHint: string;
+  mpPreparingRound: string;
+  mpRoundWinnerTitle: string;
+  mpGuessedAtStepPrefix: string;
+  mpNoOneGuessed: string;
+  mpNextRoundCountdownPrefix: string;
+  mpFinalResultsCountdownPrefix: string;
+  mpHostNextRoundBtn: string;
+  mpHostFinishNowBtn: string;
+  mpFinalPodiumTitle: string;
+  mpFinalSubtitle: string;
+  mpPlayAgainBtn: string;
+  mpWaitingHostRestart: string;
+  mpClueHard: string;
+  mpClueMedium: string;
+  mpClueEasy: string;
+  // Invites & Multiplayer Errors
+  mpInviteReceivedTitle: string;
+  mpInviteFromSuffix: string;
+  mpInviteJoinBtn: string;
+  mpInviteDismissBtn: string;
+  mpPendingInviteLogin: string;
+  mpErrInvalidCode: string;
+  mpErrLobbyNotFound: string;
+  mpErrLobbyFull: string;
+  mpErrGameAlreadyStarted: string;
+  mpErrGuessCooldown: string;
+  mpErrKicked: string;
+  mpErrRoundFailed: string;
+  mpErrDisconnected: string;
+  mpErrGeneric: string;
+  // Friends Menu
+  friendsTitle: string;
+  friendsTabList: string;
+  friendsTabRequests: string;
+  friendsTabSearch: string;
+  friendsEmptyList: string;
+  friendsIncomingTitle: string;
+  friendsOutgoingTitle: string;
+  friendsNoIncoming: string;
+  friendsNoOutgoing: string;
+  friendsAcceptBtn: string;
+  friendsDeclineBtn: string;
+  friendsCancelBtn: string;
+  friendsRemoveBtn: string;
+  friendsViewProfileBtn: string;
+  friendsInviteLobbyBtn: string;
+  friendsAddBtn: string;
+  friendsPendingBadge: string;
+  friendsAlreadyBadge: string;
+  friendsSearchPlaceholder: string;
+  friendsSearchHint: string;
+  friendsSearchEmpty: string;
+  friendsAutoAcceptedToast: string;
+  // User Profile Modal
+  userProfileTitle: string;
+  userProfileMemberSince: string;
+  userProfilePrivateTitle: string;
+  userProfilePrivateDesc: string;
+  userProfileStatsHidden: string;
+  userProfileFavoritesHidden: string;
+  userProfileNoFavorites: string;
+  userProfileNoBio: string;
+  userProfileLoadError: string;
 }
 
 const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
@@ -249,6 +371,121 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     privacyShowFavoritesLabel: 'Показувати улюблені аніме та персонажів',
     privacyShowFavoritesDesc: 'Відображати ваші вітрини улюблених тайтлів і персонажів',
     settingsSavedToast: 'Налаштування збережено!',
+    navPlayTogether: 'Грати разом',
+    navFriends: 'Друзі',
+    navLobby: 'Лобі',
+    mpModalTitle: 'Грати разом',
+    mpTabCreate: 'Створити лобі',
+    mpTabJoin: 'Під\'єднатися',
+    mpModeLabel: 'Режим гри',
+    mpModeText: 'Текстові підказки',
+    mpModeTextHint: '15с / підказка',
+    mpModeImage: 'Вгадування за картинками',
+    mpModeImageHint: '10с / картинка',
+    mpImageCategoryLabel: 'Категорія зображень',
+    mpRoundsLabel: 'Кількість раундів',
+    mpMaxPlayersLabel: 'Макс. гравців',
+    mpStepTimeLabel: 'Таймер кроку (сек)',
+    mpClueLangLabel: 'Мова підказок',
+    mpCreateBtn: 'Створити лобі',
+    mpCreatingBtn: 'Створення...',
+    mpCodeLabel: 'Код кімнати (6 символів)',
+    mpCodePlaceholder: 'Напр. K7M9PX',
+    mpJoinBtn: 'Під\'єднатися',
+    mpJoiningBtn: 'Підключення...',
+    mpConnectingSocket: 'Підключення до сервера...',
+    mpLobbyRoomCode: 'Код кімнати',
+    mpCopyCode: 'Копіювати код',
+    mpCopyLink: 'Копіювати посилання',
+    mpCopied: 'Скопійовано!',
+    mpInviteFriendsBtn: 'Запросити друзів',
+    mpInviteBtn: 'Запросити',
+    mpInvitedBtn: 'Запрошено!',
+    mpNoFriendsToInvite: 'Поки немає друзів. Додайте їх у меню «Друзі»!',
+    mpPlayersTitle: 'Гравці',
+    mpHostBadge: 'Хост',
+    mpYouBadge: 'Ви',
+    mpOnlineLabel: 'Онлайн',
+    mpOfflineLabel: 'Офлайн',
+    mpReconnectingLabel: 'Перепідключення...',
+    mpKickBtn: 'Вигнати',
+    mpRulesTitle: 'Правила лобі',
+    mpRulesHostHint: 'Ви можете змінювати правила до початку гри',
+    mpRulesGuestHint: 'Лише хост може змінювати правила',
+    mpStartGameBtn: 'Почати гру',
+    mpWaitingForHost: 'Очікуємо, поки хост почне гру...',
+    mpLeaveLobbyBtn: 'Вийти з лобі',
+    mpSecondsShort: 'с',
+    mpRoundLabel: 'Раунд',
+    mpStepTimerLabel: 'До наступного кроку',
+    mpFinalStepTimerLabel: 'Кінець раунду через',
+    mpScoreboardTitle: 'Рахунок',
+    mpWinsShort: 'перем.',
+    mpPtsShort: 'очк.',
+    mpNextClueVoteBtn: 'Наступна підказка',
+    mpSkipRoundVoteBtn: 'Пропустити раунд',
+    mpVotedState: 'Голос зараховано',
+    mpRaceHint: 'Хто перший вгадає правильно — миттєво виграє раунд!',
+    mpPreparingRound: 'Підготовка раунду',
+    mpRoundWinnerTitle: 'Переможець раунду!',
+    mpGuessedAtStepPrefix: 'Вгадав на кроці',
+    mpNoOneGuessed: 'Ніхто не встиг вгадати!',
+    mpNextRoundCountdownPrefix: 'Наступний раунд через',
+    mpFinalResultsCountdownPrefix: 'Фінальні результати через',
+    mpHostNextRoundBtn: 'Наступний раунд зараз',
+    mpHostFinishNowBtn: 'Показати підсумки',
+    mpFinalPodiumTitle: 'Фінальний п\'єдестал',
+    mpFinalSubtitle: 'Матч завершено! Ось підсумки вечірки.',
+    mpPlayAgainBtn: 'Зіграти ще раз',
+    mpWaitingHostRestart: 'Очікуємо, поки хост перезапустить лобі...',
+    mpClueHard: 'ВАЖКО',
+    mpClueMedium: 'СЕРЕДНЬО',
+    mpClueEasy: 'ЛЕГКО',
+    mpInviteReceivedTitle: 'Запрошення в лобі!',
+    mpInviteFromSuffix: 'запрошує вас у гру',
+    mpInviteJoinBtn: 'Приєднатися',
+    mpInviteDismissBtn: 'Відхилити',
+    mpPendingInviteLogin: 'Увійдіть в акаунт, щоб автоматично приєднатися до лобі',
+    mpErrInvalidCode: 'Введіть коректний 6-символьний код кімнати.',
+    mpErrLobbyNotFound: 'Лобі з таким кодом не знайдено або воно вже закрите.',
+    mpErrLobbyFull: 'Це лобі вже заповнене.',
+    mpErrGameAlreadyStarted: 'Гра у цьому лобі вже розпочалася.',
+    mpErrGuessCooldown: 'Зачекайте 1.5 секунди перед наступною спробою.',
+    mpErrKicked: 'Хост вигнав вас із лобі.',
+    mpErrRoundFailed: 'Не вдалося підготувати раунд. Спробуйте ще раз.',
+    mpErrDisconnected: 'Немає з\'єднання із сервером. Спробуйте за мить.',
+    mpErrGeneric: 'Сталася помилка. Спробуйте ще раз.',
+    friendsTitle: 'Друзі',
+    friendsTabList: 'Список друзів',
+    friendsTabRequests: 'Запити',
+    friendsTabSearch: 'Пошук гравців',
+    friendsEmptyList: 'Ваш список друзів порожній. Знайдіть гравців на вкладці «Пошук»!',
+    friendsIncomingTitle: 'Вхідні запити',
+    friendsOutgoingTitle: 'Надіслані запити',
+    friendsNoIncoming: 'Немає вхідних запитів у друзі.',
+    friendsNoOutgoing: 'Немає надісланих запитів.',
+    friendsAcceptBtn: 'Прийняти',
+    friendsDeclineBtn: 'Відхилити',
+    friendsCancelBtn: 'Скасувати',
+    friendsRemoveBtn: 'Видалити',
+    friendsViewProfileBtn: 'Профіль',
+    friendsInviteLobbyBtn: 'У лобі',
+    friendsAddBtn: 'Додати в друзі',
+    friendsPendingBadge: 'Запит надіслано',
+    friendsAlreadyBadge: 'У друзях',
+    friendsSearchPlaceholder: 'Введіть нікнейм гравця (мін. 2 символи)...',
+    friendsSearchHint: 'Введіть щонайменше 2 символи для пошуку гравців.',
+    friendsSearchEmpty: 'Гравців із таким нікнеймом не знайдено.',
+    friendsAutoAcceptedToast: 'Запит автоматично прийнято — ви тепер друзі!',
+    userProfileTitle: 'Профіль гравця',
+    userProfileMemberSince: 'У грі з',
+    userProfilePrivateTitle: 'Приватний профіль',
+    userProfilePrivateDesc: 'Цей гравець обмежив доступ до свого профілю. Додайте його в друзі, щоб бачити статистику та улюблені тайтли.',
+    userProfileStatsHidden: 'Гравець приховав ігрову статистику.',
+    userProfileFavoritesHidden: 'Гравець приховав вітрину улюблених аніме та персонажів.',
+    userProfileNoFavorites: 'Поки що порожньо.',
+    userProfileNoBio: 'Гравець ще не додав опис.',
+    userProfileLoadError: 'Не вдалося завантажити профіль.',
   },
   en: {
     brandTitle: 'Anime Guesser',
@@ -373,6 +610,121 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     privacyShowFavoritesLabel: 'Show Favorite Anime & Characters',
     privacyShowFavoritesDesc: 'Display your favorite anime posters and character portraits publicly',
     settingsSavedToast: 'Settings saved!',
+    navPlayTogether: 'Play Together',
+    navFriends: 'Friends',
+    navLobby: 'Lobby',
+    mpModalTitle: 'Play Together',
+    mpTabCreate: 'Create Lobby',
+    mpTabJoin: 'Join Lobby',
+    mpModeLabel: 'Game Mode',
+    mpModeText: 'Text Clues',
+    mpModeTextHint: '15s / clue',
+    mpModeImage: 'Image Guessing',
+    mpModeImageHint: '10s / image',
+    mpImageCategoryLabel: 'Image Category',
+    mpRoundsLabel: 'Number of Rounds',
+    mpMaxPlayersLabel: 'Max Players',
+    mpStepTimeLabel: 'Step Timer (sec)',
+    mpClueLangLabel: 'Clue Language',
+    mpCreateBtn: 'Create Lobby',
+    mpCreatingBtn: 'Creating...',
+    mpCodeLabel: 'Room Code (6 characters)',
+    mpCodePlaceholder: 'e.g. K7M9PX',
+    mpJoinBtn: 'Join Lobby',
+    mpJoiningBtn: 'Joining...',
+    mpConnectingSocket: 'Connecting to server...',
+    mpLobbyRoomCode: 'Room Code',
+    mpCopyCode: 'Copy Code',
+    mpCopyLink: 'Copy Invite Link',
+    mpCopied: 'Copied!',
+    mpInviteFriendsBtn: 'Invite Friends',
+    mpInviteBtn: 'Invite',
+    mpInvitedBtn: 'Invited!',
+    mpNoFriendsToInvite: 'No friends yet. Add friends from the Friends menu!',
+    mpPlayersTitle: 'Players',
+    mpHostBadge: 'Host',
+    mpYouBadge: 'You',
+    mpOnlineLabel: 'Online',
+    mpOfflineLabel: 'Offline',
+    mpReconnectingLabel: 'Reconnecting...',
+    mpKickBtn: 'Kick',
+    mpRulesTitle: 'Lobby Rules',
+    mpRulesHostHint: 'You can edit rules live before starting',
+    mpRulesGuestHint: 'Only the host can modify lobby rules',
+    mpStartGameBtn: 'Start Game',
+    mpWaitingForHost: 'Waiting for the host to start the game...',
+    mpLeaveLobbyBtn: 'Leave Lobby',
+    mpSecondsShort: 's',
+    mpRoundLabel: 'Round',
+    mpStepTimerLabel: 'Next step in',
+    mpFinalStepTimerLabel: 'Round ends in',
+    mpScoreboardTitle: 'Scoreboard',
+    mpWinsShort: 'wins',
+    mpPtsShort: 'pts',
+    mpNextClueVoteBtn: 'Next Clue',
+    mpSkipRoundVoteBtn: 'Skip Round',
+    mpVotedState: 'Voted',
+    mpRaceHint: 'First player to guess correctly wins the round immediately!',
+    mpPreparingRound: 'Preparing round',
+    mpRoundWinnerTitle: 'Round Winner!',
+    mpGuessedAtStepPrefix: 'Guessed at step',
+    mpNoOneGuessed: 'No one guessed in time!',
+    mpNextRoundCountdownPrefix: 'Next round in',
+    mpFinalResultsCountdownPrefix: 'Final results in',
+    mpHostNextRoundBtn: 'Next Round Now',
+    mpHostFinishNowBtn: 'Show Final Results',
+    mpFinalPodiumTitle: 'Final Standings',
+    mpFinalSubtitle: 'Match finished! Here are the party standings.',
+    mpPlayAgainBtn: 'Play Again',
+    mpWaitingHostRestart: 'Waiting for the host to restart the lobby...',
+    mpClueHard: 'HARD',
+    mpClueMedium: 'MEDIUM',
+    mpClueEasy: 'EASY',
+    mpInviteReceivedTitle: 'Lobby Invite!',
+    mpInviteFromSuffix: 'invited you to play',
+    mpInviteJoinBtn: 'Join',
+    mpInviteDismissBtn: 'Dismiss',
+    mpPendingInviteLogin: 'Sign in to automatically join lobby',
+    mpErrInvalidCode: 'Please enter a valid 6-character room code.',
+    mpErrLobbyNotFound: 'Lobby not found or already closed.',
+    mpErrLobbyFull: 'This lobby is already full.',
+    mpErrGameAlreadyStarted: 'The game in this lobby has already started.',
+    mpErrGuessCooldown: 'Please wait 1.5 seconds before guessing again.',
+    mpErrKicked: 'You were removed from the lobby by the host.',
+    mpErrRoundFailed: 'Failed to prepare the round. Please try again.',
+    mpErrDisconnected: 'Not connected to the server. Please try again shortly.',
+    mpErrGeneric: 'Something went wrong. Please try again.',
+    friendsTitle: 'Friends',
+    friendsTabList: 'Friends',
+    friendsTabRequests: 'Requests',
+    friendsTabSearch: 'Search Users',
+    friendsEmptyList: 'Your friends list is empty. Find players in the Search tab!',
+    friendsIncomingTitle: 'Incoming Requests',
+    friendsOutgoingTitle: 'Outgoing Requests',
+    friendsNoIncoming: 'No incoming friend requests.',
+    friendsNoOutgoing: 'No outgoing friend requests.',
+    friendsAcceptBtn: 'Accept',
+    friendsDeclineBtn: 'Decline',
+    friendsCancelBtn: 'Cancel',
+    friendsRemoveBtn: 'Remove',
+    friendsViewProfileBtn: 'View Profile',
+    friendsInviteLobbyBtn: 'Invite',
+    friendsAddBtn: 'Add Friend',
+    friendsPendingBadge: 'Request Sent',
+    friendsAlreadyBadge: 'Friends',
+    friendsSearchPlaceholder: 'Search players by nickname (min 2 chars)...',
+    friendsSearchHint: 'Type at least 2 characters to search for players.',
+    friendsSearchEmpty: 'No players found matching that nickname.',
+    friendsAutoAcceptedToast: 'Request automatically accepted — you are now friends!',
+    userProfileTitle: 'Player Profile',
+    userProfileMemberSince: 'Member since',
+    userProfilePrivateTitle: 'Private Profile',
+    userProfilePrivateDesc: 'This player restricted profile visibility. Add them as a friend to see their stats and showcases.',
+    userProfileStatsHidden: 'This player has hidden their game stats.',
+    userProfileFavoritesHidden: 'This player has hidden their favorite anime & characters.',
+    userProfileNoFavorites: 'Nothing added yet.',
+    userProfileNoBio: 'No bio added yet.',
+    userProfileLoadError: 'Failed to load player profile.',
   },
   ru: {
     brandTitle: 'Anime Guesser',
@@ -497,6 +849,121 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     privacyShowFavoritesLabel: 'Показывать любимые аниме и персонажей',
     privacyShowFavoritesDesc: 'Отображать ваши витрины любимых тайтлов и персонажей',
     settingsSavedToast: 'Настройки сохранены!',
+    navPlayTogether: 'Играть вместе',
+    navFriends: 'Друзья',
+    navLobby: 'Лобби',
+    mpModalTitle: 'Играть вместе',
+    mpTabCreate: 'Создать лобби',
+    mpTabJoin: 'Присоединиться',
+    mpModeLabel: 'Режим игры',
+    mpModeText: 'Текстовые подсказки',
+    mpModeTextHint: '15с / подсказка',
+    mpModeImage: 'Угадывание по картинкам',
+    mpModeImageHint: '10с / картинка',
+    mpImageCategoryLabel: 'Категория изображений',
+    mpRoundsLabel: 'Количество раундов',
+    mpMaxPlayersLabel: 'Макс. игроков',
+    mpStepTimeLabel: 'Таймер шага (сек)',
+    mpClueLangLabel: 'Язык подсказок',
+    mpCreateBtn: 'Создать лобби',
+    mpCreatingBtn: 'Создание...',
+    mpCodeLabel: 'Код комнаты (6 символов)',
+    mpCodePlaceholder: 'Напр. K7M9PX',
+    mpJoinBtn: 'Присоединиться',
+    mpJoiningBtn: 'Подключение...',
+    mpConnectingSocket: 'Подключение к серверу...',
+    mpLobbyRoomCode: 'Код комнаты',
+    mpCopyCode: 'Копировать код',
+    mpCopyLink: 'Копировать ссылку',
+    mpCopied: 'Скопировано!',
+    mpInviteFriendsBtn: 'Пригласить друзей',
+    mpInviteBtn: 'Пригласить',
+    mpInvitedBtn: 'Приглашён!',
+    mpNoFriendsToInvite: 'Пока нет друзей. Добавьте их в меню «Друзья»!',
+    mpPlayersTitle: 'Игроки',
+    mpHostBadge: 'Хост',
+    mpYouBadge: 'Вы',
+    mpOnlineLabel: 'Онлайн',
+    mpOfflineLabel: 'Офлайн',
+    mpReconnectingLabel: 'Переподключение...',
+    mpKickBtn: 'Исключить',
+    mpRulesTitle: 'Правила лобби',
+    mpRulesHostHint: 'Вы можете менять правила до начала игры',
+    mpRulesGuestHint: 'Только хост может менять правила',
+    mpStartGameBtn: 'Начать игру',
+    mpWaitingForHost: 'Ожидаем, пока хост начнёт игру...',
+    mpLeaveLobbyBtn: 'Выйти из лобби',
+    mpSecondsShort: 'с',
+    mpRoundLabel: 'Раунд',
+    mpStepTimerLabel: 'До следующего шага',
+    mpFinalStepTimerLabel: 'Конец раунда через',
+    mpScoreboardTitle: 'Счёт',
+    mpWinsShort: 'поб.',
+    mpPtsShort: 'очк.',
+    mpNextClueVoteBtn: 'Следующая подсказка',
+    mpSkipRoundVoteBtn: 'Пропустить раунд',
+    mpVotedState: 'Голос учтён',
+    mpRaceHint: 'Кто первый угадает правильно — мгновенно выигрывает раунд!',
+    mpPreparingRound: 'Подготовка раунда',
+    mpRoundWinnerTitle: 'Победитель раунда!',
+    mpGuessedAtStepPrefix: 'Угадал на шаге',
+    mpNoOneGuessed: 'Никто не успел угадать!',
+    mpNextRoundCountdownPrefix: 'Следующий раунд через',
+    mpFinalResultsCountdownPrefix: 'Финальные результаты через',
+    mpHostNextRoundBtn: 'Следующий раунд сейчас',
+    mpHostFinishNowBtn: 'Показать итоги',
+    mpFinalPodiumTitle: 'Финальный пьедестал',
+    mpFinalSubtitle: 'Матч завершён! Вот итоги вечеринки.',
+    mpPlayAgainBtn: 'Сыграть ещё раз',
+    mpWaitingHostRestart: 'Ожидаем, пока хост перезапустит лобби...',
+    mpClueHard: 'СЛОЖНО',
+    mpClueMedium: 'СРЕДНЕ',
+    mpClueEasy: 'ЛЕГКО',
+    mpInviteReceivedTitle: 'Приглашение в лобби!',
+    mpInviteFromSuffix: 'приглашает вас в игру',
+    mpInviteJoinBtn: 'Присоединиться',
+    mpInviteDismissBtn: 'Отклонить',
+    mpPendingInviteLogin: 'Войдите в аккаунт, чтобы автоматически войти в лобби',
+    mpErrInvalidCode: 'Введите корректный 6-символьный код комнаты.',
+    mpErrLobbyNotFound: 'Лобби с таким кодом не найдено или уже закрыто.',
+    mpErrLobbyFull: 'Это лобби уже заполнено.',
+    mpErrGameAlreadyStarted: 'Игра в этом лобби уже началась.',
+    mpErrGuessCooldown: 'Подождите 1.5 секунды перед следующей попыткой.',
+    mpErrKicked: 'Хост исключил вас из лобби.',
+    mpErrRoundFailed: 'Не удалось подготовить раунд. Попробуйте ещё раз.',
+    mpErrDisconnected: 'Нет соединения с сервером. Попробуйте через секунду.',
+    mpErrGeneric: 'Произошла ошибка. Попробуйте ещё раз.',
+    friendsTitle: 'Друзья',
+    friendsTabList: 'Список друзей',
+    friendsTabRequests: 'Запросы',
+    friendsTabSearch: 'Поиск игроков',
+    friendsEmptyList: 'Ваш список друзей пуст. Найдите игроков во вкладке «Поиск»!',
+    friendsIncomingTitle: 'Входящие запросы',
+    friendsOutgoingTitle: 'Отправленные запросы',
+    friendsNoIncoming: 'Нет входящих запросов в друзья.',
+    friendsNoOutgoing: 'Нет отправленных запросов.',
+    friendsAcceptBtn: 'Принять',
+    friendsDeclineBtn: 'Отклонить',
+    friendsCancelBtn: 'Отменить',
+    friendsRemoveBtn: 'Удалить',
+    friendsViewProfileBtn: 'Профиль',
+    friendsInviteLobbyBtn: 'В лобби',
+    friendsAddBtn: 'Добавить в друзья',
+    friendsPendingBadge: 'Запрос отправлен',
+    friendsAlreadyBadge: 'В друзьях',
+    friendsSearchPlaceholder: 'Введите никнейм игрока (мин. 2 символа)...',
+    friendsSearchHint: 'Введите минимум 2 символа для поиска игроков.',
+    friendsSearchEmpty: 'Игроков с таким никнеймом не найдено.',
+    friendsAutoAcceptedToast: 'Запрос автоматически принят — теперь вы друзья!',
+    userProfileTitle: 'Профиль игрока',
+    userProfileMemberSince: 'В игре с',
+    userProfilePrivateTitle: 'Приватный профиль',
+    userProfilePrivateDesc: 'Этот игрок ограничил доступ к профилю. Добавьте его в друзья, чтобы видеть статистику и избранное.',
+    userProfileStatsHidden: 'Игрок скрыл игровую статистику.',
+    userProfileFavoritesHidden: 'Игрок скрыл витрину любимых аниме и персонажей.',
+    userProfileNoFavorites: 'Пока пусто.',
+    userProfileNoBio: 'Игрок ещё не добавил описание.',
+    userProfileLoadError: 'Не удалось загрузить профиль.',
   },
 };
 

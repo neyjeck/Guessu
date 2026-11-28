@@ -8,6 +8,7 @@ import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { GoogleAuthGuard } from './guards/google-auth.guard';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from './guards/optional-jwt-auth.guard';
 import { OtpService } from './otp.service';
 import { GoogleStrategy } from './strategies/google.strategy';
 import { JwtStrategy } from './strategies/jwt.strategy';
@@ -38,8 +39,15 @@ import { JwtStrategy } from './strategies/jwt.strategy';
     JwtStrategy,
     GoogleStrategy,
     JwtAuthGuard,
+    OptionalJwtAuthGuard,
     GoogleAuthGuard,
   ],
-  exports: [AuthService, OtpService, JwtAuthGuard],
+  exports: [
+    AuthService,
+    OtpService,
+    JwtAuthGuard,
+    OptionalJwtAuthGuard,
+    JwtModule,
+  ],
 })
 export class AuthModule {}

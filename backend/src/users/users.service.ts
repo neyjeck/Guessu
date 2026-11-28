@@ -5,13 +5,62 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, User } from '@prisma/client';
+import { FriendshipStatus, Prisma, User } from '@prisma/client';
+import { PresenceService } from '../presence/presence.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
+import {
+  FavoriteAnimeItem,
+  FavoriteCharacterItem,
+} from './entities/user-response.entity';
+
+export type ProfileFriendshipStatus =
+  | 'SELF'
+  | 'NONE'
+  | 'PENDING_OUTGOING'
+  | 'PENDING_INCOMING'
+  | 'ACCEPTED';
+
+export interface EnrichedFavoriteAnimeItem {
+  id: string;
+  title: string;
+  titleUk: string | null;
+  titleEn: string | null;
+  titleRu: string | null;
+  titleRomaji: string | null;
+  coverUrl: string | null;
+}
+
+export interface UserPublicProfileView {
+  id: string;
+  nickname: string;
+  avatarUrl: string | null;
+  bio: string | null;
+  badgeTitle: string;
+  createdAt: Date;
+  isOnline: boolean;
+  friendshipStatus: ProfileFriendshipStatus;
+  friendRequestId: string | null;
+  isPrivate: boolean;
+  showStats: boolean;
+  showFavorites: boolean;
+  stats: {
+    rating: number;
+    currentStreak: number;
+    maxStreak: number;
+    gamesPlayed: number;
+    gamesWon: number;
+  } | null;
+  favoriteAnime: EnrichedFavoriteAnimeItem[];
+  favoriteCharacters: FavoriteCharacterItem[];
+}
 
 @Injectable()
 export class UsersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly presenceService: PresenceService,
+  ) {}
 
   async findById(id: string): Promise<User> {
     const user = await this.prisma.user.findUnique({ where: { id } });
@@ -40,6 +89,135 @@ export class UsersService {
       gamesWon: user.showStats ? user.gamesWon : 0,
       favoriteAnime: user.showFavorites ? user.favoriteAnime : [],
       favoriteCharacters: user.showFavorites ? user.favoriteCharacters : [],
+    };
+  }
+
+  async getPublicOrFriendProfile(
+    targetUserId: string,
+    requesterId?: string,
+  ): Promise<UserPublicProfileView> {
+    const user = await this.findById(targetUserId);
+    const isSelf = Boolean(requesterId && requesterId === user.id);
+
+    let friendshipStatus: ProfileFriendshipStatus = isSelf ? 'SELF' : 'NONE';
+    let friendRequestId: string | null = null;
+
+    if (requesterId && !isSelf) {
+      const rel = await this.prisma.friendship.findFirst({
+        where: {
+          OR: [
+            { requesterId, addresseeId: user.id },
+            { requesterId: user.id, addresseeId: requesterId },
+          ],
+        },
+      });
+
+      if (rel) {
+        friendRequestId = rel.id;
+        if (rel.status === FriendshipStatus.ACCEPTED) {
+          friendshipStatus = 'ACCEPTED';
+        } else if (rel.requesterId === requesterId) {
+          friendshipStatus = 'PENDING_OUTGOING';
+        } else {
+          friendshipStatus = 'PENDING_INCOMING';
+        }
+      }
+    }
+
+    const isFriend = friendshipStatus === 'ACCEPTED';
+    const isOnline = this.presenceService.isOnline(user.id);
+
+    if (!user.isPublicProfile && !isSelf && !isFriend) {
+      return {
+        id: user.id,
+        nickname: user.username,
+        avatarUrl: user.avatarUrl,
+        bio: null,
+        badgeTitle: user.badgeTitle,
+        createdAt: user.createdAt,
+        isOnline,
+        friendshipStatus,
+        friendRequestId,
+        isPrivate: true,
+        showStats: false,
+        showFavorites: false,
+        stats: null,
+        favoriteAnime: [],
+        favoriteCharacters: [],
+      };
+    }
+
+    const canViewStats = isSelf || isFriend || user.showStats;
+    const canViewFavorites = isSelf || isFriend || user.showFavorites;
+
+    const rawFavAnime = Array.isArray(user.favoriteAnime)
+      ? (user.favoriteAnime as unknown as FavoriteAnimeItem[])
+      : [];
+    const rawFavChars = Array.isArray(user.favoriteCharacters)
+      ? (user.favoriteCharacters as unknown as FavoriteCharacterItem[])
+      : [];
+
+    let enrichedFavoriteAnime: EnrichedFavoriteAnimeItem[] = [];
+    if (canViewFavorites && rawFavAnime.length > 0) {
+      const numericIds = rawFavAnime
+        .map((item) => Number.parseInt(String(item.id), 10))
+        .filter((n) => Number.isInteger(n) && n > 0);
+
+      const animeRows =
+        numericIds.length > 0
+          ? await this.prisma.anime.findMany({
+              where: { id: { in: numericIds } },
+              select: {
+                id: true,
+                titleUk: true,
+                titleEn: true,
+                titleRu: true,
+                titleRomaji: true,
+                coverUrl: true,
+              },
+            })
+          : [];
+
+      const animeMap = new Map(animeRows.map((row) => [String(row.id), row]));
+
+      enrichedFavoriteAnime = rawFavAnime.map((item) => {
+        const dbRow = animeMap.get(String(item.id));
+        return {
+          id: String(item.id),
+          title: item.title,
+          titleUk: dbRow?.titleUk ?? null,
+          titleEn: dbRow?.titleEn ?? null,
+          titleRu: dbRow?.titleRu ?? null,
+          titleRomaji: dbRow?.titleRomaji ?? null,
+          coverUrl: dbRow?.coverUrl ?? item.coverUrl ?? null,
+        };
+      });
+    }
+
+    return {
+      id: user.id,
+      nickname: user.username,
+      avatarUrl: user.avatarUrl,
+      bio: user.bio ?? null,
+      badgeTitle: user.badgeTitle,
+      createdAt: user.createdAt,
+      isOnline,
+      friendshipStatus,
+      friendRequestId,
+      isPrivate: false,
+      showStats: canViewStats,
+      showFavorites: canViewFavorites,
+      stats: canViewStats
+        ? {
+            rating: user.rating,
+            currentStreak: user.currentStreak,
+            maxStreak: user.maxStreak,
+            gamesPlayed: user.gamesPlayed,
+            gamesWon: user.gamesWon,
+          }
+        : null,
+      favoriteAnime: canViewFavorites ? enrichedFavoriteAnime : [],
+      favoriteCharacters: canViewFavorites ? rawFavChars : [],
     };
   }
 

@@ -6,9 +6,12 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AiModule } from './ai/ai.module';
 import { AnimeModule } from './anime/anime.module';
 import { AuthModule } from './auth/auth.module';
+import { FriendsModule } from './friends/friends.module';
 import { GameModule } from './game/game.module';
 import { ImageGameModule } from './image-game/image-game.module';
 import { LeaderboardModule } from './leaderboard/leaderboard.module';
+import { MultiplayerModule } from './multiplayer/multiplayer.module';
+import { PresenceModule } from './presence/presence.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { RedisThrottlerStorage } from './redis/redis-throttler.storage';
 import { RedisModule } from './redis/redis.module';
@@ -26,6 +29,7 @@ import { UsersModule } from './users/users.module';
     }),
     PrismaModule,
     RedisModule,
+    PresenceModule,
     ThrottlerModule.forRootAsync({
       imports: [RedisModule],
       inject: [RedisThrottlerStorage],
@@ -42,10 +46,12 @@ import { UsersModule } from './users/users.module';
     }),
     AuthModule,
     UsersModule,
+    FriendsModule,
     AnimeModule,
     AiModule,
     GameModule,
     ImageGameModule,
+    MultiplayerModule,
     LeaderboardModule,
   ],
   providers: [

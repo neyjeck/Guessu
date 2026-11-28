@@ -19,12 +19,17 @@ import { User } from '@prisma/client';
 import { Request } from 'express';
 import { diskStorage } from 'multer';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { UserResponseEntity } from './entities/user-response.entity';
-import { UsersService } from './users.service';
+import { UserPublicProfileView, UsersService } from './users.service';
 
 interface AuthenticatedRequest extends Request {
   user: User;
+}
+
+interface OptionalAuthRequest extends Request {
+  user?: User;
 }
 
 const AVATAR_UPLOAD_DIR = path.resolve(process.cwd(), 'uploads', 'avatars');
@@ -132,6 +137,15 @@ export class UsersController {
       avatarUrl,
     );
     return new UserResponseEntity(updated);
+  }
+
+  @Get(':id/profile')
+  @UseGuards(OptionalJwtAuthGuard)
+  async getPublicOrFriendProfile(
+    @Param('id') id: string,
+    @Req() req: OptionalAuthRequest,
+  ): Promise<UserPublicProfileView> {
+    return this.usersService.getPublicOrFriendProfile(id, req.user?.id);
   }
 
   @Get(':id')
