@@ -16,11 +16,14 @@ import {
   ImageGameCategory,
   ImageGuessDto,
   ImagePackItem,
+  ImagePoolEntry,
   StartImageGameDto,
+  TieredImagePool,
 } from './dto/image-game.dto';
 import {
   ImageSourceService,
   POWERS_SMART_POOL_TAGS,
+  STEP_TIERS,
 } from './image-source.service';
 
 export type ImageRoundStatus = 'PLAYING' | 'WON' | 'LOST';
@@ -137,13 +140,14 @@ export class ImageGameService {
       );
       triedIds.add(String(candidate.id));
 
-      const pack = await this.imageSourceService.getOrCreateImagePack(
+      const pool = await this.imageSourceService.getOrCreateImagePool(
         candidate,
         category,
       );
-      if (pack && pack.length === ImageGameService.TOTAL_STEPS) {
+      const sampled = pool ? this.sampleFourItemsFromPool(pool) : null;
+      if (sampled && sampled.length === ImageGameService.TOTAL_STEPS) {
         selectedAnimeId = String(candidate.id);
-        resolvedItems = pack;
+        resolvedItems = sampled;
         break;
       }
     }
@@ -526,6 +530,68 @@ export class ImageGameService {
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  /**
+   * Purely random per-round sampling from the cached `version: 2` tiered pool:
+   * picks 1 random candidate per tier (`HARD` -> step 1, `MEDIUM_HARD` -> step 2,
+   * `MEDIUM` -> step 3, `EASY` -> step 4), guaranteeing all 4 items have unique
+   * `url` and `label` (falling back to the closest adjacent bucket if needed).
+   */
+  private sampleFourItemsFromPool(
+    pool: TieredImagePool,
+  ): ImagePackItem[] | null {
+    const usedUrls = new Set<string>();
+    const usedLabels = new Set<string>();
+    const sampled: ImagePackItem[] = [];
+
+    const pickUnusedRandom = (
+      entries: ImagePoolEntry[],
+    ): ImagePoolEntry | null => {
+      const available = entries.filter(
+        (entry) =>
+          !usedUrls.has(entry.url) &&
+          !usedLabels.has(entry.label.toLowerCase()),
+      );
+      if (available.length === 0) return null;
+      return available[Math.floor(Math.random() * available.length)];
+    };
+
+    for (let tierIdx = 0; tierIdx < STEP_TIERS.length; tierIdx++) {
+      const targetTier = STEP_TIERS[tierIdx];
+      let picked = pickUnusedRandom(pool.buckets[targetTier] ?? []);
+
+      if (!picked) {
+        // Fall back to the closest adjacent bucket if the target bucket has no unused entries
+        for (let dist = 1; dist < STEP_TIERS.length; dist++) {
+          const lowerIdx = tierIdx - dist;
+          if (lowerIdx >= 0) {
+            picked = pickUnusedRandom(pool.buckets[STEP_TIERS[lowerIdx]] ?? []);
+            if (picked) break;
+          }
+          const upperIdx = tierIdx + dist;
+          if (upperIdx < STEP_TIERS.length) {
+            picked = pickUnusedRandom(pool.buckets[STEP_TIERS[upperIdx]] ?? []);
+            if (picked) break;
+          }
+        }
+      }
+
+      if (!picked) {
+        return null;
+      }
+
+      usedUrls.add(picked.url);
+      usedLabels.add(picked.label.toLowerCase());
+      sampled.push({
+        step: (tierIdx + 1) as 1 | 2 | 3 | 4,
+        tier: targetTier,
+        url: picked.url,
+        label: picked.label,
+      });
+    }
+
+    return sampled.length === ImageGameService.TOTAL_STEPS ? sampled : null;
   }
 
   private buildClientImages(

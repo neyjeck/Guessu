@@ -57,6 +57,9 @@ export interface RedisSoloGameState {
   lang: SupportedLanguage;
   isFallback?: boolean;
   clues: GameClueItem[];
+  cluesByLang?: Partial<
+    Record<SupportedLanguage, { clues: GameClueItem[]; isFallback?: boolean }>
+  >;
   unlockedStep: number;
   guesses: GameGuessEntry[];
   recentAnimeIds: string[];
@@ -174,6 +177,9 @@ export class GameService {
       lang,
       isFallback,
       clues,
+      cluesByLang: {
+        [lang]: { clues, isFallback },
+      },
       unlockedStep: 1,
       guesses: [],
       recentAnimeIds: updatedRecentIds,
@@ -400,6 +406,105 @@ export class GameService {
     };
   }
 
+  /**
+   * Refreshes the active solo round's clues in a newly selected language (`uk` | `en` | `ru`)
+   * WITHOUT resetting the round, target anime, unlocked step, guesses, or streak.
+   */
+  async switchSoloRoundLanguage(
+    userId: string,
+    dto: StartGameDto,
+  ): Promise<SoloGameResponse> {
+    const targetLang: SupportedLanguage =
+      dto.lang === 'uk' || dto.lang === 'ru' || dto.lang === 'en'
+        ? dto.lang
+        : 'en';
+
+    const state = await this.getSoloStateFromRedis(userId);
+    if (!state) {
+      throw new NotFoundException(
+        'No active solo game session found. Please start a new round.',
+      );
+    }
+
+    const user = await this.usersService.findById(userId);
+
+    if (state.lang !== targetLang) {
+      const cachedInSession = state.cluesByLang?.[targetLang];
+      let nextClues: GameClueItem[];
+      let nextIsFallback = false;
+
+      if (cachedInSession && cachedInSession.clues.length === GameService.MAX_STEPS) {
+        nextClues = cachedInSession.clues;
+        nextIsFallback = cachedInSession.isFallback === true;
+      } else {
+        const enrichedAnime = await this.animeEnrichmentService.ensureEnriched(
+          state.targetAnimeId,
+        );
+        const generated = await this.aiClueService.generateClues(
+          enrichedAnime,
+          targetLang,
+        );
+        nextClues = this.formatClueItems(generated);
+        nextIsFallback = generated.isFallback === true;
+      }
+
+      const updatedGuesses = await Promise.all(
+        state.guesses.map(async (g) => ({
+          ...g,
+          title: await this.resolveAnimeDisplayTitle(g.animeId, targetLang),
+        })),
+      );
+
+      state.cluesByLang = {
+        ...(state.cluesByLang ?? {}),
+        [state.lang]: { clues: state.clues, isFallback: state.isFallback },
+        [targetLang]: { clues: nextClues, isFallback: nextIsFallback },
+      };
+      state.lang = targetLang;
+      state.clues = nextClues;
+      state.isFallback = nextIsFallback;
+      state.guesses = updatedGuesses;
+
+      await this.saveSoloStateToRedis(userId, state);
+
+      if (state.status === 'IN_PROGRESS') {
+        void this.prewarmNextRound(
+          userId,
+          targetLang,
+          state.recentAnimeIds,
+          user.currentStreak,
+        );
+      }
+    }
+
+    const isEnded = state.status !== 'IN_PROGRESS';
+    const answer = isEnded
+      ? await this.buildRevealedAnswer(state.targetAnimeId)
+      : null;
+
+    return {
+      status: state.status,
+      lang: state.lang,
+      isFallback: state.isFallback === true,
+      unlockedStep: state.unlockedStep,
+      maxSteps: GameService.MAX_STEPS,
+      unlockedClues:
+        state.status === 'LOST'
+          ? state.clues
+          : state.clues.slice(0, state.unlockedStep),
+      ...(isEnded ? { allClues: state.clues } : {}),
+      guesses: state.guesses,
+      userStats: {
+        currentStreak: user.currentStreak,
+        maxStreak: user.maxStreak,
+        rating: user.rating,
+        gamesPlayed: user.gamesPlayed,
+        gamesWon: user.gamesWon,
+      },
+      answer,
+    };
+  }
+
   private calculatePointsForStep(step: number): number {
     if (step <= 2) return 30;
     if (step <= 4) return 20;
@@ -473,6 +578,13 @@ export class GameService {
         parsed.clues.length === 6 &&
         !recentIds.includes(parsed.targetAnimeId)
       ) {
+        const numericId = Number.parseInt(parsed.targetAnimeId, 10);
+        if (Number.isInteger(numericId) && numericId > 0) {
+          const anime = await this.animeService.findPublicById(numericId);
+          if (anime.isSequel) {
+            return null;
+          }
+        }
         return parsed;
       }
       return null;

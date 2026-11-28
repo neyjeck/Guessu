@@ -16,6 +16,7 @@ import {
   AnimeAutocompleteInput,
   AnimeSearchResultItem,
 } from '../components/AnimeAutocompleteInput';
+import { GameLanguageSwitcher } from '../components/GameLanguageSwitcher';
 import { useAuth } from '../context/AuthContext';
 import { AppLanguage, useLanguage } from '../context/LanguageContext';
 
@@ -79,8 +80,10 @@ export function SoloGameTest({ onStatsUpdate }: SoloGameTestProps) {
   const [autocompleteKey, setAutocompleteKey] = useState(0);
   const [isStarting, setIsStarting] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSwitchingLang, setIsSwitchingLang] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const lastStartedLangRef = useRef<AppLanguage | null>(null);
+  const lastSyncedLangRef = useRef<AppLanguage | null>(null);
+  const langRequestSeqRef = useRef(0);
 
   const syncUserStats = useCallback(
     (data: SoloGameResponse) => {
@@ -95,7 +98,7 @@ export function SoloGameTest({ onStatsUpdate }: SoloGameTestProps) {
   const handleStartRound = useCallback(
     async (explicitLang?: AppLanguage) => {
       const activeLang: AppLanguage = explicitLang ?? lang;
-      lastStartedLangRef.current = activeLang;
+      lastSyncedLangRef.current = activeLang;
       setIsStarting(true);
       setErrorMessage(null);
       setSelectedAnime(null);
@@ -106,6 +109,7 @@ export function SoloGameTest({ onStatsUpdate }: SoloGameTestProps) {
           lang: activeLang,
         });
         setGameState(response.data);
+        lastSyncedLangRef.current = response.data.lang ?? activeLang;
         syncUserStats(response.data);
       } catch (err: unknown) {
         const msg =
@@ -125,18 +129,42 @@ export function SoloGameTest({ onStatsUpdate }: SoloGameTestProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // If the user switches UI language before submitting any guess on Step 1, immediately sync clues
+  // Refresh the current round's clues in the newly selected language without resetting round or streak
   useEffect(() => {
     if (
-      lastStartedLangRef.current !== null &&
-      lastStartedLangRef.current !== lang &&
-      gameState?.status === 'IN_PROGRESS' &&
-      gameState.unlockedStep === 1 &&
-      gameState.guesses.length === 0
+      !gameState ||
+      isStarting ||
+      lastSyncedLangRef.current === null ||
+      lastSyncedLangRef.current === lang
     ) {
-      void handleStartRound(lang);
+      return;
     }
-  }, [lang, gameState, handleStartRound]);
+
+    const requestId = ++langRequestSeqRef.current;
+    lastSyncedLangRef.current = lang;
+    setIsSwitchingLang(true);
+    setErrorMessage(null);
+
+    void apiClient
+      .post<SoloGameResponse>('/game/language', { lang })
+      .then((response) => {
+        if (langRequestSeqRef.current !== requestId) return;
+        setGameState(response.data);
+        lastSyncedLangRef.current = response.data.lang ?? lang;
+      })
+      .catch((err: unknown) => {
+        if (langRequestSeqRef.current !== requestId) return;
+        const msg =
+          (err as { response?: { data?: { message?: string } } })?.response
+            ?.data?.message ?? 'Failed to refresh clues in selected language.';
+        setErrorMessage(Array.isArray(msg) ? msg.join(', ') : String(msg));
+      })
+      .finally(() => {
+        if (langRequestSeqRef.current === requestId) {
+          setIsSwitchingLang(false);
+        }
+      });
+  }, [lang, gameState, isStarting]);
 
   const handleGuessSubmit = async () => {
     if (!selectedAnime || isSubmitting) return;
@@ -210,6 +238,17 @@ export function SoloGameTest({ onStatsUpdate }: SoloGameTestProps) {
 
   return (
     <div className="solo-test-bench">
+      <div className="game-mode-toolbar">
+        <div className="game-mode-title">
+          <Sparkles size={17} />
+          <span>{t.modeAiClues}</span>
+        </div>
+        <GameLanguageSwitcher
+          disabled={isStarting}
+          isLoading={isSwitchingLang}
+        />
+      </div>
+
       {errorMessage && (
         <div className="auth-error-banner" role="alert">
           <span>{errorMessage}</span>
@@ -240,7 +279,17 @@ export function SoloGameTest({ onStatsUpdate }: SoloGameTestProps) {
                 <Sparkles size={18} /> {t.progressiveCluesTitle}
               </h2>
               <span className="step-counter-pill">
-                {t.clueStepLabel} {gameState.unlockedStep}/{gameState.maxSteps}
+                {isSwitchingLang ? (
+                  <>
+                    <Loader2 size={13} className="spin-icon" />{' '}
+                    {t.switchingClueLang}
+                  </>
+                ) : (
+                  <>
+                    {t.clueStepLabel} {gameState.unlockedStep}/
+                    {gameState.maxSteps}
+                  </>
+                )}
               </span>
             </div>
 

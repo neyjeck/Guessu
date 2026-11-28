@@ -829,6 +829,15 @@ def main() -> None:
     except Exception as exc:
         print(f"[Catalog] Warning: top-1500 popularity sync failed: {exc}")
 
+    # Always run the full-catalog sequel/season detection pass across all 30,000+ rows.
+    try:
+        from mark_all_sequels import mark_all_sequels_in_db
+
+        print("[Catalog] Running full-catalog sequel/season detection pass...")
+        mark_all_sequels_in_db(database_url or "")
+    except Exception as exc:
+        print(f"[Catalog] Warning: full-catalog sequel pass failed: {exc}")
+
 
 if __name__ == "__main__":
     main()

@@ -18,6 +18,7 @@ import {
   AnimeAutocompleteInput,
   AnimeSearchResultItem,
 } from '../components/AnimeAutocompleteInput';
+import { GameLanguageSwitcher } from '../components/GameLanguageSwitcher';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { RevealedAnimeAnswer, UserGameStats } from './SoloGameTest';
@@ -60,14 +61,6 @@ export interface ImageGameResponse {
   answer: RevealedAnimeAnswer | null;
 }
 
-const CATEGORIES: Array<{ id: ImageGameCategory; label: string }> = [
-  { id: 'characters', label: 'Characters' },
-  { id: 'female', label: 'Female' },
-  { id: 'male', label: 'Male' },
-  { id: 'locations', label: 'Locations' },
-  { id: 'powers', label: 'Powers' },
-];
-
 const TIER_BY_STEP: Record<number, ImageDifficultyTier> = {
   1: 'HARD',
   2: 'MEDIUM_HARD',
@@ -90,7 +83,7 @@ interface ImageGameTestProps {
 
 export function ImageGameTest({ onStatsUpdate }: ImageGameTestProps) {
   const { refreshProfile } = useAuth();
-  const { lang } = useLanguage();
+  const { lang, t } = useLanguage();
 
   const [category, setCategory] = useState<ImageGameCategory>('characters');
   const [gameState, setGameState] = useState<ImageGameResponse | null>(null);
@@ -100,6 +93,29 @@ export function ImageGameTest({ onStatsUpdate }: ImageGameTestProps) {
   const [isStarting, setIsStarting] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const categories: Array<{ id: ImageGameCategory; label: string }> = [
+    { id: 'characters', label: t.imgCategoryCharacters },
+    { id: 'female', label: t.imgCategoryFemale },
+    { id: 'male', label: t.imgCategoryMale },
+    { id: 'locations', label: t.imgCategoryLocations },
+    { id: 'powers', label: t.imgCategoryPowers },
+  ];
+
+  const categoryLabelMap: Record<ImageGameCategory, string> = {
+    characters: t.imgCategoryCharacters,
+    female: t.imgCategoryFemale,
+    male: t.imgCategoryMale,
+    locations: t.imgCategoryLocations,
+    powers: t.imgCategoryPowers,
+  };
+
+  const tierLabelMap: Record<ImageDifficultyTier, string> = {
+    HARD: t.imgTierHard,
+    MEDIUM_HARD: t.imgTierMediumHard,
+    MEDIUM: t.imgTierMedium,
+    EASY: t.imgTierEasy,
+  };
 
   const syncUserStats = useCallback(
     (data: ImageGameResponse) => {
@@ -169,7 +185,12 @@ export function ImageGameTest({ onStatsUpdate }: ImageGameTestProps) {
   };
 
   const handleGuessSubmit = async () => {
-    if (!selectedAnime || !gameState || gameState.status !== 'PLAYING' || isSubmitting) {
+    if (
+      !selectedAnime ||
+      !gameState ||
+      gameState.status !== 'PLAYING' ||
+      isSubmitting
+    ) {
       return;
     }
     setIsSubmitting(true);
@@ -217,10 +238,14 @@ export function ImageGameTest({ onStatsUpdate }: ImageGameTestProps) {
 
   return (
     <div className="solo-test-bench img-game-bench">
-      {/* Top Bar: Categories + Start/Next + Streak */}
+      {/* Top Bar: Categories + Language Switcher + Streak + Start/Next */}
       <div className="img-game-toolbar">
-        <div className="img-game-categories" role="group" aria-label="Image categories">
-          {CATEGORIES.map((cat) => (
+        <div
+          className="img-game-categories"
+          role="group"
+          aria-label="Image categories"
+        >
+          {categories.map((cat) => (
             <button
               key={cat.id}
               type="button"
@@ -234,8 +259,9 @@ export function ImageGameTest({ onStatsUpdate }: ImageGameTestProps) {
         </div>
 
         <div className="img-game-toolbar-right">
+          <GameLanguageSwitcher disabled={isStarting} />
           <span className="pill">
-            <Flame size={15} /> Image Streak:{' '}
+            <Flame size={15} /> {t.imgStreakLabel}:{' '}
             <strong>{gameState?.streak ?? 0}</strong>
           </span>
           <button
@@ -249,7 +275,7 @@ export function ImageGameTest({ onStatsUpdate }: ImageGameTestProps) {
             ) : (
               <Play size={15} />
             )}
-            {gameState ? 'Start / Next Round' : 'Start Round'}
+            {gameState ? t.imgStartNextBtn : t.startRoundBtn}
           </button>
         </div>
       </div>
@@ -263,15 +289,14 @@ export function ImageGameTest({ onStatsUpdate }: ImageGameTestProps) {
       {isStarting ? (
         <div className="clue-loading-card">
           <Loader2 size={28} className="spin-icon" />
-          <p>Loading 4 progressive images ({category})...</p>
+          <p>
+            {t.imgLoadingPrefix} ({categoryLabelMap[category]})...
+          </p>
         </div>
       ) : !gameState ? (
         <div className="clue-loading-card">
           <ImageIcon size={30} />
-          <p>
-            Select a category above and click <strong>Start Round</strong> to
-            play Endless Image Guessing (Hard → Easy).
-          </p>
+          <p>{t.imgEmptyPrompt}</p>
         </div>
       ) : (
         <div className="img-game-body">
@@ -291,7 +316,9 @@ export function ImageGameTest({ onStatsUpdate }: ImageGameTestProps) {
                     <span className="clue-step-tag">
                       {step}/{gameState.totalSteps}
                     </span>
-                    <span className="img-tier-badge">{tier}</span>
+                    <span className="img-tier-badge">
+                      {tierLabelMap[tier]}
+                    </span>
                   </div>
 
                   <div className="img-game-frame">
@@ -304,7 +331,7 @@ export function ImageGameTest({ onStatsUpdate }: ImageGameTestProps) {
                     ) : (
                       <div className="img-game-locked-placeholder">
                         <Lock size={22} />
-                        <span>Locked</span>
+                        <span>{t.imgLockedLabel}</span>
                       </div>
                     )}
                   </div>
@@ -325,7 +352,8 @@ export function ImageGameTest({ onStatsUpdate }: ImageGameTestProps) {
               <div className="guess-controls-stack">
                 <div>
                   <label htmlFor="anime-search" className="search-label">
-                    Search Anime ({gameState.category}) — Step{' '}
+                    {t.imgSearchLabelPrefix} (
+                    {categoryLabelMap[gameState.category]}) — {t.imgStepLabel}{' '}
                     {gameState.currentStep}/{gameState.totalSteps}
                   </label>
                   <AnimeAutocompleteInput
@@ -349,7 +377,9 @@ export function ImageGameTest({ onStatsUpdate }: ImageGameTestProps) {
                       />
                     )}
                     <div className="selected-anime-info">
-                      <span className="selected-anime-caption">Selected:</span>
+                      <span className="selected-anime-caption">
+                        {t.selectedAnimeLabel}
+                      </span>
                       <strong>
                         {(lang === 'uk' && selectedAnime.titleUk) ||
                           (lang === 'ru' && selectedAnime.titleRu) ||
@@ -369,7 +399,7 @@ export function ImageGameTest({ onStatsUpdate }: ImageGameTestProps) {
                     onClick={() => void handleGuessSubmit()}
                   >
                     <HelpCircle size={16} />
-                    Guess
+                    {t.guessBtn}
                   </button>
 
                   <button
@@ -382,7 +412,7 @@ export function ImageGameTest({ onStatsUpdate }: ImageGameTestProps) {
                     onClick={() => void handleNextImage()}
                   >
                     <SkipForward size={16} />
-                    Next Image
+                    {t.imgNextBtn}
                   </button>
 
                   <button
@@ -392,13 +422,13 @@ export function ImageGameTest({ onStatsUpdate }: ImageGameTestProps) {
                     onClick={() => void handleSurrender()}
                   >
                     <Flag size={15} />
-                    Surrender
+                    {t.imgSurrenderBtn}
                   </button>
                 </div>
 
                 {wrongGuesses.length > 0 && (
                   <div className="wrong-guesses-box">
-                    <h4>Wrong guesses:</h4>
+                    <h4>{t.imgWrongGuessesTitle}</h4>
                     <ul className="wrong-guesses-list">
                       {wrongGuesses.map((g, idx) => (
                         <li key={`${g.animeId}-${idx}`}>
@@ -425,8 +455,8 @@ export function ImageGameTest({ onStatsUpdate }: ImageGameTestProps) {
                   <div>
                     <h3>
                       {gameState.status === 'WON'
-                        ? `Correct! Streak: ${gameState.streak}`
-                        : 'Round Lost — Streak Reset'}
+                        ? `${t.imgWonPrefix} ${gameState.streak}`
+                        : t.lostTitle}
                     </h3>
                     {gameState.status === 'WON' && (
                       <span className="earned-points-pill">
@@ -489,7 +519,7 @@ export function ImageGameTest({ onStatsUpdate }: ImageGameTestProps) {
                   className="next-anime-btn"
                   onClick={() => void handleStartRound(category)}
                 >
-                  <span>Next Round</span>
+                  <span>{t.imgNextRoundBtn}</span>
                   <ArrowRight size={18} />
                 </button>
               </div>

@@ -309,13 +309,13 @@ Called automatically in `GameService.startSoloRound()` and background round pre-
 
 Performs NULL-safe case-insensitive substring (`ILIKE '%q%'`) + PostgreSQL `pg_trgm` trigram similarity (`SIMILARITY(...) > 0.15`) matching across `COALESCE(titleEn, '')`, `COALESCE(titleRomaji, '')`, `COALESCE(titleUk, '')`, `COALESCE(titleRu, '')`, `COALESCE(titleJa, '')`, and `array_to_string(synonyms, ' ')`.
 
+- **Franchise-Only Guarantee (Zero Seasons):** Strictly filters `isSequel = false`, applies a defensive season/part regex guard, strips trailing `"Season 1"` / `"1st Season"` / `"Сезон 1"` display suffixes, and deduplicates results by `rootAnilistId` and normalized base title across the full 30,000+ catalog.
 - **Query Parameters (`SearchAnimeDto`):**
   - `q`: Search query string (trimmed, **minimum 2 characters**).
   - `limit`: Optional maximum results (default `15`, range `1–25`).
 - **Ranking Priority:**
   1. Exact title matches first, prefix matches (`ILIKE 'q%'`) second, substring matches (`ILIKE '%q%'`) third, fuzzy trigram matches fourth.
-  2. Base/root franchise entries (`isSequel = false`) prioritized above sequels/parts within each match tier.
-  3. Highest trigram `SIMILARITY()` and `popularity DESC` third.
+  2. Highest trigram `SIMILARITY()` and `popularity DESC`.
 - **Response (`200 OK` — `AnimeSearchResult[]`):**
   ```json
   [
@@ -367,8 +367,8 @@ Generates **6 completely distinct progressive clues on the fly** (`temperature: 
   - **EASY (Clues 5 & 6):** Iconic plot twists, signature powers/items, famous memes, or major character names/catchphrases — without stating the anime title and without repeating or paraphrasing Clues 1–4.
   - All 6 clues must describe 6 completely distinct facts/aspects.
 - **Resilience & Language-Scoped Caching:**
-  1. **Primary LLM:** Groq (`llama-3.3-70b-versatile`) via `GROQ_API_KEY`.
-  2. **Fallback LLM:** Google Gemini (`gemini-2.5-flash`) via `GEMINI_API_KEY` on rate-limit (`429`), language validation failure, or network error.
+  1. **Primary LLM:** Groq (`openai/gpt-oss-120b` / `qwen/qwen3.8-27b` / `llama-3.3-70b-versatile`) via `GROQ_API_KEY`.
+  2. **Fallback LLM:** Google Gemini (`gemini-3.8-flash` via shared `resolveGeminiModel`, auto-upgrading any legacy `gemini-2.5-flash` env value) via `GEMINI_API_KEY` on rate-limit (`429`), language validation failure, or network error.
   3. **Language-Scoped Redis Backup Cache:** Cached under `ai_clues:<animeId>:<lang>` (30d TTL) and served if both LLM providers are unreachable, with deterministic localized dossier synthesis as final fallback.
 
 ---
@@ -443,6 +443,10 @@ Submits an anime guess (`{ "animeId": "1" }`) or skips to the next clue (`{ "ski
 
 Immediately marks the active round as `'LOST'`, increments `gamesPlayed` (`+1`) and resets the user's `currentStreak` to `0` in PostgreSQL, and returns `{ status: 'LOST', userStats, answer, allClues }`.
 
+### `POST /api/game/language`
+
+Refreshes the active solo round's clues and guess titles in the newly selected language (`{ "lang": "uk" | "en" | "ru" }`) **without** resetting the target anime, unlocked step, guesses, or player streak. Reuses per-session cached translations (`cluesByLang`) when toggling back to an already-loaded language.
+
 ---
 
 ## 8. User Profile, Avatar Upload, Character Search & Settings (`UsersModule` / `AnimeModule`)
@@ -497,7 +501,10 @@ Proxies character search to the public **AniList GraphQL API** (`Page(page: 1, p
 
 Provides a 4-step progressive image guessing game (ordered strictly from **Step 1 `HARD`** to **Step 4 `EASY`**) across 5 selectable categories: `'characters' | 'female' | 'male' | 'locations' | 'powers'`.
 
-- **Lazy PostgreSQL Cache (`AnimeImagePack`):** Resolved 4-image packs (`{ step: 1|2|3|4, tier: 'HARD'|'MEDIUM_HARD'|'MEDIUM'|'EASY', url, label }`) are cached by `(animeId, category)` so packs are never re-scraped.
+- **Lazy PostgreSQL Tiered Pool Cache (`AnimeImagePack`, `version: 2`):** Stores full difficulty-bucketed pools (`{ version: 2, buckets: { HARD, MEDIUM_HARD, MEDIUM, EASY } }`) by `(animeId, category)`. Legacy flat 4-item arrays are treated as stale and lazily rebuilt.
+  - `characters` / `female` / `male`: fetches up to 50 valid AniList characters, sorts by obscurity (`role` weight + `favourites` ascending), and distributes all valid candidates across all 4 buckets (`>= 1` per bucket).
+  - `locations` / `powers`: fetches up to 25 valid Fandom MediaWiki candidates and classifies them in a single `gemini-3.8-flash` call across the 4 buckets (`>= 1` per bucket).
+- **Pure Random Per-Round Sampling:** `POST /api/image-game/start` samples 1 unique random entry per tier (`HARD` -> step 1, `MEDIUM_HARD` -> step 2, `MEDIUM` -> step 3, `EASY` -> step 4, falling back to the closest adjacent bucket if needed) with no per-user seen-image Redis history.
 - **Negative Skip Cache:** Anime that cannot yield 4 valid images for a category are negative-cached in Redis under `img_pack_skip:<animeId>:<category>` (24h TTL).
 - **Smart Pool Pre-filtering (`powers`):** Pre-filters random root anime (`isSequel: false`) to relevant action/supernatural/fantasy/sci-fi/magic/super power/mecha tags while preserving streak-based popularity scaling.
 - **Session Storage:** Stored separately in Redis under `game:image:<userId>` (2h TTL) with a reverse token lookup `game:image:token:<roundToken>` -> `userId`.

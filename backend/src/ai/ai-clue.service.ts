@@ -3,6 +3,10 @@ import { ConfigService } from '@nestjs/config';
 import { Anime } from '@prisma/client';
 import { cleanScrapedText } from '../anime/anime-enrichment.service';
 import { RedisService } from '../redis/redis.service';
+import {
+  DEFAULT_GEMINI_MODEL,
+  resolveGeminiModel,
+} from './gemini-model.util';
 
 export type SupportedLanguage = 'uk' | 'en' | 'ru';
 export type ClueProvider = 'groq' | 'gemini' | 'redis-backup' | 'fallback';
@@ -55,10 +59,7 @@ export class AiClueService implements OnModuleInit {
     'openai/gpt-oss-20b',
     'llama-3.3-70b-versatile',
   ];
-  private static readonly GEMINI_FALLBACK_MODELS = [
-    'gemini-3.8-flash',
-    'gemini-2.5-flash',
-  ];
+  private static readonly GEMINI_FALLBACK_MODELS = [DEFAULT_GEMINI_MODEL];
 
   constructor(
     private readonly configService: ConfigService,
@@ -71,9 +72,7 @@ export class AiClueService implements OnModuleInit {
     const groqModel =
       this.configService.get<string>('GROQ_MODEL')?.trim() ||
       'openai/gpt-oss-120b';
-    const geminiModel =
-      this.configService.get<string>('GEMINI_MODEL')?.trim() ||
-      'gemini-3.8-flash';
+    const geminiModel = resolveGeminiModel(this.configService);
 
     this.logger.log(
       `Groq API key loaded: ${groqLoaded} (configured model=${groqModel})`,
@@ -98,7 +97,7 @@ export class AiClueService implements OnModuleInit {
    *
    * Execution order:
    *  1. Groq (configured model, auto-falling back to live Groq chat models on 404 model_not_found)
-   *  2. Google Gemini (`gemini-2.5-flash`)
+   *  2. Google Gemini (`gemini-3.8-flash`)
    *  3. Emergency Redis cache (`ai_clues:<animeId>:<lang>`, bypassing/purging any stale fallback entries)
    *  4. Offline deterministic dossier synthesis (`isFallback: true`, zero `[***]` or scraper artifacts)
    */
@@ -358,9 +357,7 @@ export class AiClueService implements OnModuleInit {
       );
     }
 
-    const configuredModel =
-      this.configService.get<string>('GEMINI_MODEL')?.trim() ||
-      'gemini-3.8-flash';
+    const configuredModel = resolveGeminiModel(this.configService);
     const candidateModels = Array.from(
       new Set([configuredModel, ...AiClueService.GEMINI_FALLBACK_MODELS]),
     );
