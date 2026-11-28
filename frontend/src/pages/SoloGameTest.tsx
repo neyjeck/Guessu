@@ -324,6 +324,7 @@ export function SoloGameTest({ onStatsUpdate }: SoloGameTestProps) {
                     key={autocompleteKey}
                     disabled={isSubmitting}
                     onSelect={(anime) => setSelectedAnime(anime)}
+                    onClear={() => setSelectedAnime(null)}
                   />
                 </div>
 

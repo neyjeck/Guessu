@@ -12,7 +12,7 @@ tags:
 > **Note:** Keep this file strictly under 100 lines. Read at the start of every session and update upon task completion.
 
 ## Current Context
-- **Active Branch:** `dev` (merged `feat/auth`, `feat/auth-tests`, `feat/google-oauth`, `feat/otp-password-reset`, `feat/anime-data-and-ai`, `feat/solo-game-mvp`, `feat/full-catalog-and-gameplay-fixes`, `feat/popularity-progression`, `fix/ai-clue-quality`, `fix/ai-env-and-translation`, `fix/popular-anime-pool`, `fix/db-gaps-and-clean-clues`, `feat/franchise-root-only`, `fix/ai-token-budget-and-models`, `fix/ai-json-resilience`, `feat/profile-and-settings`, `feat/image-guessing-mode`, `feat/image-pools-franchise-search-lang`)
+- **Active Branch:** `dev` (merged `feat/auth`, `feat/auth-tests`, `feat/google-oauth`, `feat/otp-password-reset`, `feat/anime-data-and-ai`, `feat/solo-game-mvp`, `feat/full-catalog-and-gameplay-fixes`, `feat/popularity-progression`, `fix/ai-clue-quality`, `fix/ai-env-and-translation`, `fix/popular-anime-pool`, `fix/db-gaps-and-clean-clues`, `feat/franchise-root-only`, `fix/ai-token-budget-and-models`, `fix/ai-json-resilience`, `feat/profile-and-settings`, `feat/image-guessing-mode`, `feat/image-pools-franchise-search-lang`, `fix/image-quota-fallback-and-autocomplete`)
 - **Latest Release Branch:** `main` (initial scaffolding synced)
 - **CI Pipeline:** `.github/workflows/ci.yml` configured for `main`, `dev`, and `feat/**`
 - **Database Status:** Prisma migrations through `add_anime_image_packs` applied (`AnimeImagePack` `version: 2` tiered image pools, `User` profile/favorites/theme/privacy/gamesPlayed/gamesWon fields, full 30,000+ catalog `Anime.isSequel` marked via `catalog:mark-sequels`, `pg_trgm` & all 6 GIN indexes active).
@@ -39,6 +39,9 @@ tags:
   - Upgraded `AnimeImagePack` to `version: 2` tiered pools (`HARD`/`MEDIUM_HARD`/`MEDIUM`/`EASY`) with pure random per-round sampling and lazy rebuild of legacy 4-item arrays.
   - Added `scripts/mark_all_sequels.py` (`npm run catalog:mark-sequels`, also run in `sync_popularity.py` & `import_full_catalog.py`), enforced strict `isSequel: false` + deduplication + Season 1 suffix stripping in `AnimeService.searchMultilingual`.
   - Added `POST /api/game/language` for live mid-round clue language refresh without resetting round/streak, plus `GameLanguageSwitcher` (`UA | EN | RU`) on both Text Clues and Image Mode views with full Image Mode i18n.
+- [x] Quota-Proof Image Mode Fallback & Autocomplete Selection Fix (`fix/image-quota-fallback-and-autocomplete`):
+  - Added `prop=pageimages|info` wiki article byte length fetching and a 3-stage `locations`/`powers` classifier in `ImageSourceService`: Gemini (`gemini-3.8-flash`) with 90s in-memory quota cooldown -> Groq (`llama-3.3-70b-versatile`) JSON fallback -> deterministic length-sorted fallback, plus transient-error protection for 24h Redis `img_pack_skip` negative caching.
+  - Fixed `AnimeAutocompleteInput` dropdown re-opening on item selection using `skipNextSearchRef`, debounce/abort cancellation, `selectedAnime` tracking, and `onClear` sync across Text Clues, Image Mode, and Profile modals.
 
 ## Tasks In Progress
 - [ ] Phase 4: Telegram-chat styled game UI & Leaderboard view.
