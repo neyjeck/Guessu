@@ -562,3 +562,76 @@ Protected by `JwtAuthGuard`. Immediately ends the round as `'LOST'`, resets `str
 ### `GET /api/image-game/media/:roundToken/:step`
 
 Token-verified anti-spoiler image proxy (no JWT required). Validates `roundToken` against Redis, enforces `step <= session.currentStep` while `status === 'PLAYING'` (`403 Forbidden` otherwise), fetches the upstream AniList image server-side (preventing DevTools URL spoilers), and streams the binary image with `Content-Type`, `Cache-Control: private, max-age=3600`, and `Cross-Origin-Resource-Policy: cross-origin` headers.
+
+
+---
+
+## 10. Friends System & Public / Friend Profiles (`FriendsModule`, `UsersModule`)
+
+All Friends endpoints require authentication (`JwtAuthGuard`). Real-time online presence (`isOnline`) is derived from active Socket.IO connections tracked in `PresenceService`.
+
+### `GET /api/friends`
+
+Returns `{ friends, incomingRequests, outgoingRequests }`.
+- `friends`: `{ id, nickname, avatarUrl, isOnline, friendshipId, since }[]` (sorted online-first, then alphabetically).
+- `incomingRequests` / `outgoingRequests`: `{ id, createdAt, user: { id, nickname, avatarUrl, isOnline } }[]`.
+
+### `GET /api/friends/search?q=<query>`
+
+Case-insensitive substring search across `User.username` (min 2 chars, limit 15, excludes current user). Returns `{ id, nickname, avatarUrl, isOnline, friendshipStatus: 'NONE' | 'PENDING_OUTGOING' | 'PENDING_INCOMING' | 'ACCEPTED', requestId: string | null }[]`.
+
+### `POST /api/friends/request`
+
+Body: `{ "targetUserId": "<uuid>" }`. Prevents self-add and duplicates. If an incoming `PENDING` request from `targetUserId` already exists, automatically accepts it and emits `friend:request-accepted`; otherwise creates a `PENDING` `Friendship` and emits `friend:request-received` to `user:<targetUserId>`.
+
+### `POST /api/friends/requests/:id/accept`
+
+Verifies the current user is `addresseeId`, marks the friendship `ACCEPTED`, and emits `friend:request-accepted` to `requesterId`.
+
+### `POST /api/friends/requests/:id/decline`
+
+Declines an incoming request or cancels an outgoing pending request (`addresseeId` or `requesterId`), deletes the record, and emits `friend:updated` to the other party.
+
+### `DELETE /api/friends/:friendUserId`
+
+Removes an `ACCEPTED` friendship in either direction and emits `friend:updated` to `friendUserId`.
+
+### `GET /api/users/:id/profile`
+
+Protected by `OptionalJwtAuthGuard`. Returns public/friend profile view:
+- Always includes: `id`, `nickname`, `avatarUrl`, `badgeTitle`, `createdAt`, `isOnline`, `friendshipStatus` (`'SELF' | 'NONE' | 'PENDING_OUTGOING' | 'PENDING_INCOMING' | 'ACCEPTED'`), `friendRequestId`, `isPrivate`.
+- Privacy enforcement: if `isPublicProfile === false` and requester is neither `SELF` nor an `ACCEPTED` friend, returns `isPrivate: true` with `bio: null`, `stats: null`, `favoriteAnime: []`, `favoriteCharacters: []`.
+- Otherwise returns `bio`, `stats` (if self, friend, or `showStats`), enriched `favoriteAnime` (`{ id, title, titleUk, titleEn, titleRu, titleRomaji, coverUrl }[]`), and `favoriteCharacters` (if self, friend, or `showFavorites`).
+
+---
+
+## 11. Online Multiplayer Lobbies & Media Proxy (`MultiplayerModule`)
+
+Real-time Socket.IO namespace: **`/multiplayer`** (authenticated via `socket.handshake.auth.token`, `Authorization: Bearer`, or `HttpOnly` `access_token` cookie; joins personal room `user:<userId>` for online presence and live notifications).
+
+- **Redis State:** `lobby:<code>` (3h TTL, 6-char uppercase code excluding `0, O, I, 1`) and `lobby:user:<userId>` (3h TTL) for automatic page-refresh reconnection. Disconnects trigger a 30-second grace timer before player removal and host transfer.
+- **Party Rules:**
+  - **First-to-Guess Wins:** First player submitting a matching guess (franchise-forgiving match, 1.5s per-player cooldown, per-lobby lock) immediately wins the round, cancels the active step timer, awards step-scaled points, transitions to `ROUND_RESULT`, and auto-advances after 7 seconds.
+  - **Step Auto-Unlock Timers:** Defaults to **`10s`** per image (`4` steps) and **`15s`** per text clue (`6` steps). Expiry unlocks the next step automatically; final-step expiry ends the round with `winner: null`.
+  - **2-Player "Next Clue" Vote (`lobby:vote-next-step`):** Requires `Math.min(2, connectedPlayersCount)` votes per step to immediately advance to the next step (or skip/end the round on the final step).
+
+### Client → Server Socket.IO Events (`/multiplayer`)
+- `lobby:create` (`{ mode, imageCategory, roundsCount, stepTimeSec?, maxPlayers, language }`)
+- `lobby:join` (`{ code }`)
+- `lobby:invite-friend` (`{ code?, targetUserId }`)
+- `lobby:update-settings` (`{ code?, mode?, imageCategory?, roundsCount?, stepTimeSec?, maxPlayers?, language? }`) — Host only in `WAITING`
+- `lobby:kick` (`{ code?, targetUserId }`) — Host only
+- `lobby:leave` (`{ code? }`)
+- `lobby:start` (`{ code? }`) — Host only in `WAITING`
+- `lobby:guess` (`{ code?, animeId }`)
+- `lobby:vote-next-step` (`{ code? }`)
+- `lobby:next-round` (`{ code? }`) — Host shortcut during `ROUND_RESULT`
+- `lobby:play-again` (`{ code? }`) — Host reset during `FINISHED`
+
+### Server → Client Socket.IO Events (`/multiplayer`)
+- `lobby:state`, `lobby:round-loading`, `lobby:round-started`, `lobby:step-unlocked`, `lobby:next-step-votes`, `lobby:guess-result`, `lobby:round-ended`, `lobby:game-finished`, `lobby:invite-received`, `lobby:kicked`, `lobby:error`
+- `friend:request-received`, `friend:request-accepted`, `friend:updated`, `friend:presence`
+
+### `GET /api/multiplayer/media/:code/:roundToken/:step`
+
+Anti-spoiler image proxy for multiplayer image rounds (`@SkipThrottle()`). Validates lobby `code` and `roundToken` in Redis, enforces `step <= roundState.currentStep` while `status === 'PLAYING'` (`403 Forbidden` otherwise), fetches the upstream AniList character portrait server-side, and streams it with `Cross-Origin-Resource-Policy: cross-origin`.

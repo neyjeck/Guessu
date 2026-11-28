@@ -1,0 +1,1596 @@
+import * as crypto from 'crypto';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  OnModuleDestroy,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import type { Server } from 'socket.io';
+import {
+  AiClueService,
+  GeneratedClueSet,
+  SupportedLanguage,
+} from '../ai/ai-clue.service';
+import { AnimeEnrichmentService } from '../anime/anime-enrichment.service';
+import { AnimeService } from '../anime/anime.service';
+import type { GameClueItem, RevealedAnimeAnswer } from '../game/game.service';
+import type {
+  ImageGameCategory,
+  ImagePackItem,
+  ImagePoolEntry,
+  TieredImagePool,
+} from '../image-game/dto/image-game.dto';
+import { ImageSourceService, STEP_TIERS } from '../image-game/image-source.service';
+import { PresenceService } from '../presence/presence.service';
+import { RedisService } from '../redis/redis.service';
+import {
+  ClientMultiplayerImageItem,
+  ClientMultiplayerLobby,
+  ClientMultiplayerRoundState,
+  CreateLobbyPayload,
+  MultiplayerLobby,
+  MultiplayerLobbySettings,
+  MultiplayerMode,
+  MultiplayerPlayer,
+  MultiplayerRoundState,
+  MultiplayerRoundWinner,
+  UpdateLobbySettingsPayload,
+} from './multiplayer.types';
+
+export interface SocketUserInfo {
+  userId: string;
+  nickname: string;
+  avatarUrl: string | null;
+}
+
+export interface ProxiedMultiplayerImage {
+  buffer: Buffer;
+  contentType: string;
+}
+
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const ALLOWED_ROUNDS = new Set([3, 5, 10, 15, 20]);
+const ALLOWED_CATEGORIES = new Set<ImageGameCategory>([
+  'characters',
+  'female',
+  'male',
+]);
+const ALLOWED_LANGUAGES = new Set<SupportedLanguage>(['uk', 'en', 'ru']);
+
+@Injectable()
+export class MultiplayerService implements OnModuleDestroy {
+  private readonly logger = new Logger(MultiplayerService.name);
+
+  private static readonly LOBBY_TTL_SECONDS = 3 * 60 * 60; // 3 hours
+  private static readonly DEFAULT_TEXT_STEP_SEC = 15;
+  private static readonly DEFAULT_IMAGE_STEP_SEC = 10;
+  private static readonly ROUND_RESULT_DELAY_MS = 7_000;
+  private static readonly DISCONNECT_GRACE_MS = 30_000;
+  private static readonly GUESS_COOLDOWN_MS = 1_500;
+  private static readonly MAX_IMAGE_CANDIDATE_RETRIES = 12;
+  private static readonly PROXY_TIMEOUT_MS = 8_000;
+  private static readonly PROXY_USER_AGENT =
+    'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+  private server: Server | null = null;
+  private readonly stepTimers = new Map<string, NodeJS.Timeout>();
+  private readonly nextRoundTimers = new Map<string, NodeJS.Timeout>();
+  private readonly disconnectTimers = new Map<string, NodeJS.Timeout>();
+  private readonly guessCooldowns = new Map<string, number>();
+  private readonly lobbyLocks = new Map<string, Promise<void>>();
+
+  constructor(
+    private readonly redisService: RedisService,
+    private readonly animeService: AnimeService,
+    private readonly animeEnrichmentService: AnimeEnrichmentService,
+    private readonly aiClueService: AiClueService,
+    private readonly imageSourceService: ImageSourceService,
+    private readonly presenceService: PresenceService,
+  ) {}
+
+  setServer(server: Server): void {
+    this.server = server;
+  }
+
+  onModuleDestroy(): void {
+    for (const timer of this.stepTimers.values()) clearTimeout(timer);
+    for (const timer of this.nextRoundTimers.values()) clearTimeout(timer);
+    for (const timer of this.disconnectTimers.values()) clearTimeout(timer);
+    this.stepTimers.clear();
+    this.nextRoundTimers.clear();
+    this.disconnectTimers.clear();
+  }
+
+  private async withLobbyLock<T>(
+    code: string,
+    fn: () => Promise<T>,
+  ): Promise<T> {
+    const normalized = code.toUpperCase();
+    const prev = this.lobbyLocks.get(normalized) ?? Promise.resolve();
+    let release!: () => void;
+    const next = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const chained = prev.then(() => next);
+    this.lobbyLocks.set(normalized, chained);
+
+    await prev;
+    try {
+      return await fn();
+    } finally {
+      release();
+      if (this.lobbyLocks.get(normalized) === chained) {
+        this.lobbyLocks.delete(normalized);
+      }
+    }
+  }
+
+  private lobbyKey(code: string): string {
+    return `lobby:${code.toUpperCase()}`;
+  }
+
+  private userLobbyKey(userId: string): string {
+    return `lobby:user:${userId}`;
+  }
+
+  private roomName(code: string): string {
+    return `lobby:${code.toUpperCase()}`;
+  }
+
+  private async getLobby(code: string): Promise<MultiplayerLobby | null> {
+    const raw = await this.redisService
+      .getClient()
+      .get(this.lobbyKey(code.trim().toUpperCase()));
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw) as MultiplayerLobby;
+    } catch {
+      return null;
+    }
+  }
+
+  private async saveLobby(lobby: MultiplayerLobby): Promise<void> {
+    await this.redisService
+      .getClient()
+      .set(
+        this.lobbyKey(lobby.code),
+        JSON.stringify(lobby),
+        'EX',
+        MultiplayerService.LOBBY_TTL_SECONDS,
+      );
+  }
+
+  private async deleteLobby(code: string): Promise<void> {
+    this.clearStepTimer(code);
+    this.clearNextRoundTimer(code);
+    await this.redisService.getClient().del(this.lobbyKey(code));
+  }
+
+  async getUserLobbyCode(userId: string): Promise<string | null> {
+    return this.redisService.getClient().get(this.userLobbyKey(userId));
+  }
+
+  private async setUserLobbyCode(userId: string, code: string): Promise<void> {
+    await this.redisService
+      .getClient()
+      .set(
+        this.userLobbyKey(userId),
+        code.toUpperCase(),
+        'EX',
+        MultiplayerService.LOBBY_TTL_SECONDS,
+      );
+  }
+
+  private async clearUserLobbyCode(userId: string): Promise<void> {
+    await this.redisService.getClient().del(this.userLobbyKey(userId));
+  }
+
+  private async generateUniqueCode(): Promise<string> {
+    for (let attempt = 0; attempt < 25; attempt++) {
+      const bytes = crypto.randomBytes(6);
+      let code = '';
+      for (let i = 0; i < 6; i++) {
+        code += CODE_ALPHABET[bytes[i] % CODE_ALPHABET.length];
+      }
+      const existing = await this.getLobby(code);
+      if (!existing) {
+        return code;
+      }
+    }
+    throw new ServiceUnavailableException('Could not generate unique lobby code');
+  }
+
+  private sanitizeSettings(
+    input: Partial<MultiplayerLobbySettings>,
+    fallback?: MultiplayerLobbySettings,
+  ): MultiplayerLobbySettings {
+    const mode: MultiplayerMode =
+      input.mode === 'image' || input.mode === 'text'
+        ? input.mode
+        : (fallback?.mode ?? 'text');
+
+    const modeChanged = fallback && input.mode && input.mode !== fallback.mode;
+
+    const imageCategory: ImageGameCategory =
+      input.imageCategory && ALLOWED_CATEGORIES.has(input.imageCategory)
+        ? input.imageCategory
+        : (fallback?.imageCategory ?? 'characters');
+
+    const roundsCount =
+      typeof input.roundsCount === 'number' && ALLOWED_ROUNDS.has(input.roundsCount)
+        ? input.roundsCount
+        : (fallback?.roundsCount ?? 5);
+
+    const maxPlayersRaw =
+      typeof input.maxPlayers === 'number'
+        ? Math.floor(input.maxPlayers)
+        : (fallback?.maxPlayers ?? 8);
+    const maxPlayers = Math.min(10, Math.max(2, maxPlayersRaw));
+
+    const language: SupportedLanguage =
+      input.language && ALLOWED_LANGUAGES.has(input.language)
+        ? input.language
+        : (fallback?.language ?? 'uk');
+
+    const defaultStepForMode =
+      mode === 'image'
+        ? MultiplayerService.DEFAULT_IMAGE_STEP_SEC
+        : MultiplayerService.DEFAULT_TEXT_STEP_SEC;
+
+    let stepTimeSec: number;
+    if (typeof input.stepTimeSec === 'number' && Number.isFinite(input.stepTimeSec)) {
+      stepTimeSec = Math.min(60, Math.max(5, Math.floor(input.stepTimeSec)));
+    } else if (modeChanged || !fallback) {
+      stepTimeSec = defaultStepForMode;
+    } else {
+      stepTimeSec = fallback.stepTimeSec;
+    }
+
+    return {
+      mode,
+      imageCategory,
+      roundsCount,
+      stepTimeSec,
+      maxPlayers,
+      language,
+    };
+  }
+
+  getRequiredNextStepVotes(lobby: MultiplayerLobby): number {
+    const connectedCount = lobby.players.filter((p) => p.connected).length;
+    return Math.min(2, Math.max(1, connectedCount));
+  }
+
+  private buildSortedLeaderboard(
+    players: MultiplayerPlayer[],
+  ): MultiplayerPlayer[] {
+    return [...players].sort(
+      (a, b) =>
+        b.score - a.score ||
+        b.roundsWon - a.roundsWon ||
+        a.nickname.localeCompare(b.nickname),
+    );
+  }
+
+  async sanitizeLobbyForClient(
+    lobby: MultiplayerLobby,
+    preloadedAnswer?: RevealedAnimeAnswer | null,
+  ): Promise<ClientMultiplayerLobby> {
+    let clientRound: ClientMultiplayerRoundState | null = null;
+
+    if (lobby.roundState) {
+      const rs = lobby.roundState;
+      const revealAll = lobby.status !== 'PLAYING';
+      let targetAnime: RevealedAnimeAnswer | null = null;
+
+      if (revealAll) {
+        targetAnime =
+          preloadedAnswer ?? (await this.buildRevealedAnswer(rs.targetAnimeId));
+      }
+
+      let clues: GameClueItem[] | undefined;
+      if (Array.isArray(rs.clues)) {
+        clues = revealAll ? rs.clues : rs.clues.slice(0, rs.currentStep);
+      }
+
+      let images: ClientMultiplayerImageItem[] | undefined;
+      let imageLabels:
+        | Array<{ step: number; tier: ImagePackItem['tier']; label: string }>
+        | undefined;
+      if (Array.isArray(rs.images)) {
+        const visible = revealAll
+          ? rs.images
+          : rs.images.filter((item) => item.step <= rs.currentStep);
+        images = visible.map((item) => ({
+          step: item.step,
+          tier: item.tier,
+          url: `/api/multiplayer/media/${lobby.code}/${rs.roundToken}/${item.step}`,
+          ...(revealAll ? { label: item.label } : {}),
+        }));
+        if (revealAll) {
+          imageLabels = rs.images.map((item) => ({
+            step: item.step,
+            tier: item.tier,
+            label: item.label,
+          }));
+        }
+      }
+
+      clientRound = {
+        roundToken: rs.roundToken,
+        currentStep: rs.currentStep,
+        totalSteps: rs.totalSteps,
+        stepStartedAt: rs.stepStartedAt,
+        stepEndsAt: rs.stepEndsAt,
+        nextStepVotes: [...rs.nextStepVotes],
+        nextStepVotesRequired: this.getRequiredNextStepVotes(lobby),
+        winnerUserId: rs.winnerUserId,
+        winner: rs.winner,
+        ...(clues ? { clues } : {}),
+        ...(images ? { images } : {}),
+        ...(imageLabels ? { imageLabels } : {}),
+        ...(revealAll ? { targetAnime } : { targetAnime: null }),
+        ...(rs.roundEndsAt ? { roundEndsAt: rs.roundEndsAt } : {}),
+      };
+    }
+
+    return {
+      code: lobby.code,
+      hostId: lobby.hostId,
+      status: lobby.status,
+      settings: lobby.settings,
+      players: lobby.players,
+      currentRound: lobby.currentRound,
+      roundState: clientRound,
+    };
+  }
+
+  private async broadcastLobbyState(
+    lobby: MultiplayerLobby,
+    preloadedAnswer?: RevealedAnimeAnswer | null,
+  ): Promise<ClientMultiplayerLobby> {
+    const clientLobby = await this.sanitizeLobbyForClient(lobby, preloadedAnswer);
+    this.server?.to(this.roomName(lobby.code)).emit('lobby:state', clientLobby);
+    return clientLobby;
+  }
+
+  async createLobby(
+    user: SocketUserInfo,
+    payload: CreateLobbyPayload = {},
+  ): Promise<ClientMultiplayerLobby> {
+    // Leave any existing lobby first
+    const existingCode = await this.getUserLobbyCode(user.userId);
+    if (existingCode) {
+      await this.leaveLobby(user.userId, existingCode);
+    }
+
+    const code = await this.generateUniqueCode();
+    const settings = this.sanitizeSettings(payload);
+
+    const lobby: MultiplayerLobby = {
+      code,
+      hostId: user.userId,
+      status: 'WAITING',
+      settings,
+      players: [
+        {
+          userId: user.userId,
+          nickname: user.nickname,
+          avatarUrl: user.avatarUrl,
+          score: 0,
+          roundsWon: 0,
+          connected: true,
+        },
+      ],
+      currentRound: 0,
+      usedAnimeIds: [],
+      roundState: null,
+      createdAt: Date.now(),
+    };
+
+    await this.saveLobby(lobby);
+    await this.setUserLobbyCode(user.userId, code);
+    return this.sanitizeLobbyForClient(lobby);
+  }
+
+  async joinLobby(
+    user: SocketUserInfo,
+    rawCode: string,
+  ): Promise<ClientMultiplayerLobby> {
+    const code = (rawCode ?? '').trim().toUpperCase();
+    if (!code || code.length !== 6) {
+      throw new BadRequestException('INVALID_LOBBY_CODE');
+    }
+
+    // Leave any different lobby first
+    const previousCode = await this.getUserLobbyCode(user.userId);
+    if (previousCode && previousCode !== code) {
+      await this.leaveLobby(user.userId, previousCode);
+    }
+
+    return this.withLobbyLock(code, async () => {
+      const lobby = await this.getLobby(code);
+      if (!lobby) {
+        throw new NotFoundException('LOBBY_NOT_FOUND');
+      }
+
+      const existingPlayer = lobby.players.find((p) => p.userId === user.userId);
+      if (existingPlayer) {
+        this.clearDisconnectTimer(user.userId);
+        existingPlayer.connected = true;
+        existingPlayer.nickname = user.nickname;
+        existingPlayer.avatarUrl = user.avatarUrl;
+        await this.saveLobby(lobby);
+        await this.setUserLobbyCode(user.userId, code);
+        return this.broadcastLobbyState(lobby);
+      }
+
+      if (lobby.status !== 'WAITING') {
+        throw new BadRequestException('GAME_ALREADY_STARTED');
+      }
+
+      if (lobby.players.length >= lobby.settings.maxPlayers) {
+        throw new BadRequestException('LOBBY_FULL');
+      }
+
+      lobby.players.push({
+        userId: user.userId,
+        nickname: user.nickname,
+        avatarUrl: user.avatarUrl,
+        score: 0,
+        roundsWon: 0,
+        connected: true,
+      });
+
+      await this.saveLobby(lobby);
+      await this.setUserLobbyCode(user.userId, code);
+      return this.broadcastLobbyState(lobby);
+    });
+  }
+
+  async reconnectUserToActiveLobby(
+    user: SocketUserInfo,
+  ): Promise<ClientMultiplayerLobby | null> {
+    const code = await this.getUserLobbyCode(user.userId);
+    if (!code) return null;
+
+    return this.withLobbyLock(code, async () => {
+      const lobby = await this.getLobby(code);
+      if (!lobby) {
+        await this.clearUserLobbyCode(user.userId);
+        return null;
+      }
+
+      const player = lobby.players.find((p) => p.userId === user.userId);
+      if (!player) {
+        await this.clearUserLobbyCode(user.userId);
+        return null;
+      }
+
+      this.clearDisconnectTimer(user.userId);
+      player.connected = true;
+      player.nickname = user.nickname;
+      player.avatarUrl = user.avatarUrl;
+      await this.saveLobby(lobby);
+      return this.broadcastLobbyState(lobby);
+    });
+  }
+
+  async updateSettings(
+    userId: string,
+    payload: UpdateLobbySettingsPayload,
+  ): Promise<ClientMultiplayerLobby> {
+    const code = (
+      payload.code || (await this.getUserLobbyCode(userId)) || ''
+    )
+      .trim()
+      .toUpperCase();
+    if (!code) {
+      throw new NotFoundException('LOBBY_NOT_FOUND');
+    }
+
+    return this.withLobbyLock(code, async () => {
+      const lobby = await this.getLobby(code);
+      if (!lobby) {
+        throw new NotFoundException('LOBBY_NOT_FOUND');
+      }
+      if (lobby.hostId !== userId) {
+        throw new ForbiddenException('ONLY_HOST_CAN_UPDATE_SETTINGS');
+      }
+      if (lobby.status !== 'WAITING') {
+        throw new BadRequestException('CANNOT_UPDATE_SETTINGS_IN_GAME');
+      }
+
+      const nextSettings = this.sanitizeSettings(payload, lobby.settings);
+      if (nextSettings.maxPlayers < lobby.players.length) {
+        nextSettings.maxPlayers = Math.min(10, lobby.players.length);
+      }
+
+      lobby.settings = nextSettings;
+      await this.saveLobby(lobby);
+      return this.broadcastLobbyState(lobby);
+    });
+  }
+
+  async inviteFriend(
+    sender: SocketUserInfo,
+    targetUserId: string,
+    explicitCode?: string,
+  ): Promise<{ sent: boolean; code: string }> {
+    const code = (
+      explicitCode || (await this.getUserLobbyCode(sender.userId)) || ''
+    )
+      .trim()
+      .toUpperCase();
+    if (!code) {
+      throw new NotFoundException('LOBBY_NOT_FOUND');
+    }
+
+    const lobby = await this.getLobby(code);
+    if (!lobby) {
+      throw new NotFoundException('LOBBY_NOT_FOUND');
+    }
+
+    if (!lobby.players.some((p) => p.userId === sender.userId)) {
+      throw new ForbiddenException('NOT_IN_LOBBY');
+    }
+
+    this.presenceService.emitToUser(targetUserId, 'lobby:invite-received', {
+      code: lobby.code,
+      from: {
+        id: sender.userId,
+        nickname: sender.nickname,
+        avatarUrl: sender.avatarUrl,
+      },
+      mode: lobby.settings.mode,
+      imageCategory: lobby.settings.imageCategory,
+      roundsCount: lobby.settings.roundsCount,
+      playerCount: lobby.players.length,
+      maxPlayers: lobby.settings.maxPlayers,
+    });
+
+    return { sent: true, code: lobby.code };
+  }
+
+  async kickPlayer(
+    hostUserId: string,
+    targetUserId: string,
+    explicitCode?: string,
+  ): Promise<ClientMultiplayerLobby> {
+    const code = (
+      explicitCode || (await this.getUserLobbyCode(hostUserId)) || ''
+    )
+      .trim()
+      .toUpperCase();
+    if (!code) {
+      throw new NotFoundException('LOBBY_NOT_FOUND');
+    }
+
+    return this.withLobbyLock(code, async () => {
+      const lobby = await this.getLobby(code);
+      if (!lobby) {
+        throw new NotFoundException('LOBBY_NOT_FOUND');
+      }
+      if (lobby.hostId !== hostUserId) {
+        throw new ForbiddenException('ONLY_HOST_CAN_KICK');
+      }
+      if (targetUserId === hostUserId) {
+        throw new BadRequestException('CANNOT_KICK_SELF');
+      }
+
+      const beforeLen = lobby.players.length;
+      lobby.players = lobby.players.filter((p) => p.userId !== targetUserId);
+      if (lobby.players.length === beforeLen) {
+        throw new NotFoundException('PLAYER_NOT_IN_LOBBY');
+      }
+
+      this.clearDisconnectTimer(targetUserId);
+      await this.clearUserLobbyCode(targetUserId);
+
+      // Remove kicked user from room and notify them
+      this.presenceService.emitToUser(targetUserId, 'lobby:kicked', {
+        code: lobby.code,
+      });
+      if (this.server) {
+        this.server.in(`user:${targetUserId}`).socketsLeave(this.roomName(code));
+      }
+
+      await this.saveLobby(lobby);
+      return this.broadcastLobbyState(lobby);
+    });
+  }
+
+  async leaveLobby(userId: string, explicitCode?: string): Promise<void> {
+    const code = (
+      explicitCode || (await this.getUserLobbyCode(userId)) || ''
+    )
+      .trim()
+      .toUpperCase();
+    if (!code) {
+      return;
+    }
+
+    await this.withLobbyLock(code, async () => {
+      const lobby = await this.getLobby(code);
+      await this.clearUserLobbyCode(userId);
+      this.clearDisconnectTimer(userId);
+
+      if (this.server) {
+        this.server.in(`user:${userId}`).socketsLeave(this.roomName(code));
+      }
+
+      if (!lobby) {
+        return;
+      }
+
+      lobby.players = lobby.players.filter((p) => p.userId !== userId);
+
+      if (lobby.roundState) {
+        lobby.roundState.nextStepVotes = lobby.roundState.nextStepVotes.filter(
+          (id) => id !== userId,
+        );
+      }
+
+      if (lobby.players.length === 0) {
+        await this.deleteLobby(code);
+        return;
+      }
+
+      if (lobby.hostId === userId) {
+        const nextHost =
+          lobby.players.find((p) => p.connected) ?? lobby.players[0];
+        lobby.hostId = nextHost.userId;
+      }
+
+      await this.saveLobby(lobby);
+      await this.broadcastLobbyState(lobby);
+
+      // Re-check vote threshold if currently PLAYING
+      if (lobby.status === 'PLAYING' && lobby.roundState) {
+        const required = this.getRequiredNextStepVotes(lobby);
+        this.server?.to(this.roomName(code)).emit('lobby:next-step-votes', {
+          count: lobby.roundState.nextStepVotes.length,
+          required,
+          voterIds: lobby.roundState.nextStepVotes,
+        });
+      }
+    });
+  }
+
+  async handlePlayerDisconnected(userId: string): Promise<void> {
+    const code = await this.getUserLobbyCode(userId);
+    if (!code) return;
+
+    await this.withLobbyLock(code, async () => {
+      const lobby = await this.getLobby(code);
+      if (!lobby) {
+        await this.clearUserLobbyCode(userId);
+        return;
+      }
+
+      const player = lobby.players.find((p) => p.userId === userId);
+      if (!player) {
+        await this.clearUserLobbyCode(userId);
+        return;
+      }
+
+      player.connected = false;
+      await this.saveLobby(lobby);
+      await this.broadcastLobbyState(lobby);
+    });
+
+    this.clearDisconnectTimer(userId);
+    const timer = setTimeout(() => {
+      this.disconnectTimers.delete(userId);
+      if (!this.presenceService.isOnline(userId)) {
+        void this.leaveLobby(userId, code).catch((err) => {
+          this.logger.warn(
+            `Grace timeout cleanup failed for user=${userId} lobby=${code}: ${
+              err instanceof Error ? err.message : String(err)
+            }`,
+          );
+        });
+      }
+    }, MultiplayerService.DISCONNECT_GRACE_MS);
+
+    this.disconnectTimers.set(userId, timer);
+  }
+
+  async startGame(userId: string, explicitCode?: string): Promise<void> {
+    const code = (
+      explicitCode || (await this.getUserLobbyCode(userId)) || ''
+    )
+      .trim()
+      .toUpperCase();
+    if (!code) {
+      throw new NotFoundException('LOBBY_NOT_FOUND');
+    }
+
+    await this.withLobbyLock(code, async () => {
+      const lobby = await this.getLobby(code);
+      if (!lobby) {
+        throw new NotFoundException('LOBBY_NOT_FOUND');
+      }
+      if (lobby.hostId !== userId) {
+        throw new ForbiddenException('ONLY_HOST_CAN_START');
+      }
+      if (lobby.status !== 'WAITING') {
+        throw new BadRequestException('GAME_ALREADY_STARTED');
+      }
+
+      lobby.currentRound = 0;
+      lobby.usedAnimeIds = [];
+      lobby.roundState = null;
+      lobby.players = lobby.players.map((p) => ({
+        ...p,
+        score: 0,
+        roundsWon: 0,
+      }));
+      await this.saveLobby(lobby);
+    });
+
+    await this.startNextRoundInternal(code);
+  }
+
+  async hostAdvanceRound(userId: string, explicitCode?: string): Promise<void> {
+    const code = (
+      explicitCode || (await this.getUserLobbyCode(userId)) || ''
+    )
+      .trim()
+      .toUpperCase();
+    if (!code) {
+      throw new NotFoundException('LOBBY_NOT_FOUND');
+    }
+
+    const shouldAdvance = await this.withLobbyLock(code, async () => {
+      const lobby = await this.getLobby(code);
+      if (!lobby) {
+        throw new NotFoundException('LOBBY_NOT_FOUND');
+      }
+      if (lobby.hostId !== userId) {
+        throw new ForbiddenException('ONLY_HOST_CAN_ADVANCE');
+      }
+      if (lobby.status !== 'ROUND_RESULT') {
+        return false;
+      }
+      this.clearNextRoundTimer(code);
+      return true;
+    });
+
+    if (shouldAdvance) {
+      await this.startNextRoundInternal(code);
+    }
+  }
+
+  async playAgain(
+    userId: string,
+    explicitCode?: string,
+  ): Promise<ClientMultiplayerLobby> {
+    const code = (
+      explicitCode || (await this.getUserLobbyCode(userId)) || ''
+    )
+      .trim()
+      .toUpperCase();
+    if (!code) {
+      throw new NotFoundException('LOBBY_NOT_FOUND');
+    }
+
+    return this.withLobbyLock(code, async () => {
+      const lobby = await this.getLobby(code);
+      if (!lobby) {
+        throw new NotFoundException('LOBBY_NOT_FOUND');
+      }
+      if (lobby.hostId !== userId) {
+        throw new ForbiddenException('ONLY_HOST_CAN_RESET');
+      }
+
+      this.clearStepTimer(code);
+      this.clearNextRoundTimer(code);
+
+      lobby.status = 'WAITING';
+      lobby.currentRound = 0;
+      lobby.usedAnimeIds = [];
+      lobby.roundState = null;
+      lobby.players = lobby.players.map((p) => ({
+        ...p,
+        score: 0,
+        roundsWon: 0,
+      }));
+
+      await this.saveLobby(lobby);
+      return this.broadcastLobbyState(lobby);
+    });
+  }
+
+  async submitGuess(
+    userId: string,
+    animeId: string,
+    explicitCode?: string,
+  ): Promise<
+    | { correct: true; winner: MultiplayerRoundWinner }
+    | { correct: false; animeId: string; title: string; cooldownMs?: number }
+  > {
+    const code = (
+      explicitCode || (await this.getUserLobbyCode(userId)) || ''
+    )
+      .trim()
+      .toUpperCase();
+    if (!code) {
+      throw new NotFoundException('LOBBY_NOT_FOUND');
+    }
+
+    const trimmedAnimeId = String(animeId ?? '').trim();
+    if (!trimmedAnimeId) {
+      throw new BadRequestException('ANIME_ID_REQUIRED');
+    }
+
+    const cooldownKey = `${code}:${userId}`;
+    const now = Date.now();
+    const lastAttempt = this.guessCooldowns.get(cooldownKey) ?? 0;
+    const elapsed = now - lastAttempt;
+    if (elapsed < MultiplayerService.GUESS_COOLDOWN_MS) {
+      throw new BadRequestException('GUESS_COOLDOWN');
+    }
+    this.guessCooldowns.set(cooldownKey, now);
+
+    return this.withLobbyLock(code, async () => {
+      const lobby = await this.getLobby(code);
+      if (!lobby) {
+        throw new NotFoundException('LOBBY_NOT_FOUND');
+      }
+      if (lobby.status !== 'PLAYING' || !lobby.roundState) {
+        throw new BadRequestException('ROUND_NOT_ACTIVE');
+      }
+
+      const player = lobby.players.find((p) => p.userId === userId);
+      if (!player) {
+        throw new ForbiddenException('NOT_IN_LOBBY');
+      }
+
+      const { displayTitle, matchesFranchise } = await this.evaluateGuess(
+        trimmedAnimeId,
+        lobby.roundState.targetAnimeId,
+        lobby.settings.language,
+      );
+
+      if (!matchesFranchise) {
+        return {
+          correct: false,
+          animeId: trimmedAnimeId,
+          title: displayTitle,
+        };
+      }
+
+      // First correct guess wins the round immediately!
+      this.clearStepTimer(code);
+
+      const rs = lobby.roundState;
+      const pointsAwarded = Math.max(
+        10,
+        (rs.totalSteps - rs.currentStep + 1) * 10,
+      );
+      player.roundsWon += 1;
+      player.score += pointsAwarded;
+
+      const winner: MultiplayerRoundWinner = {
+        userId: player.userId,
+        nickname: player.nickname,
+        avatarUrl: player.avatarUrl,
+        guessedAtStep: rs.currentStep,
+        pointsAwarded,
+      };
+
+      await this.finalizeRoundLocked(lobby, winner);
+      return { correct: true, winner };
+    });
+  }
+
+  async voteNextStep(
+    userId: string,
+    explicitCode?: string,
+  ): Promise<{ count: number; required: number; voterIds: string[] }> {
+    const code = (
+      explicitCode || (await this.getUserLobbyCode(userId)) || ''
+    )
+      .trim()
+      .toUpperCase();
+    if (!code) {
+      throw new NotFoundException('LOBBY_NOT_FOUND');
+    }
+
+    return this.withLobbyLock(code, async () => {
+      const lobby = await this.getLobby(code);
+      if (!lobby) {
+        throw new NotFoundException('LOBBY_NOT_FOUND');
+      }
+      if (lobby.status !== 'PLAYING' || !lobby.roundState) {
+        throw new BadRequestException('ROUND_NOT_ACTIVE');
+      }
+
+      const player = lobby.players.find((p) => p.userId === userId);
+      if (!player) {
+        throw new ForbiddenException('NOT_IN_LOBBY');
+      }
+
+      const rs = lobby.roundState;
+      if (!rs.nextStepVotes.includes(userId)) {
+        rs.nextStepVotes.push(userId);
+      }
+
+      const required = this.getRequiredNextStepVotes(lobby);
+      const votePayload = {
+        count: rs.nextStepVotes.length,
+        required,
+        voterIds: [...rs.nextStepVotes],
+      };
+
+      await this.saveLobby(lobby);
+      this.server?.to(this.roomName(code)).emit('lobby:next-step-votes', votePayload);
+
+      if (rs.nextStepVotes.length >= required) {
+        this.clearStepTimer(code);
+        await this.advanceStepOrEndRoundLocked(lobby);
+      }
+
+      return votePayload;
+    });
+  }
+
+  private async startNextRoundInternal(code: string): Promise<void> {
+    // Step 1: Read lobby settings & decide if game is finished
+    const prep = await this.withLobbyLock(code, async () => {
+      const lobby = await this.getLobby(code);
+      if (!lobby || lobby.players.length === 0) {
+        return null;
+      }
+
+      if (lobby.currentRound >= lobby.settings.roundsCount) {
+        this.clearStepTimer(code);
+        this.clearNextRoundTimer(code);
+        lobby.status = 'FINISHED';
+        lobby.roundState = null;
+        await this.saveLobby(lobby);
+
+        const leaderboard = this.buildSortedLeaderboard(lobby.players);
+        this.server?.to(this.roomName(code)).emit('lobby:game-finished', {
+          code: lobby.code,
+          leaderboard,
+          roundsCount: lobby.settings.roundsCount,
+        });
+        await this.broadcastLobbyState(lobby);
+        return null;
+      }
+
+      const nextRoundNumber = lobby.currentRound + 1;
+      this.server?.to(this.roomName(code)).emit('lobby:round-loading', {
+        code: lobby.code,
+        nextRound: nextRoundNumber,
+        roundsCount: lobby.settings.roundsCount,
+        mode: lobby.settings.mode,
+      });
+
+      return {
+        settings: { ...lobby.settings },
+        usedAnimeIds: [...lobby.usedAnimeIds],
+        nextRoundNumber,
+      };
+    });
+
+    if (!prep) {
+      return;
+    }
+
+    // Step 2: Generate round content OUTSIDE the lobby lock (can take a few seconds for AI/AniList)
+    let generatedRound:
+      | {
+          mode: 'text';
+          targetAnimeId: string;
+          targetAnilistId: number | null;
+          clues: GameClueItem[];
+        }
+      | {
+          mode: 'image';
+          targetAnimeId: string;
+          targetAnilistId: number | null;
+          images: ImagePackItem[];
+          imageCategory: ImageGameCategory;
+        };
+
+    try {
+      if (prep.settings.mode === 'image') {
+        const imgRound = await this.generateImageRound(
+          prep.settings.imageCategory,
+          prep.usedAnimeIds,
+        );
+        generatedRound = {
+          mode: 'image',
+          targetAnimeId: imgRound.targetAnimeId,
+          targetAnilistId: imgRound.targetAnilistId,
+          images: imgRound.images,
+          imageCategory: prep.settings.imageCategory,
+        };
+      } else {
+        const textRound = await this.generateTextRound(
+          prep.settings.language,
+          prep.usedAnimeIds,
+        );
+        generatedRound = {
+          mode: 'text',
+          targetAnimeId: textRound.targetAnimeId,
+          targetAnilistId: textRound.targetAnilistId,
+          clues: textRound.clues,
+        };
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.logger.error(`Failed to prepare round for lobby=${code}: ${msg}`);
+      this.server?.to(this.roomName(code)).emit('lobby:error', {
+        code: 'ROUND_GENERATION_FAILED',
+        message: 'Failed to prepare the next round. Please try again.',
+      });
+      await this.withLobbyLock(code, async () => {
+        const lobby = await this.getLobby(code);
+        if (lobby && lobby.currentRound === 0) {
+          lobby.status = 'WAITING';
+          await this.saveLobby(lobby);
+          await this.broadcastLobbyState(lobby);
+        }
+      });
+      return;
+    }
+
+    // Step 3: Commit round state inside lock and start step 1 timer
+    await this.withLobbyLock(code, async () => {
+      const lobby = await this.getLobby(code);
+      if (!lobby || lobby.players.length === 0) {
+        return;
+      }
+
+      const now = Date.now();
+      const roundToken = crypto.randomBytes(16).toString('hex');
+      const totalSteps = generatedRound.mode === 'image' ? 4 : 6;
+      const stepEndsAt = now + lobby.settings.stepTimeSec * 1000;
+
+      const roundState: MultiplayerRoundState = {
+        roundToken,
+        targetAnimeId: generatedRound.targetAnimeId,
+        targetAnilistId: generatedRound.targetAnilistId,
+        currentStep: 1,
+        totalSteps,
+        stepStartedAt: now,
+        stepEndsAt,
+        nextStepVotes: [],
+        winnerUserId: null,
+        winner: null,
+        ...(generatedRound.mode === 'text'
+          ? { clues: generatedRound.clues }
+          : {
+              images: generatedRound.images,
+              imageCategory: generatedRound.imageCategory,
+            }),
+      };
+
+      lobby.currentRound = prep.nextRoundNumber;
+      lobby.status = 'PLAYING';
+      lobby.usedAnimeIds = [
+        ...lobby.usedAnimeIds.filter((id) => id !== generatedRound.targetAnimeId),
+        generatedRound.targetAnimeId,
+      ].slice(-50);
+      lobby.roundState = roundState;
+
+      await this.saveLobby(lobby);
+      const clientLobby = await this.broadcastLobbyState(lobby);
+
+      this.server?.to(this.roomName(code)).emit('lobby:round-started', {
+        code: lobby.code,
+        currentRound: lobby.currentRound,
+        roundsCount: lobby.settings.roundsCount,
+        roundState: clientLobby.roundState,
+      });
+
+      this.scheduleStepTimer(
+        code,
+        roundToken,
+        1,
+        lobby.settings.stepTimeSec * 1000,
+      );
+    });
+  }
+
+  private scheduleStepTimer(
+    code: string,
+    roundToken: string,
+    expectedStep: number,
+    delayMs: number,
+  ): void {
+    this.clearStepTimer(code);
+    const timer = setTimeout(() => {
+      this.stepTimers.delete(code.toUpperCase());
+      void this.handleStepTimeout(code, roundToken, expectedStep);
+    }, delayMs);
+    this.stepTimers.set(code.toUpperCase(), timer);
+  }
+
+  private clearStepTimer(code: string): void {
+    const key = code.toUpperCase();
+    const existing = this.stepTimers.get(key);
+    if (existing) {
+      clearTimeout(existing);
+      this.stepTimers.delete(key);
+    }
+  }
+
+  private scheduleNextRoundTimer(code: string, delayMs: number): void {
+    this.clearNextRoundTimer(code);
+    const timer = setTimeout(() => {
+      this.nextRoundTimers.delete(code.toUpperCase());
+      void this.startNextRoundInternal(code);
+    }, delayMs);
+    this.nextRoundTimers.set(code.toUpperCase(), timer);
+  }
+
+  private clearNextRoundTimer(code: string): void {
+    const key = code.toUpperCase();
+    const existing = this.nextRoundTimers.get(key);
+    if (existing) {
+      clearTimeout(existing);
+      this.nextRoundTimers.delete(key);
+    }
+  }
+
+  private clearDisconnectTimer(userId: string): void {
+    const existing = this.disconnectTimers.get(userId);
+    if (existing) {
+      clearTimeout(existing);
+      this.disconnectTimers.delete(userId);
+    }
+  }
+
+  private async handleStepTimeout(
+    code: string,
+    roundToken: string,
+    expectedStep: number,
+  ): Promise<void> {
+    try {
+      await this.withLobbyLock(code, async () => {
+        const lobby = await this.getLobby(code);
+        if (
+          !lobby ||
+          lobby.status !== 'PLAYING' ||
+          !lobby.roundState ||
+          lobby.roundState.roundToken !== roundToken ||
+          lobby.roundState.currentStep !== expectedStep
+        ) {
+          return;
+        }
+
+        await this.advanceStepOrEndRoundLocked(lobby);
+      });
+    } catch (err) {
+      this.logger.warn(
+        `Step timeout handler failed for lobby=${code}: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    }
+  }
+
+  private async advanceStepOrEndRoundLocked(
+    lobby: MultiplayerLobby,
+  ): Promise<void> {
+    const rs = lobby.roundState;
+    if (!rs) return;
+
+    if (rs.currentStep < rs.totalSteps) {
+      rs.currentStep += 1;
+      rs.nextStepVotes = [];
+      rs.stepStartedAt = Date.now();
+      rs.stepEndsAt = rs.stepStartedAt + lobby.settings.stepTimeSec * 1000;
+
+      await this.saveLobby(lobby);
+
+      const requiredVotes = this.getRequiredNextStepVotes(lobby);
+      const unlockedClues = rs.clues ? rs.clues.slice(0, rs.currentStep) : undefined;
+      const unlockedImages = rs.images
+        ? rs.images
+            .filter((img) => img.step <= rs.currentStep)
+            .map((img) => ({
+              step: img.step,
+              tier: img.tier,
+              url: `/api/multiplayer/media/${lobby.code}/${rs.roundToken}/${img.step}`,
+            }))
+        : undefined;
+
+      this.server?.to(this.roomName(lobby.code)).emit('lobby:step-unlocked', {
+        code: lobby.code,
+        currentStep: rs.currentStep,
+        totalSteps: rs.totalSteps,
+        stepStartedAt: rs.stepStartedAt,
+        stepEndsAt: rs.stepEndsAt,
+        requiredVotes,
+        ...(unlockedClues
+          ? {
+              clue: unlockedClues[unlockedClues.length - 1],
+              clues: unlockedClues,
+            }
+          : {}),
+        ...(unlockedImages
+          ? {
+              image: unlockedImages[unlockedImages.length - 1],
+              images: unlockedImages,
+            }
+          : {}),
+      });
+
+      this.server?.to(this.roomName(lobby.code)).emit('lobby:next-step-votes', {
+        count: 0,
+        required: requiredVotes,
+        voterIds: [],
+      });
+
+      await this.broadcastLobbyState(lobby);
+
+      this.scheduleStepTimer(
+        lobby.code,
+        rs.roundToken,
+        rs.currentStep,
+        lobby.settings.stepTimeSec * 1000,
+      );
+      return;
+    }
+
+    // Final step expired or skipped via vote -> nobody guessed in time
+    await this.finalizeRoundLocked(lobby, null);
+  }
+
+  private async finalizeRoundLocked(
+    lobby: MultiplayerLobby,
+    winner: MultiplayerRoundWinner | null,
+  ): Promise<void> {
+    const rs = lobby.roundState;
+    if (!rs) return;
+
+    this.clearStepTimer(lobby.code);
+
+    const roundEndsAt = Date.now() + MultiplayerService.ROUND_RESULT_DELAY_MS;
+    lobby.status = 'ROUND_RESULT';
+    rs.winnerUserId = winner ? winner.userId : null;
+    rs.winner = winner;
+    rs.nextStepVotes = [];
+    rs.roundEndsAt = roundEndsAt;
+
+    await this.saveLobby(lobby);
+
+    const targetAnime = await this.buildRevealedAnswer(rs.targetAnimeId);
+    const leaderboard = this.buildSortedLeaderboard(lobby.players);
+
+    const imageLabels = rs.images
+      ? rs.images.map((item) => ({
+          step: item.step,
+          tier: item.tier,
+          label: item.label,
+        }))
+      : undefined;
+
+    const images = rs.images
+      ? rs.images.map((item) => ({
+          step: item.step,
+          tier: item.tier,
+          url: `/api/multiplayer/media/${lobby.code}/${rs.roundToken}/${item.step}`,
+          label: item.label,
+        }))
+      : undefined;
+
+    this.server?.to(this.roomName(lobby.code)).emit('lobby:round-ended', {
+      code: lobby.code,
+      currentRound: lobby.currentRound,
+      roundsCount: lobby.settings.roundsCount,
+      winner,
+      targetAnime,
+      ...(imageLabels ? { imageLabels } : {}),
+      ...(images ? { images } : {}),
+      ...(rs.clues ? { clues: rs.clues } : {}),
+      leaderboard,
+      roundEndsAt,
+      isFinalRound: lobby.currentRound >= lobby.settings.roundsCount,
+    });
+
+    await this.broadcastLobbyState(lobby, targetAnime);
+    this.scheduleNextRoundTimer(
+      lobby.code,
+      MultiplayerService.ROUND_RESULT_DELAY_MS,
+    );
+  }
+
+  /**
+   * Anti-spoiler server-side media proxy for multiplayer image rounds.
+   */
+  async fetchProxiedImage(
+    rawCode: string,
+    rawToken: string,
+    rawStep: string,
+  ): Promise<ProxiedMultiplayerImage> {
+    const code = (rawCode ?? '').trim().toUpperCase();
+    const token = (rawToken ?? '').trim();
+    if (!code || !/^[a-f0-9]{16,64}$/i.test(token)) {
+      throw new NotFoundException('Invalid lobby or round token');
+    }
+
+    const step = Number.parseInt(rawStep, 10);
+    if (!Number.isInteger(step) || step < 1 || step > 4) {
+      throw new BadRequestException('Step must be an integer between 1 and 4');
+    }
+
+    const lobby = await this.getLobby(code);
+    if (!lobby || !lobby.roundState || lobby.roundState.roundToken !== token) {
+      throw new NotFoundException('Multiplayer round not found or expired');
+    }
+
+    if (lobby.status === 'PLAYING' && step > lobby.roundState.currentStep) {
+      throw new ForbiddenException('This image step has not been unlocked yet');
+    }
+
+    const item = lobby.roundState.images?.find((i) => i.step === step);
+    if (!item?.url) {
+      throw new NotFoundException(`Image for step ${step} not found`);
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(
+      () => controller.abort(),
+      MultiplayerService.PROXY_TIMEOUT_MS,
+    );
+
+    try {
+      const upstream = await fetch(item.url, {
+        method: 'GET',
+        redirect: 'follow',
+        headers: {
+          'User-Agent': MultiplayerService.PROXY_USER_AGENT,
+          Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+          'Accept-Language': 'en-US,en;q=0.9',
+        },
+        signal: controller.signal,
+      });
+
+      if (!upstream.ok) {
+        if (upstream.status === 404 || upstream.status === 410) {
+          await this.imageSourceService.invalidateCachedPool(
+            Number.parseInt(lobby.roundState.targetAnimeId, 10),
+            lobby.roundState.imageCategory ?? lobby.settings.imageCategory,
+          );
+        }
+        throw new ServiceUnavailableException(
+          'Failed to fetch image from upstream media source',
+        );
+      }
+
+      const rawType = (upstream.headers.get('content-type') ?? '').trim();
+      const contentType = rawType.split(';')[0].trim().toLowerCase();
+      if (!contentType.startsWith('image/')) {
+        throw new ServiceUnavailableException(
+          'Upstream media source returned non-image content',
+        );
+      }
+
+      const buffer = Buffer.from(await upstream.arrayBuffer());
+      if (buffer.length === 0) {
+        throw new ServiceUnavailableException(
+          'Upstream media source returned an empty image',
+        );
+      }
+
+      return { buffer, contentType };
+    } catch (err) {
+      if (
+        err instanceof ServiceUnavailableException ||
+        err instanceof NotFoundException ||
+        err instanceof ForbiddenException
+      ) {
+        throw err;
+      }
+      throw new ServiceUnavailableException(
+        'Failed to fetch image from upstream media source',
+      );
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private async generateTextRound(
+    lang: SupportedLanguage,
+    usedAnimeIds: string[],
+  ): Promise<{
+    targetAnimeId: string;
+    targetAnilistId: number | null;
+    clues: GameClueItem[];
+  }> {
+    // Use popular tier (streak = 4 -> top 400 well-known anime) for fun party play
+    const candidate = await this.animeService.getRandomAnime(usedAnimeIds, 4);
+    const enriched = await this.animeEnrichmentService.ensureEnriched(
+      String(candidate.id),
+    );
+    const generated = await this.aiClueService.generateClues(enriched, lang);
+
+    return {
+      targetAnimeId: String(enriched.id),
+      targetAnilistId: enriched.anilistId ?? null,
+      clues: this.formatClueItems(generated),
+    };
+  }
+
+  private async generateImageRound(
+    category: ImageGameCategory,
+    usedAnimeIds: string[],
+  ): Promise<{
+    targetAnimeId: string;
+    targetAnilistId: number | null;
+    images: ImagePackItem[];
+  }> {
+    const triedIds = new Set<string>(usedAnimeIds);
+
+    for (
+      let attempt = 1;
+      attempt <= MultiplayerService.MAX_IMAGE_CANDIDATE_RETRIES;
+      attempt++
+    ) {
+      const candidate = await this.animeService.getRandomAnime(
+        Array.from(triedIds),
+        4,
+      );
+      triedIds.add(String(candidate.id));
+
+      const pool = await this.imageSourceService.getOrCreateImagePool(
+        candidate,
+        category,
+      );
+      const sampled = pool ? this.sampleFourItemsFromPool(pool) : null;
+      if (sampled && sampled.length === 4) {
+        return {
+          targetAnimeId: String(candidate.id),
+          targetAnilistId: candidate.anilistId ?? null,
+          images: sampled,
+        };
+      }
+    }
+
+    throw new ServiceUnavailableException(
+      `Could not find an anime with 4 valid "${category}" images.`,
+    );
+  }
+
+  private sampleFourItemsFromPool(pool: TieredImagePool): ImagePackItem[] | null {
+    const usedUrls = new Set<string>();
+    const usedLabels = new Set<string>();
+    const sampled: ImagePackItem[] = [];
+
+    const pickUnusedRandom = (
+      entries: ImagePoolEntry[],
+    ): ImagePoolEntry | null => {
+      const available = entries.filter(
+        (entry) =>
+          !usedUrls.has(entry.url) &&
+          !usedLabels.has(entry.label.toLowerCase()),
+      );
+      if (available.length === 0) return null;
+      return available[Math.floor(Math.random() * available.length)];
+    };
+
+    for (let tierIdx = 0; tierIdx < STEP_TIERS.length; tierIdx++) {
+      const targetTier = STEP_TIERS[tierIdx];
+      let picked = pickUnusedRandom(pool.buckets[targetTier] ?? []);
+
+      if (!picked) {
+        for (let dist = 1; dist < STEP_TIERS.length; dist++) {
+          const lowerIdx = tierIdx - dist;
+          if (lowerIdx >= 0) {
+            picked = pickUnusedRandom(pool.buckets[STEP_TIERS[lowerIdx]] ?? []);
+            if (picked) break;
+          }
+          const upperIdx = tierIdx + dist;
+          if (upperIdx < STEP_TIERS.length) {
+            picked = pickUnusedRandom(pool.buckets[STEP_TIERS[upperIdx]] ?? []);
+            if (picked) break;
+          }
+        }
+      }
+
+      if (!picked) return null;
+
+      usedUrls.add(picked.url);
+      usedLabels.add(picked.label.toLowerCase());
+      sampled.push({
+        step: (tierIdx + 1) as 1 | 2 | 3 | 4,
+        tier: targetTier,
+        url: picked.url,
+        label: picked.label,
+      });
+    }
+
+    return sampled.length === 4 ? sampled : null;
+  }
+
+  private formatClueItems(generated: GeneratedClueSet): GameClueItem[] {
+    return [
+      { step: 1, difficulty: 'HARD', text: generated.hard[0] },
+      { step: 2, difficulty: 'HARD', text: generated.hard[1] },
+      { step: 3, difficulty: 'MEDIUM', text: generated.medium[0] },
+      { step: 4, difficulty: 'MEDIUM', text: generated.medium[1] },
+      { step: 5, difficulty: 'EASY', text: generated.easy[0] },
+      { step: 6, difficulty: 'EASY', text: generated.easy[1] },
+    ];
+  }
+
+  private async evaluateGuess(
+    guessedAnimeId: string,
+    targetAnimeId: string,
+    lang: SupportedLanguage,
+  ): Promise<{ displayTitle: string; matchesFranchise: boolean }> {
+    const guessedNumericId = Number.parseInt(guessedAnimeId, 10);
+    const targetNumericId = Number.parseInt(targetAnimeId, 10);
+
+    if (!Number.isInteger(guessedNumericId) || guessedNumericId <= 0) {
+      return { displayTitle: 'Unknown Anime', matchesFranchise: false };
+    }
+
+    try {
+      const [guessedAnime, targetAnime] = await Promise.all([
+        this.animeService.findPublicById(guessedNumericId),
+        Number.isInteger(targetNumericId) && targetNumericId > 0
+          ? this.animeService.findPublicById(targetNumericId)
+          : Promise.resolve(null),
+      ]);
+
+      const displayTitle =
+        (lang === 'uk' && guessedAnime.titleUk) ||
+        (lang === 'ru' && guessedAnime.titleRu) ||
+        guessedAnime.titleEn ||
+        guessedAnime.titleRomaji ||
+        `Anime #${guessedAnimeId}`;
+
+      if (!targetAnime) {
+        return { displayTitle, matchesFranchise: false };
+      }
+
+      const matchesFranchise =
+        guessedAnime.id === targetAnime.id ||
+        (guessedAnime.rootAnilistId != null &&
+          targetAnime.anilistId != null &&
+          guessedAnime.rootAnilistId === targetAnime.anilistId) ||
+        (targetAnime.rootAnilistId != null &&
+          guessedAnime.anilistId != null &&
+          targetAnime.rootAnilistId === guessedAnime.anilistId) ||
+        (guessedAnime.rootAnilistId != null &&
+          targetAnime.rootAnilistId != null &&
+          guessedAnime.rootAnilistId === targetAnime.rootAnilistId);
+
+      return { displayTitle, matchesFranchise };
+    } catch {
+      return {
+        displayTitle: `Anime #${guessedAnimeId}`,
+        matchesFranchise: false,
+      };
+    }
+  }
+
+  private async buildRevealedAnswer(
+    targetAnimeId: string,
+  ): Promise<RevealedAnimeAnswer> {
+    const numericId = Number.parseInt(targetAnimeId, 10);
+    const anime = await this.animeService.findPublicById(numericId);
+    return {
+      id: String(anime.id),
+      anilistId: anime.anilistId,
+      titleEn: anime.titleEn,
+      titleRomaji: anime.titleRomaji,
+      titleJa: anime.titleJa,
+      titleUk: anime.titleUk,
+      titleRu: anime.titleRu,
+      synonyms: anime.synonyms ?? [],
+      coverUrl: anime.coverUrl,
+    };
+  }
+}

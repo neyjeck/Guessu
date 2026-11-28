@@ -12,10 +12,10 @@ tags:
 > **Note:** Keep this file strictly under 100 lines. Read at the start of every session and update upon task completion.
 
 ## Current Context
-- **Active Branch:** `dev` (merged `feat/auth`, `feat/auth-tests`, `feat/google-oauth`, `feat/otp-password-reset`, `feat/anime-data-and-ai`, `feat/solo-game-mvp`, `feat/full-catalog-and-gameplay-fixes`, `feat/popularity-progression`, `fix/ai-clue-quality`, `fix/ai-env-and-translation`, `fix/popular-anime-pool`, `fix/db-gaps-and-clean-clues`, `feat/franchise-root-only`, `fix/ai-token-budget-and-models`, `fix/ai-json-resilience`, `feat/profile-and-settings`, `feat/image-guessing-mode`, `feat/image-pools-franchise-search-lang`, `fix/image-quota-fallback-and-autocomplete`, `fix/fandom-403-and-groq-models`, `refactor/remove-locations-and-powers`)
+- **Active Branch:** `dev` (merged `feat/auth`, `feat/auth-tests`, `feat/google-oauth`, `feat/otp-password-reset`, `feat/anime-data-and-ai`, `feat/solo-game-mvp`, `feat/full-catalog-and-gameplay-fixes`, `feat/popularity-progression`, `fix/ai-clue-quality`, `fix/ai-env-and-translation`, `fix/popular-anime-pool`, `fix/db-gaps-and-clean-clues`, `feat/franchise-root-only`, `fix/ai-token-budget-and-models`, `fix/ai-json-resilience`, `feat/profile-and-settings`, `feat/image-guessing-mode`, `feat/image-pools-franchise-search-lang`, `fix/image-quota-fallback-and-autocomplete`, `fix/fandom-403-and-groq-models`, `refactor/remove-locations-and-powers`, `feat/online-multiplayer-and-friends`)
 - **Latest Release Branch:** `main` (initial scaffolding synced)
 - **CI Pipeline:** `.github/workflows/ci.yml` configured for `main`, `dev`, and `feat/**`
-- **Database Status:** Prisma migrations through `add_anime_image_packs` applied (`AnimeImagePack` `version: 2` tiered image pools, `User` profile/favorites/theme/privacy/gamesPlayed/gamesWon fields, full 30,000+ catalog `Anime.isSequel` marked via `catalog:mark-sequels`, `pg_trgm` & all 6 GIN indexes active).
+- **Database Status:** Prisma migrations through `add_friendships` applied (`Friendship` model + `FriendshipStatus` enum, `AnimeImagePack` `version: 2` tiered image pools, `User` profile/favorites/theme/privacy/gamesPlayed/gamesWon fields, full 30,000+ catalog `Anime.isSequel` marked, `pg_trgm` & all 6 GIN indexes active).
 
 ## Completed Milestones
 - [x] Repository architecture, Docker Compose (PostgreSQL 16 `pg_trgm` + Redis 7), and NestJS modular monolith scaffolded.
@@ -49,6 +49,10 @@ tags:
 - [x] Image Mode Simplification (`refactor/remove-locations-and-powers`):
   - Restricted Image Guessing Mode strictly to AniList character categories (`characters`, `female`, `male`) across DTOs, `ImageSourceService`, `ImageGameService`, `ImageGameTest.tsx`, `uk`/`en`/`ru` i18n dictionaries, and `API_CONTRACT.md`.
   - Removed all Fandom MediaWiki scraping, Gemini/Groq image candidate bucketing, `powers` tag pre-filtering, and `upstream-image.util.ts` (`wsrv.nl` workarounds), and purged leftover `locations`/`powers` rows from `AnimeImagePack`.
+- [x] Online Multiplayer Lobbies & Friends System (`feat/online-multiplayer-and-friends`):
+  - Added `Friendship` model (`add_friendships` migration), global `PresenceModule`, `FriendsModule` (`/api/friends/*`), and `GET /api/users/:id/profile` (privacy-aware + localized favorite anime titles).
+  - Built Redis-backed `MultiplayerModule` (`/multiplayer` Socket.IO gateway + `GET /api/multiplayer/media/:code/:roundToken/:step` anti-spoiler proxy) with first-to-guess-wins party rounds, automatic `10s` (image) / `15s` (text) step timers, 2-player `lobby:vote-next-step`, 30s reconnect grace period, and live friend invites.
+  - Built `MultiplayerContext`, `PlayTogetherModal`, `MultiplayerLobby`, `MultiplayerGame`, `FriendsMenu`, and `UserProfileModal` with direct `?lobby=CODE` invite links, real-time invite toasts, and 100% `uk`/`en`/`ru` i18n.
 
 ## Tasks In Progress
 - [ ] Phase 4: Telegram-chat styled game UI & Leaderboard view.

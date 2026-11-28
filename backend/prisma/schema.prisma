@@ -24,6 +24,11 @@ enum GameStatus {
   LOST
 }
 
+enum FriendshipStatus {
+  PENDING
+  ACCEPTED
+}
+
 model User {
   id                 String        @id @default(uuid())
   username           String        @unique
@@ -47,9 +52,27 @@ model User {
   rating             Int           @default(1000)
   currentStreak      Int           @default(0)
   maxStreak          Int           @default(0)
-  createdAt          DateTime      @default(now())
-  updatedAt          DateTime      @updatedAt
-  gameSessions       GameSession[]
+  createdAt              DateTime      @default(now())
+  updatedAt              DateTime      @updatedAt
+  gameSessions           GameSession[]
+  sentFriendRequests     Friendship[]  @relation("SentFriendRequests")
+  receivedFriendRequests Friendship[]  @relation("ReceivedFriendRequests")
+}
+
+model Friendship {
+  id          String           @id @default(uuid())
+  requesterId String
+  addresseeId String
+  status      FriendshipStatus @default(PENDING)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  requester User @relation("SentFriendRequests", fields: [requesterId], references: [id], onDelete: Cascade)
+  addressee User @relation("ReceivedFriendRequests", fields: [addresseeId], references: [id], onDelete: Cascade)
+
+  @@unique([requesterId, addresseeId])
+  @@index([requesterId])
+  @@index([addresseeId])
 }
 
 model Anime {

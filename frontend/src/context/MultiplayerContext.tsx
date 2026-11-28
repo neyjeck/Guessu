@@ -1,0 +1,687 @@
+import {
+  createContext,
+  ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { io, Socket } from 'socket.io-client';
+import { apiClient } from '../api/client';
+import { useAuth } from './AuthContext';
+import type { AppLanguage } from './LanguageContext';
+import type {
+  ImageDifficultyTier,
+  ImageGameCategory,
+} from '../pages/ImageGameTest';
+import type { GameClueItem, RevealedAnimeAnswer } from '../pages/SoloGameTest';
+
+export type MultiplayerMode = 'text' | 'image';
+export type MultiplayerLobbyStatus =
+  | 'WAITING'
+  | 'PLAYING'
+  | 'ROUND_RESULT'
+  | 'FINISHED';
+
+export interface MultiplayerLobbySettings {
+  mode: MultiplayerMode;
+  imageCategory: ImageGameCategory;
+  roundsCount: number;
+  stepTimeSec: number;
+  maxPlayers: number;
+  language: AppLanguage;
+}
+
+export interface MultiplayerPlayer {
+  userId: string;
+  nickname: string;
+  avatarUrl: string | null;
+  score: number;
+  roundsWon: number;
+  connected: boolean;
+}
+
+export interface MultiplayerRoundWinner {
+  userId: string;
+  nickname: string;
+  avatarUrl: string | null;
+  guessedAtStep: number;
+  pointsAwarded: number;
+}
+
+export interface ClientMultiplayerImageItem {
+  step: 1 | 2 | 3 | 4;
+  tier: ImageDifficultyTier;
+  url: string;
+  label?: string;
+}
+
+export interface ClientMultiplayerRoundState {
+  roundToken: string;
+  currentStep: number;
+  totalSteps: number;
+  stepStartedAt: number;
+  stepEndsAt: number;
+  nextStepVotes: string[];
+  nextStepVotesRequired: number;
+  winnerUserId: string | null;
+  winner: MultiplayerRoundWinner | null;
+  clues?: GameClueItem[];
+  images?: ClientMultiplayerImageItem[];
+  imageLabels?: Array<{ step: number; tier: ImageDifficultyTier; label: string }>;
+  targetAnime?: RevealedAnimeAnswer | null;
+  roundEndsAt?: number;
+}
+
+export interface ClientMultiplayerLobby {
+  code: string;
+  hostId: string;
+  status: MultiplayerLobbyStatus;
+  settings: MultiplayerLobbySettings;
+  players: MultiplayerPlayer[];
+  currentRound: number;
+  roundState: ClientMultiplayerRoundState | null;
+}
+
+export interface LobbyInvitePayload {
+  code: string;
+  from: {
+    id: string;
+    nickname: string;
+    avatarUrl: string | null;
+  };
+  mode: MultiplayerMode;
+  imageCategory: ImageGameCategory;
+  roundsCount: number;
+  playerCount: number;
+  maxPlayers: number;
+}
+
+export interface RoundLoadingInfo {
+  nextRound: number;
+  roundsCount: number;
+  mode: MultiplayerMode;
+}
+
+export interface WrongGuessEntry {
+  animeId: string;
+  title: string;
+}
+
+export interface FriendUserSummary {
+  id: string;
+  nickname: string;
+  avatarUrl: string | null;
+  isOnline: boolean;
+}
+
+export interface FriendListItem extends FriendUserSummary {
+  friendshipId: string;
+  since: string;
+}
+
+export interface FriendRequestListItem {
+  id: string;
+  createdAt: string;
+  user: FriendUserSummary;
+}
+
+export interface FriendsOverview {
+  friends: FriendListItem[];
+  incomingRequests: FriendRequestListItem[];
+  outgoingRequests: FriendRequestListItem[];
+}
+
+export interface CreateLobbyInput {
+  mode: MultiplayerMode;
+  imageCategory: ImageGameCategory;
+  roundsCount: number;
+  stepTimeSec?: number;
+  maxPlayers: number;
+  language: AppLanguage;
+}
+
+export interface UpdateLobbySettingsInput {
+  mode?: MultiplayerMode;
+  imageCategory?: ImageGameCategory;
+  roundsCount?: number;
+  stepTimeSec?: number;
+  maxPlayers?: number;
+  language?: AppLanguage;
+}
+
+export interface SocketAckResponse {
+  ok: boolean;
+  error?: string;
+  lobby?: ClientMultiplayerLobby;
+  correct?: boolean;
+}
+
+interface MultiplayerContextValue {
+  isConnected: boolean;
+  lobby: ClientMultiplayerLobby | null;
+  isRoundLoading: boolean;
+  roundLoadingInfo: RoundLoadingInfo | null;
+  wrongGuesses: WrongGuessEntry[];
+  pendingInvite: LobbyInvitePayload | null;
+  systemNotice: { type: 'info' | 'error'; code: string } | null;
+  friendsOverview: FriendsOverview;
+  isLoadingFriends: boolean;
+  incomingRequestCount: number;
+  pendingLobbyCode: string | null;
+  clearSystemNotice: () => void;
+  refreshFriends: () => Promise<void>;
+  createLobby: (input: CreateLobbyInput) => Promise<SocketAckResponse>;
+  joinLobby: (code: string) => Promise<SocketAckResponse>;
+  updateSettings: (
+    input: UpdateLobbySettingsInput,
+  ) => Promise<SocketAckResponse>;
+  inviteFriend: (targetUserId: string) => Promise<SocketAckResponse>;
+  kickPlayer: (targetUserId: string) => Promise<SocketAckResponse>;
+  leaveLobby: () => Promise<void>;
+  startGame: () => Promise<SocketAckResponse>;
+  submitGuess: (animeId: string) => Promise<SocketAckResponse>;
+  voteNextStep: () => Promise<SocketAckResponse>;
+  nextRound: () => Promise<SocketAckResponse>;
+  playAgain: () => Promise<SocketAckResponse>;
+  dismissInvite: () => void;
+  acceptInvite: () => Promise<SocketAckResponse>;
+}
+
+const PENDING_LOBBY_STORAGE_KEY = 'anime_guesser_pending_lobby';
+
+const EMPTY_FRIENDS: FriendsOverview = {
+  friends: [],
+  incomingRequests: [],
+  outgoingRequests: [],
+};
+
+function extractInviteCodeFromUrl(): string | null {
+  if (typeof window === 'undefined') return null;
+  const params = new URLSearchParams(window.location.search);
+  const queryCode = params.get('lobby')?.trim().toUpperCase();
+  if (queryCode && /^[A-Z0-9]{6}$/.test(queryCode)) {
+    return queryCode;
+  }
+  const pathMatch = window.location.pathname.match(/^\/lobby\/([A-Za-z0-9]{6})\/?$/i);
+  if (pathMatch?.[1]) {
+    return pathMatch[1].toUpperCase();
+  }
+  return null;
+}
+
+function cleanInviteCodeFromUrl(): void {
+  if (typeof window === 'undefined') return;
+  const params = new URLSearchParams(window.location.search);
+  const hadQuery = params.has('lobby');
+  if (hadQuery) {
+    params.delete('lobby');
+  }
+  const isLobbyPath = /^\/lobby\/[A-Za-z0-9]{6}\/?$/i.test(
+    window.location.pathname,
+  );
+  if (hadQuery || isLobbyPath) {
+    const nextPath = isLobbyPath ? '/' : window.location.pathname;
+    const remaining = params.toString();
+    const nextUrl = `${nextPath}${remaining ? `?${remaining}` : ''}${window.location.hash}`;
+    window.history.replaceState({}, document.title, nextUrl);
+  }
+}
+
+function resolveSocketBaseUrl(): string {
+  const base = import.meta.env.VITE_API_BASE_URL as string | undefined;
+  if (base && /^https?:\/\//i.test(base)) {
+    return base.replace(/\/api\/?$/, '').replace(/\/+$/, '');
+  }
+  return '';
+}
+
+const MultiplayerContext = createContext<MultiplayerContextValue | undefined>(
+  undefined,
+);
+
+export function MultiplayerProvider({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
+  const socketRef = useRef<Socket | null>(null);
+  const lastRoundTokenRef = useRef<string | null>(null);
+  const refreshedOnceRef = useRef(false);
+
+  const [isConnected, setIsConnected] = useState(false);
+  const [lobby, setLobby] = useState<ClientMultiplayerLobby | null>(null);
+  const [isRoundLoading, setIsRoundLoading] = useState(false);
+  const [roundLoadingInfo, setRoundLoadingInfo] =
+    useState<RoundLoadingInfo | null>(null);
+  const [wrongGuesses, setWrongGuesses] = useState<WrongGuessEntry[]>([]);
+  const [pendingInvite, setPendingInvite] =
+    useState<LobbyInvitePayload | null>(null);
+  const [systemNotice, setSystemNotice] = useState<{
+    type: 'info' | 'error';
+    code: string;
+  } | null>(null);
+  const [friendsOverview, setFriendsOverview] =
+    useState<FriendsOverview>(EMPTY_FRIENDS);
+  const [isLoadingFriends, setIsLoadingFriends] = useState(false);
+  const [pendingLobbyCode, setPendingLobbyCode] = useState<string | null>(() => {
+    const urlCode = extractInviteCodeFromUrl();
+    if (urlCode) {
+      try {
+        window.sessionStorage.setItem(PENDING_LOBBY_STORAGE_KEY, urlCode);
+      } catch {
+        // Ignore storage error
+      }
+      cleanInviteCodeFromUrl();
+      return urlCode;
+    }
+    try {
+      return window.sessionStorage.getItem(PENDING_LOBBY_STORAGE_KEY);
+    } catch {
+      return null;
+    }
+  });
+
+  const clearSystemNotice = useCallback(() => setSystemNotice(null), []);
+
+  const refreshFriends = useCallback(async () => {
+    if (!user) {
+      setFriendsOverview(EMPTY_FRIENDS);
+      return;
+    }
+    setIsLoadingFriends(true);
+    try {
+      const res = await apiClient.get<FriendsOverview>('/friends');
+      setFriendsOverview(res.data);
+    } catch {
+      // Keep existing state on transient error
+    } finally {
+      setIsLoadingFriends(false);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (user) {
+      void refreshFriends();
+    } else {
+      setFriendsOverview(EMPTY_FRIENDS);
+      setLobby(null);
+      setPendingInvite(null);
+      setWrongGuesses([]);
+      setIsRoundLoading(false);
+      setRoundLoadingInfo(null);
+    }
+  }, [user, refreshFriends]);
+
+  // Connect authenticated Socket.IO client to /multiplayer namespace
+  useEffect(() => {
+    if (!user) {
+      if (socketRef.current) {
+        socketRef.current.disconnect();
+        socketRef.current = null;
+      }
+      setIsConnected(false);
+      return;
+    }
+
+    refreshedOnceRef.current = false;
+    const baseUrl = resolveSocketBaseUrl();
+    const socket = io(`${baseUrl}/multiplayer`, {
+      withCredentials: true,
+      transports: ['websocket', 'polling'],
+      reconnection: true,
+      reconnectionDelay: 1000,
+      reconnectionAttempts: 10,
+    });
+    socketRef.current = socket;
+
+    socket.on('connect', () => {
+      setIsConnected(true);
+      refreshedOnceRef.current = false;
+    });
+
+    socket.on('disconnect', () => {
+      setIsConnected(false);
+    });
+
+    socket.on('auth:error', () => {
+      if (!refreshedOnceRef.current) {
+        refreshedOnceRef.current = true;
+        void apiClient
+          .post('/auth/refresh')
+          .then(() => {
+            if (socketRef.current === socket && !socket.connected) {
+              socket.connect();
+            }
+          })
+          .catch(() => {
+            setIsConnected(false);
+          });
+      }
+    });
+
+    socket.on('lobby:state', (nextLobby: ClientMultiplayerLobby) => {
+      setLobby(nextLobby);
+      if (nextLobby.status === 'PLAYING' || nextLobby.status === 'FINISHED') {
+        setIsRoundLoading(false);
+        setRoundLoadingInfo(null);
+      }
+      const nextToken = nextLobby.roundState?.roundToken ?? null;
+      if (nextToken && nextToken !== lastRoundTokenRef.current) {
+        lastRoundTokenRef.current = nextToken;
+        setWrongGuesses([]);
+      } else if (!nextToken) {
+        lastRoundTokenRef.current = null;
+        setWrongGuesses([]);
+      }
+    });
+
+    socket.on('lobby:round-loading', (info: RoundLoadingInfo) => {
+      setIsRoundLoading(true);
+      setRoundLoadingInfo(info);
+    });
+
+    socket.on('lobby:round-started', () => {
+      setIsRoundLoading(false);
+      setRoundLoadingInfo(null);
+      setWrongGuesses([]);
+    });
+
+    socket.on(
+      'lobby:next-step-votes',
+      (payload: { count: number; required: number; voterIds: string[] }) => {
+        setLobby((prev) => {
+          if (!prev?.roundState) return prev;
+          return {
+            ...prev,
+            roundState: {
+              ...prev.roundState,
+              nextStepVotes: payload.voterIds,
+              nextStepVotesRequired: payload.required,
+            },
+          };
+        });
+      },
+    );
+
+    socket.on(
+      'lobby:guess-result',
+      (payload: { correct: boolean; animeId: string; title: string }) => {
+        if (!payload.correct) {
+          setWrongGuesses((prev) => [
+            ...prev,
+            { animeId: payload.animeId, title: payload.title },
+          ]);
+        }
+      },
+    );
+
+    socket.on('lobby:kicked', () => {
+      setLobby(null);
+      setWrongGuesses([]);
+      setIsRoundLoading(false);
+      setSystemNotice({ type: 'error', code: 'KICKED_FROM_LOBBY' });
+    });
+
+    socket.on('lobby:error', (payload: { code?: string }) => {
+      setIsRoundLoading(false);
+      setSystemNotice({
+        type: 'error',
+        code: payload?.code || 'UNKNOWN_ERROR',
+      });
+    });
+
+    socket.on('lobby:invite-received', (invite: LobbyInvitePayload) => {
+      setPendingInvite(invite);
+    });
+
+    socket.on('friend:request-received', () => {
+      void refreshFriends();
+    });
+
+    socket.on('friend:request-accepted', () => {
+      void refreshFriends();
+    });
+
+    socket.on('friend:updated', () => {
+      void refreshFriends();
+    });
+
+    socket.on(
+      'friend:presence',
+      (payload: { userId: string; isOnline: boolean }) => {
+        setFriendsOverview((prev) => ({
+          ...prev,
+          friends: prev.friends
+            .map((f) =>
+              f.id === payload.userId ? { ...f, isOnline: payload.isOnline } : f,
+            )
+            .sort((a, b) => {
+              if (a.isOnline !== b.isOnline) return a.isOnline ? -1 : 1;
+              return a.nickname.localeCompare(b.nickname);
+            }),
+        }));
+      },
+    );
+
+    return () => {
+      socket.disconnect();
+      if (socketRef.current === socket) {
+        socketRef.current = null;
+      }
+      setIsConnected(false);
+    };
+  }, [user, refreshFriends]);
+
+  const emitWithAck = useCallback(
+    (event: string, payload?: unknown): Promise<SocketAckResponse> => {
+      return new Promise((resolve) => {
+        const socket = socketRef.current;
+        if (!socket || !socket.connected) {
+          resolve({ ok: false, error: 'SOCKET_DISCONNECTED' });
+          return;
+        }
+        socket.emit(event, payload, (response: SocketAckResponse) => {
+          resolve(response ?? { ok: false, error: 'UNKNOWN_ERROR' });
+        });
+      });
+    },
+    [],
+  );
+
+  const createLobby = useCallback(
+    async (input: CreateLobbyInput): Promise<SocketAckResponse> => {
+      const res = await emitWithAck('lobby:create', input);
+      if (res.ok && res.lobby) {
+        setLobby(res.lobby);
+        setWrongGuesses([]);
+      }
+      return res;
+    },
+    [emitWithAck],
+  );
+
+  const joinLobby = useCallback(
+    async (rawCode: string): Promise<SocketAckResponse> => {
+      const code = rawCode.trim().toUpperCase();
+      const res = await emitWithAck('lobby:join', { code });
+      if (res.ok && res.lobby) {
+        setLobby(res.lobby);
+        setPendingInvite(null);
+      }
+      return res;
+    },
+    [emitWithAck],
+  );
+
+  // Auto-join pending invite link code once authenticated & connected
+  useEffect(() => {
+    if (!user || !isConnected || !pendingLobbyCode) return;
+    const codeToJoin = pendingLobbyCode;
+    setPendingLobbyCode(null);
+    try {
+      window.sessionStorage.removeItem(PENDING_LOBBY_STORAGE_KEY);
+    } catch {
+      // Ignore storage error
+    }
+    void joinLobby(codeToJoin).then((res) => {
+      if (!res.ok) {
+        setSystemNotice({
+          type: 'error',
+          code: res.error || 'LOBBY_NOT_FOUND',
+        });
+      }
+    });
+  }, [user, isConnected, pendingLobbyCode, joinLobby]);
+
+  const updateSettings = useCallback(
+    async (input: UpdateLobbySettingsInput): Promise<SocketAckResponse> => {
+      return emitWithAck('lobby:update-settings', {
+        ...input,
+        code: lobby?.code,
+      });
+    },
+    [emitWithAck, lobby?.code],
+  );
+
+  const inviteFriend = useCallback(
+    async (targetUserId: string): Promise<SocketAckResponse> => {
+      return emitWithAck('lobby:invite-friend', {
+        code: lobby?.code,
+        targetUserId,
+      });
+    },
+    [emitWithAck, lobby?.code],
+  );
+
+  const kickPlayer = useCallback(
+    async (targetUserId: string): Promise<SocketAckResponse> => {
+      return emitWithAck('lobby:kick', {
+        code: lobby?.code,
+        targetUserId,
+      });
+    },
+    [emitWithAck, lobby?.code],
+  );
+
+  const leaveLobby = useCallback(async (): Promise<void> => {
+    if (lobby?.code) {
+      await emitWithAck('lobby:leave', { code: lobby.code });
+    }
+    setLobby(null);
+    setWrongGuesses([]);
+    setIsRoundLoading(false);
+    setRoundLoadingInfo(null);
+  }, [emitWithAck, lobby?.code]);
+
+  const startGame = useCallback(async (): Promise<SocketAckResponse> => {
+    return emitWithAck('lobby:start', { code: lobby?.code });
+  }, [emitWithAck, lobby?.code]);
+
+  const submitGuess = useCallback(
+    async (animeId: string): Promise<SocketAckResponse> => {
+      return emitWithAck('lobby:guess', {
+        code: lobby?.code,
+        animeId,
+      });
+    },
+    [emitWithAck, lobby?.code],
+  );
+
+  const voteNextStep = useCallback(async (): Promise<SocketAckResponse> => {
+    return emitWithAck('lobby:vote-next-step', { code: lobby?.code });
+  }, [emitWithAck, lobby?.code]);
+
+  const nextRound = useCallback(async (): Promise<SocketAckResponse> => {
+    return emitWithAck('lobby:next-round', { code: lobby?.code });
+  }, [emitWithAck, lobby?.code]);
+
+  const playAgain = useCallback(async (): Promise<SocketAckResponse> => {
+    return emitWithAck('lobby:play-again', { code: lobby?.code });
+  }, [emitWithAck, lobby?.code]);
+
+  const dismissInvite = useCallback(() => setPendingInvite(null), []);
+
+  const acceptInvite = useCallback(async (): Promise<SocketAckResponse> => {
+    if (!pendingInvite) {
+      return { ok: false, error: 'LOBBY_NOT_FOUND' };
+    }
+    const code = pendingInvite.code;
+    setPendingInvite(null);
+    return joinLobby(code);
+  }, [pendingInvite, joinLobby]);
+
+  const incomingRequestCount = friendsOverview.incomingRequests.length;
+
+  const value = useMemo<MultiplayerContextValue>(
+    () => ({
+      isConnected,
+      lobby,
+      isRoundLoading,
+      roundLoadingInfo,
+      wrongGuesses,
+      pendingInvite,
+      systemNotice,
+      friendsOverview,
+      isLoadingFriends,
+      incomingRequestCount,
+      pendingLobbyCode,
+      clearSystemNotice,
+      refreshFriends,
+      createLobby,
+      joinLobby,
+      updateSettings,
+      inviteFriend,
+      kickPlayer,
+      leaveLobby,
+      startGame,
+      submitGuess,
+      voteNextStep,
+      nextRound,
+      playAgain,
+      dismissInvite,
+      acceptInvite,
+    }),
+    [
+      isConnected,
+      lobby,
+      isRoundLoading,
+      roundLoadingInfo,
+      wrongGuesses,
+      pendingInvite,
+      systemNotice,
+      friendsOverview,
+      isLoadingFriends,
+      incomingRequestCount,
+      pendingLobbyCode,
+      clearSystemNotice,
+      refreshFriends,
+      createLobby,
+      joinLobby,
+      updateSettings,
+      inviteFriend,
+      kickPlayer,
+      leaveLobby,
+      startGame,
+      submitGuess,
+      voteNextStep,
+      nextRound,
+      playAgain,
+      dismissInvite,
+      acceptInvite,
+    ],
+  );
+
+  return (
+    <MultiplayerContext.Provider value={value}>
+      {children}
+    </MultiplayerContext.Provider>
+  );
+}
+
+export function useMultiplayer(): MultiplayerContextValue {
+  const ctx = useContext(MultiplayerContext);
+  if (!ctx) {
+    throw new Error('useMultiplayer must be used within a MultiplayerProvider');
+  }
+  return ctx;
+}
