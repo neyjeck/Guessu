@@ -489,3 +489,71 @@ Proxies character search to the public **AniList GraphQL API** (`Page(page: 1, p
     }
   ]
   ```
+
+
+---
+
+## 9. Endless Image Guessing Mode & Anti-Spoiler Proxy (`ImageGameModule`)
+
+Provides a 4-step progressive image guessing game (ordered strictly from **Step 1 `HARD`** to **Step 4 `EASY`**) across 5 selectable categories: `'characters' | 'female' | 'male' | 'locations' | 'powers'`.
+
+- **Lazy PostgreSQL Cache (`AnimeImagePack`):** Resolved 4-image packs (`{ step: 1|2|3|4, tier: 'HARD'|'MEDIUM_HARD'|'MEDIUM'|'EASY', url, label }`) are cached by `(animeId, category)` so packs are never re-scraped.
+- **Negative Skip Cache:** Anime that cannot yield 4 valid images for a category are negative-cached in Redis under `img_pack_skip:<animeId>:<category>` (24h TTL).
+- **Smart Pool Pre-filtering (`powers`):** Pre-filters random root anime (`isSequel: false`) to relevant action/supernatural/fantasy/sci-fi/magic/super power/mecha tags while preserving streak-based popularity scaling.
+- **Session Storage:** Stored separately in Redis under `game:image:<userId>` (2h TTL) with a reverse token lookup `game:image:token:<roundToken>` -> `userId`.
+- **Zero-Spoiler Guarantee:** While `status === 'PLAYING'`, responses never include `animeId`, anime title, image `label`s, or raw upstream URLs. All images are served through the server-side proxy `/api/image-game/media/:roundToken/:step`.
+
+### `POST /api/image-game/start`
+
+Protected by `JwtAuthGuard`. Starts a new endless image round (retrying up to 10 random eligible root anime until a valid 4-image pack is resolved), preserves `streak` when continuing endless play, resets `currentStep = 1`, and returns only Step 1's proxy URL and tier.
+
+- **Request Body (`StartImageGameDto`):**
+  ```json
+  {
+    "category": "characters"
+  }
+  ```
+- **Response (`200 OK` — `ImageGameResponse`):**
+  ```json
+  {
+    "roundToken": "a1b2c3d4e5f67890a1b2c3d4e5f67890",
+    "category": "characters",
+    "status": "PLAYING",
+    "currentStep": 1,
+    "totalSteps": 4,
+    "streak": 2,
+    "images": [
+      {
+        "step": 1,
+        "tier": "HARD",
+        "url": "/api/image-game/media/a1b2c3d4e5f67890a1b2c3d4e5f67890/1"
+      }
+    ],
+    "guesses": [],
+    "userStats": {
+      "currentStreak": 2,
+      "maxStreak": 7,
+      "rating": 1180
+    },
+    "answer": null
+  }
+  ```
+
+### `POST /api/image-game/next`
+
+Protected by `JwtAuthGuard`. Increments `currentStep` (up to `4`) and returns the newly unlocked image (`newImage`) alongside all unlocked `images`.
+
+### `POST /api/image-game/guess`
+
+Protected by `JwtAuthGuard`. Submits `{ "animeId": "1" }` using franchise-forgiving matching (`guessedAnime.id === targetAnime.id || guessedAnime.rootAnilistId === targetAnime.anilistId`).
+- **Correct:** Increments `streak`, awards step-scaled rating points (`+40 / +30 / +20 / +10`), updates PostgreSQL stats via `UsersService.recordGameOutcome`, sets `status = 'WON'`, and reveals `answer` plus all 4 `images` with their `label`s.
+- **Wrong (Steps 1–3):** Automatically unlocks the next image step (`currentStep + 1`).
+- **Wrong (Step 4):** Marks round `'LOST'`, resets `streak` to `0`, updates PostgreSQL stats, and reveals `answer` plus all 4 image `label`s.
+
+### `POST /api/image-game/surrender`
+
+Protected by `JwtAuthGuard`. Immediately ends the round as `'LOST'`, resets `streak` to `0`, updates PostgreSQL stats, and reveals `answer` plus all 4 image `label`s.
+
+### `GET /api/image-game/media/:roundToken/:step`
+
+Token-verified anti-spoiler image proxy (no JWT required). Validates `roundToken` against Redis, enforces `step <= session.currentStep` while `status === 'PLAYING'` (`403 Forbidden` otherwise), fetches the upstream AniList or Fandom image server-side (preventing Fandom hotlink 403s and DevTools URL spoilers), and streams the binary image with proper `Content-Type` headers.

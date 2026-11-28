@@ -369,11 +369,16 @@ export class AnimeService {
    * and `anilistId`) ordered by `popularity DESC` within a strict streak-scaled mainstream
    * difficulty pool while excluding `excludeIds` (the last 30 played anime IDs).
    *
+   * Optionally pre-filters candidates to titles matching at least one tag in `requiredAnyTags`
+   * (e.g. Action/Fantasy/Supernatural/Sci-Fi/Magic/Super Power/Mecha for Powers image mode)
+   * while preserving `isSequel: false` and streak-based popularity scaling.
+   *
    * Never picks sequels, Season 2+, Part 2+, or Final Season entries.
    */
   async getRandomAnime(
     excludeIds: Array<string | number> = [],
     currentStreak = 0,
+    requiredAnyTags?: string[],
   ): Promise<Anime> {
     const parsedExcludeIds = excludeIds
       .map((rawId) =>
@@ -381,11 +386,24 @@ export class AnimeService {
       )
       .filter((id) => Number.isInteger(id) && id > 0);
 
+    const expandedTags =
+      requiredAnyTags && requiredAnyTags.length > 0
+        ? Array.from(
+            new Set(
+              requiredAnyTags.flatMap((t) => {
+                const trimmed = t.trim();
+                return trimmed ? [trimmed, trimmed.toLowerCase()] : [];
+              }),
+            ),
+          )
+        : [];
+
     const baseEligibleWhere: Prisma.AnimeWhereInput = {
       coverUrl: { not: null },
       NOT: { coverUrl: '' },
       anilistId: { not: null },
       isSequel: false,
+      ...(expandedTags.length > 0 ? { tags: { hasSome: expandedTags } } : {}),
     };
 
     const withExclusions = (

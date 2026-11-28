@@ -71,11 +71,23 @@ model Anime {
   rootAnilistId Int?
   screenshots   String[]      @default([])
   dossier       Json?
-  isEnriched    Boolean       @default(false)
+  isEnriched    Boolean          @default(false)
   gameSessions  GameSession[]
+  imagePacks    AnimeImagePack[]
 
   @@index([popularity])
   @@index([isSequel])
+}
+
+model AnimeImagePack {
+  id        String   @id @default(cuid())
+  animeId   Int
+  anime     Anime    @relation(fields: [animeId], references: [id], onDelete: Cascade)
+  category  String
+  items     Json
+  createdAt DateTime @default(now())
+
+  @@unique([animeId, category])
 }
 
 model GameSession {

@@ -7,6 +7,7 @@ import { AiModule } from './ai/ai.module';
 import { AnimeModule } from './anime/anime.module';
 import { AuthModule } from './auth/auth.module';
 import { GameModule } from './game/game.module';
+import { ImageGameModule } from './image-game/image-game.module';
 import { LeaderboardModule } from './leaderboard/leaderboard.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { RedisThrottlerStorage } from './redis/redis-throttler.storage';
@@ -44,6 +45,7 @@ import { UsersModule } from './users/users.module';
     AnimeModule,
     AiModule,
     GameModule,
+    ImageGameModule,
     LeaderboardModule,
   ],
   providers: [
