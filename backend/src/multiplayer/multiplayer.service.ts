@@ -15,6 +15,10 @@ import {
   SupportedLanguage,
 } from '../ai/ai-clue.service';
 import { AnimeEnrichmentService } from '../anime/anime-enrichment.service';
+import {
+  hasExplicitSequelIndicator,
+  matchesAnimeFranchise,
+} from '../anime/anime-franchise.util';
 import { AnimeService } from '../anime/anime.service';
 import type { GameClueItem, RevealedAnimeAnswer } from '../game/game.service';
 import type {
@@ -1408,8 +1412,23 @@ export class MultiplayerService implements OnModuleDestroy {
     targetAnilistId: number | null;
     clues: GameClueItem[];
   }> {
-    // Use popular tier (streak = 4 -> top 400 well-known anime) for fun party play
-    const candidate = await this.animeService.getRandomAnime(usedAnimeIds, 4);
+    // Use popular tier (streak = 4 -> top 400 well-known root franchises) for party play
+    const triedIds = new Set<string>(usedAnimeIds);
+    let candidate = await this.animeService.getRandomAnime(
+      Array.from(triedIds),
+      4,
+    );
+    for (let attempt = 0; attempt < 10; attempt++) {
+      if (!candidate.isSequel && !hasExplicitSequelIndicator(candidate)) {
+        break;
+      }
+      triedIds.add(String(candidate.id));
+      candidate = await this.animeService.getRandomAnime(
+        Array.from(triedIds),
+        4,
+      );
+    }
+
     const enriched = await this.animeEnrichmentService.ensureEnriched(
       String(candidate.id),
     );
@@ -1442,6 +1461,9 @@ export class MultiplayerService implements OnModuleDestroy {
         4,
       );
       triedIds.add(String(candidate.id));
+      if (candidate.isSequel || hasExplicitSequelIndicator(candidate)) {
+        continue;
+      }
 
       const pool = await this.imageSourceService.getOrCreateImagePool(
         candidate,
@@ -1555,17 +1577,7 @@ export class MultiplayerService implements OnModuleDestroy {
         return { displayTitle, matchesFranchise: false };
       }
 
-      const matchesFranchise =
-        guessedAnime.id === targetAnime.id ||
-        (guessedAnime.rootAnilistId != null &&
-          targetAnime.anilistId != null &&
-          guessedAnime.rootAnilistId === targetAnime.anilistId) ||
-        (targetAnime.rootAnilistId != null &&
-          guessedAnime.anilistId != null &&
-          targetAnime.rootAnilistId === guessedAnime.anilistId) ||
-        (guessedAnime.rootAnilistId != null &&
-          targetAnime.rootAnilistId != null &&
-          guessedAnime.rootAnilistId === targetAnime.rootAnilistId);
+      const matchesFranchise = matchesAnimeFranchise(guessedAnime, targetAnime);
 
       return { displayTitle, matchesFranchise };
     } catch {

@@ -55,7 +55,7 @@ function renderHighlightedText(text: string, highlight: string): React.ReactNode
 }
 
 const SEASON_ONE_SUFFIX_RE =
-  /(?:\s*[:\-–—]\s*|\s+)(?:Season\s*1|1st\s+Season|Сезон\s*1|1(?:-й|-ий)?\s+сезон)\s*$/i;
+  /(?:\s*[,:\-–—]\s*|\s+)(?:Season\s*1|1st\s+Season|Сезон\s*1|1(?:-й|-ий)?\s+сезон|\(\s*(?:Season\s*1|1st\s+Season|Сезон\s*1|1(?:-й|-ий)?\s+сезон|TV)\s*\))\s*$/i;
 
 function cleanFranchiseDisplayTitle(title: string): string {
   const trimmed = title.trim();

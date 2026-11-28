@@ -11,6 +11,10 @@ import {
   SupportedLanguage,
 } from '../ai/ai-clue.service';
 import { AnimeEnrichmentService } from '../anime/anime-enrichment.service';
+import {
+  hasExplicitSequelIndicator,
+  matchesAnimeFranchise,
+} from '../anime/anime-franchise.util';
 import { AnimeService } from '../anime/anime.service';
 import { RedisService } from '../redis/redis.service';
 import { UsersService } from '../users/users.service';
@@ -581,7 +585,7 @@ export class GameService {
         const numericId = Number.parseInt(parsed.targetAnimeId, 10);
         if (Number.isInteger(numericId) && numericId > 0) {
           const anime = await this.animeService.findPublicById(numericId);
-          if (anime.isSequel) {
+          if (anime.isSequel || hasExplicitSequelIndicator(anime)) {
             return null;
           }
         }
@@ -678,17 +682,7 @@ export class GameService {
         return { displayTitle, matchesFranchise: false };
       }
 
-      const matchesFranchise =
-        guessedAnime.id === targetAnime.id ||
-        (guessedAnime.rootAnilistId != null &&
-          targetAnime.anilistId != null &&
-          guessedAnime.rootAnilistId === targetAnime.anilistId) ||
-        (targetAnime.rootAnilistId != null &&
-          guessedAnime.anilistId != null &&
-          targetAnime.rootAnilistId === guessedAnime.anilistId) ||
-        (guessedAnime.rootAnilistId != null &&
-          targetAnime.rootAnilistId != null &&
-          guessedAnime.rootAnilistId === targetAnime.rootAnilistId);
+      const matchesFranchise = matchesAnimeFranchise(guessedAnime, targetAnime);
 
       return { displayTitle, matchesFranchise };
     } catch {
