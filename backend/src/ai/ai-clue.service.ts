@@ -7,6 +7,7 @@ import {
   DEFAULT_GEMINI_MODEL,
   resolveGeminiModel,
 } from './gemini-model.util';
+import { DEFAULT_GROQ_MODEL, resolveGroqModels } from './groq-model.util';
 
 export type SupportedLanguage = 'uk' | 'en' | 'ru';
 export type ClueProvider = 'groq' | 'gemini' | 'redis-backup' | 'fallback';
@@ -53,12 +54,6 @@ export class AiClueService implements OnModuleInit {
   private static readonly REQUEST_TIMEOUT_MS = 18_000;
   private static readonly MAX_COMPLETION_TOKENS = 1400;
   private static readonly GEMINI_503_RETRY_DELAY_MS = 1_000;
-  private static readonly GROQ_FALLBACK_MODELS = [
-    'openai/gpt-oss-120b',
-    'qwen/qwen3.8-27b',
-    'openai/gpt-oss-20b',
-    'llama-3.3-70b-versatile',
-  ];
   private static readonly GEMINI_FALLBACK_MODELS = [DEFAULT_GEMINI_MODEL];
 
   constructor(
@@ -69,9 +64,8 @@ export class AiClueService implements OnModuleInit {
   onModuleInit(): void {
     const groqLoaded = this.hasValidApiKey('GROQ_API_KEY', 'gsk_your_');
     const geminiLoaded = this.hasValidApiKey('GEMINI_API_KEY', 'your_');
-    const groqModel =
-      this.configService.get<string>('GROQ_MODEL')?.trim() ||
-      'openai/gpt-oss-120b';
+    const groqModels = resolveGroqModels(this.configService);
+    const groqModel = groqModels[0] ?? DEFAULT_GROQ_MODEL;
     const geminiModel = resolveGeminiModel(this.configService);
 
     this.logger.log(
@@ -231,12 +225,8 @@ export class AiClueService implements OnModuleInit {
       );
     }
 
-    const configuredModel =
-      this.configService.get<string>('GROQ_MODEL')?.trim() ||
-      'openai/gpt-oss-120b';
-    const candidateModels = Array.from(
-      new Set([configuredModel, ...AiClueService.GROQ_FALLBACK_MODELS]),
-    );
+    const candidateModels = resolveGroqModels(this.configService);
+    const configuredModel = candidateModels[0] ?? DEFAULT_GROQ_MODEL;
 
     let lastError = new Error('Groq call failed');
 

@@ -5,6 +5,7 @@ import {
   DEFAULT_GEMINI_MODEL,
   resolveGeminiModel,
 } from '../ai/gemini-model.util';
+import { resolveGroqModels } from '../ai/groq-model.util';
 import { AnimeEnrichmentService } from '../anime/anime-enrichment.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
@@ -15,6 +16,11 @@ import {
   TieredImagePool,
   TieredImagePoolBuckets,
 } from './dto/image-game.dto';
+import {
+  fetchUpstreamImage,
+  normalizeImageUrl,
+  UpstreamImageFetchError,
+} from './upstream-image.util';
 
 interface AniListCharacterNode {
   id: number;
@@ -97,7 +103,7 @@ export const POWERS_SMART_POOL_TAGS = [
 ];
 
 const BAD_FILENAME_PATTERNS =
-  /(?:\.svg\b|default\.(?:jpg|jpeg|png|webp)|placeholder|no[-_]?image|site[-_]?logo|wikia|fandom|icon|badge|stub|flag|button|navbox|emblem|arrow|bullet|pixel|spacer|transparent)/i;
+  /(?:\.(?:svg|gif)\b|default\.(?:jpg|jpeg|png|webp)|placeholder|no[-_]?image|site[-_]?logo|wikia|fandom|icon|badge|stub|flag|button|navbox|emblem|arrow|bullet|pixel|spacer|transparent)/i;
 
 const BAD_PAGE_TITLE_PREFIXES =
   /^(?:list of\b|category:|file:|template:|user:|user blog:|blog:|talk:|episode\b|chapter\b|volume\b|gallery\b|disambiguation\b|portal:|help:|special:|module:|mediawiki:|thread:|message wall:|forum:)/i;
@@ -115,10 +121,10 @@ export class ImageSourceService {
   private static readonly GEMINI_COOLDOWN_MS = 90_000; // 90 seconds
   private static readonly GROQ_COOLDOWN_MS = 90_000; // 90 seconds
   private static readonly MAX_FANDOM_CANDIDATES = 25;
+  private static readonly IMAGE_VERIFY_CONCURRENCY = 5;
   private static readonly USER_AGENT =
     'AnimeGuesserImageSource/1.0 (https://github.com/anime-guesser)';
   private static readonly GEMINI_FALLBACK_MODELS = [DEFAULT_GEMINI_MODEL];
-  private static readonly GROQ_CLASSIFIER_MODEL = 'llama-3.3-70b-versatile';
 
   private geminiCooldownUntil = 0;
   private groqCooldownUntil = 0;
@@ -228,6 +234,35 @@ export class ImageSourceService {
     }
 
     return null;
+  }
+
+  /**
+   * Deletes a cached `AnimeImagePack` row (e.g. when a previously cached upstream
+   * image fails during playback) so the anime can be freshly re-sourced next time.
+   */
+  async invalidateCachedPool(
+    animeId: number,
+    category: ImageGameCategory,
+  ): Promise<void> {
+    if (!Number.isInteger(animeId) || animeId <= 0) {
+      return;
+    }
+
+    try {
+      const deleted = await this.prisma.animeImagePack.deleteMany({
+        where: { animeId, category },
+      });
+      if (deleted.count > 0) {
+        this.logger.warn(
+          `Invalidated cached AnimeImagePack for animeId=${animeId} category=${category} after upstream playback failure`,
+        );
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.logger.warn(
+        `Failed to invalidate AnimeImagePack for animeId=${animeId} category=${category}: ${msg}`,
+      );
+    }
   }
 
   /**
@@ -400,10 +435,11 @@ export class ImageSourceService {
 
   /**
    * Sources up to 25 valid `{ title, url, length }` candidates for `locations` or `powers`
-   * from the anime's Fandom wiki and classifies ALL authentic entries into the 4 difficulty
+   * from the anime's Fandom wiki, pre-validates their image URLs via `fetchUpstreamImage`
+   * (concurrency ~5), and classifies ALL authentic verified entries into the 4 difficulty
    * buckets via a 3-stage quota-proof pipeline:
    *   1) Gemini (`gemini-3.8-flash`) with 90s in-memory cooldown on 429 / RESOURCE_EXHAUSTED
-   *   2) Groq (`llama-3.3-70b-versatile`) JSON mode fallback
+   *   2) Groq fallback chain (`openai/gpt-oss-120b`, `qwen/qwen3.8-27b`, `openai/gpt-oss-20b`, etc.)
    *   3) Zero-AI deterministic fallback sorted by wiki article byte length
    */
   private async sourceFandomPoolWithGemini(
@@ -440,17 +476,37 @@ export class ImageSourceService {
       0,
       ImageSourceService.MAX_FANDOM_CANDIDATES,
     );
+
+    // Pre-validate candidate URLs before classifying/persisting so 403/404 images are never cached
+    const verification = await this.verifyFandomCandidates(
+      cappedCandidates,
+      ImageSourceService.IMAGE_VERIFY_CONCURRENCY,
+    );
+    const hadTransientError =
+      fetchResult.hadTransientError || verification.hadTransientNetworkError;
+
+    if (verification.verified.length < 4) {
+      this.logger.warn(
+        `Fandom "${category}" pre-validation left only ${verification.verified.length}/${cappedCandidates.length} fetchable images for animeId=${anime.id}`,
+      );
+      return {
+        pool: null,
+        shouldNegativeCache: !hadTransientError,
+      };
+    }
+
+    const verifiedCandidates = verification.verified;
     const { systemPrompt, userPrompt } = this.buildClassificationPrompts(
       anime,
       category,
-      cappedCandidates,
+      verifiedCandidates,
     );
 
     // Stage 1: Gemini (with 90s cooldown on 429 / RESOURCE_EXHAUSTED)
     const geminiResult = await this.classifyCandidatesWithGemini(
       systemPrompt,
       userPrompt,
-      cappedCandidates,
+      verifiedCandidates,
     );
     if (geminiResult.status === 'ok') {
       return { pool: geminiResult.pool, shouldNegativeCache: false };
@@ -459,18 +515,18 @@ export class ImageSourceService {
       return { pool: null, shouldNegativeCache: true };
     }
 
-    // Stage 2: Groq fallback (`llama-3.3-70b-versatile`)
+    // Stage 2: Groq fallback chain aligned with AiClueService
     this.logger.debug(
-      `Gemini unavailable for animeId=${anime.id} category=${category} (${geminiResult.reason}); trying Groq fallback`,
+      `Gemini unavailable for animeId=${anime.id} category=${category} (${geminiResult.reason}); trying Groq fallback chain`,
     );
     const groqResult = await this.classifyCandidatesWithGroq(
       systemPrompt,
       userPrompt,
-      cappedCandidates,
+      verifiedCandidates,
     );
     if (groqResult.status === 'ok') {
       this.logger.log(
-        `Classified Fandom "${category}" pool via Groq fallback (${ImageSourceService.GROQ_CLASSIFIER_MODEL}) for animeId=${anime.id}`,
+        `Classified Fandom "${category}" pool via Groq fallback for animeId=${anime.id}`,
       );
       return { pool: groqResult.pool, shouldNegativeCache: false };
     }
@@ -484,7 +540,7 @@ export class ImageSourceService {
     );
     const deterministicPool = this.buildDeterministicFandomPool(
       anime,
-      cappedCandidates,
+      verifiedCandidates,
     );
     if (deterministicPool) {
       return { pool: deterministicPool, shouldNegativeCache: false };
@@ -492,7 +548,7 @@ export class ImageSourceService {
 
     return {
       pool: null,
-      shouldNegativeCache: !fetchResult.hadTransientError,
+      shouldNegativeCache: !hadTransientError,
     };
   }
 
@@ -627,6 +683,7 @@ export class ImageSourceService {
     type FandomApiPage = {
       title?: string;
       length?: number;
+      original?: { source?: string; width?: number; height?: number };
       thumbnail?: { source?: string; width?: number; height?: number };
     };
 
@@ -636,9 +693,10 @@ export class ImageSourceService {
           break;
         }
         const title = page.title?.trim();
-        const thumbUrl = page.thumbnail?.source?.trim();
-        const width = page.thumbnail?.width;
-        const height = page.thumbnail?.height;
+        if (!title || seenTitles.has(title.toLowerCase())) {
+          continue;
+        }
+
         const length =
           typeof page.length === 'number' &&
           Number.isFinite(page.length) &&
@@ -646,29 +704,52 @@ export class ImageSourceService {
             ? page.length
             : 0;
 
-        if (!title || !thumbUrl) continue;
-        if (seenTitles.has(title.toLowerCase()) || seenUrls.has(thumbUrl)) {
-          continue;
+        const imageOptions: Array<{
+          url: string;
+          width?: number;
+          height?: number;
+        }> = [];
+        const normalizedThumb = page.thumbnail?.source
+          ? normalizeImageUrl(page.thumbnail.source)
+          : null;
+        if (normalizedThumb) {
+          imageOptions.push({
+            url: normalizedThumb,
+            width: page.thumbnail?.width,
+            height: page.thumbnail?.height,
+          });
         }
-        if (
-          !this.isValidFandomCandidate(
-            title,
-            thumbUrl,
-            width,
-            height,
-            forbiddenTitleTokens,
-          )
-        ) {
-          continue;
+        const normalizedOrig = page.original?.source
+          ? normalizeImageUrl(page.original.source)
+          : null;
+        if (normalizedOrig && normalizedOrig !== normalizedThumb) {
+          imageOptions.push({
+            url: normalizedOrig,
+            width: page.original?.width,
+            height: page.original?.height,
+          });
         }
 
+        const chosen = imageOptions.find(
+          (opt) =>
+            !seenUrls.has(opt.url) &&
+            this.isValidFandomCandidate(
+              title,
+              opt.url,
+              opt.width,
+              opt.height,
+              forbiddenTitleTokens,
+            ),
+        );
+        if (!chosen) continue;
+
         seenTitles.add(title.toLowerCase());
-        seenUrls.add(thumbUrl);
-        candidates.push({ title, url: thumbUrl, length });
+        seenUrls.add(chosen.url);
+        candidates.push({ title, url: chosen.url, length });
       }
     };
 
-    // Query category members + pageimages|info in small parallel batches
+    // Query category members + pageimages|info (original|thumbnail) in small parallel batches
     const categoriesToQuery = Array.from(categoryTitles).slice(0, 10);
     const batchResults = await Promise.allSettled(
       categoriesToQuery.map(async (catTitle) => {
@@ -679,7 +760,7 @@ export class ImageSourceService {
           gcmnamespace: '0',
           gcmlimit: '25',
           prop: 'pageimages|info',
-          piprop: 'thumbnail',
+          piprop: 'original|thumbnail',
           pithumbsize: '700',
           format: 'json',
         });
@@ -734,7 +815,7 @@ export class ImageSourceService {
           gsrnamespace: '0',
           gsrlimit: '25',
           prop: 'pageimages|info',
-          piprop: 'thumbnail',
+          piprop: 'original|thumbnail',
           pithumbsize: '700',
           format: 'json',
         });
@@ -766,6 +847,63 @@ export class ImageSourceService {
     }
 
     return { candidates, hadTransientError };
+  }
+
+  /**
+   * Verifies candidate Fandom image URLs with bounded concurrency using `fetchUpstreamImage`
+   * so broken `403`/`404` URLs are dropped before classification and never cached.
+   */
+  private async verifyFandomCandidates(
+    candidates: FandomImageCandidate[],
+    concurrency: number = ImageSourceService.IMAGE_VERIFY_CONCURRENCY,
+  ): Promise<{
+    verified: FandomImageCandidate[];
+    hadTransientNetworkError: boolean;
+  }> {
+    if (candidates.length === 0) {
+      return { verified: [], hadTransientNetworkError: false };
+    }
+
+    const slots: Array<FandomImageCandidate | null> = new Array(
+      candidates.length,
+    ).fill(null);
+    let nextIndex = 0;
+    let hadTransientNetworkError = false;
+
+    const workerCount = Math.min(Math.max(1, concurrency), candidates.length);
+    const workers = Array.from({ length: workerCount }, async () => {
+      while (true) {
+        const currentIdx = nextIndex++;
+        if (currentIdx >= candidates.length) {
+          break;
+        }
+
+        const candidate = candidates[currentIdx];
+        try {
+          const fetched = await fetchUpstreamImage(candidate.url, this.logger);
+          const bestUrl =
+            fetched.strategy === 'stripped-revision-no-referer'
+              ? fetched.resolvedUrl
+              : candidate.url;
+          slots[currentIdx] = {
+            ...candidate,
+            url: bestUrl,
+          };
+        } catch (err) {
+          if (err instanceof UpstreamImageFetchError && err.isTransientNetworkError) {
+            hadTransientNetworkError = true;
+          }
+          slots[currentIdx] = null;
+        }
+      }
+    });
+
+    await Promise.all(workers);
+
+    const verified = slots.filter(
+      (item): item is FandomImageCandidate => item !== null,
+    );
+    return { verified, hadTransientNetworkError };
   }
 
   private buildClassificationPrompts(
@@ -928,8 +1066,10 @@ export class ImageSourceService {
   }
 
   /**
-   * Stage 2: Classifies Fandom candidates via Groq JSON mode (`llama-3.3-70b-versatile`)
-   * whenever Gemini is on cooldown or fails and `GROQ_API_KEY` is configured.
+   * Stage 2: Classifies Fandom candidates via Groq JSON mode using the same fallback
+   * model chain as `AiClueService` (`openai/gpt-oss-120b`, `qwen/qwen3.8-27b`,
+   * `openai/gpt-oss-20b`, plus `GROQ_MODELS` / `GROQ_MODEL` env overrides).
+   * Iterates through models on `404` / `429` / `503` before falling back to Stage 3.
    */
   private async classifyCandidatesWithGroq(
     systemPrompt: string,
@@ -957,62 +1097,103 @@ export class ImageSourceService {
       };
     }
 
-    try {
-      const resp = await this.fetchWithTimeout(
-        'https://api.groq.com/openai/v1/chat/completions',
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            model: ImageSourceService.GROQ_CLASSIFIER_MODEL,
-            temperature: 0.2,
-            max_completion_tokens: 1400,
-            response_format: { type: 'json_object' },
-            messages: [
-              { role: 'system', content: systemPrompt },
-              { role: 'user', content: userPrompt },
-            ],
-          }),
-        },
-        ImageSourceService.GROQ_TIMEOUT_MS,
-      );
+    const candidateModels = resolveGroqModels(this.configService);
+    let lastReason = 'Groq classification failed';
+    let sawRateLimit = false;
+    let sawNonRateLimitError = false;
 
-      if (!resp.ok) {
-        const errBody = await resp.text().catch(() => '');
-        const reason = `Groq HTTP ${resp.status} (model=${ImageSourceService.GROQ_CLASSIFIER_MODEL}): ${errBody.slice(0, 200)}`;
-        if (resp.status === 429 || /rate_limit_exceeded/i.test(errBody)) {
-          this.groqCooldownUntil =
-            Date.now() + ImageSourceService.GROQ_COOLDOWN_MS;
-          this.logger.warn(
-            `Groq rate limit hit (HTTP ${resp.status}); skipping Groq for 90s`,
-          );
-        }
-        return { status: 'unavailable', reason };
-      }
-
-      const data = (await resp.json()) as {
-        choices?: Array<{ message?: { content?: string } }>;
-      };
-      const rawContent = data.choices?.[0]?.message?.content;
-      if (!rawContent) {
-        return {
-          status: 'unavailable',
-          reason: `Groq returned empty content (model=${ImageSourceService.GROQ_CLASSIFIER_MODEL})`,
+    for (const model of candidateModels) {
+      try {
+        const bodyPayload: Record<string, unknown> = {
+          model,
+          temperature: 0.2,
+          max_completion_tokens: 1400,
+          response_format: { type: 'json_object' },
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: userPrompt },
+          ],
         };
-      }
 
-      const parsed = this.parseJsonObject(rawContent);
-      return this.evaluateAiParsedPool(parsed, candidates);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      return {
-        status: 'unavailable',
-        reason: `Groq error: ${msg}`,
-      };
+        if (model.startsWith('openai/gpt-oss')) {
+          bodyPayload.reasoning_effort = 'low';
+        }
+
+        const resp = await this.fetchWithTimeout(
+          'https://api.groq.com/openai/v1/chat/completions',
+          {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${apiKey}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(bodyPayload),
+          },
+          ImageSourceService.GROQ_TIMEOUT_MS,
+        );
+
+        if (!resp.ok) {
+          const errBody = await resp.text().catch(() => '');
+          lastReason = `Groq HTTP ${resp.status} (model=${model}): ${errBody.slice(0, 200)}`;
+          const isRateLimit =
+            resp.status === 429 || /rate_limit_exceeded/i.test(errBody);
+          const isModelUnavailable =
+            resp.status === 404 ||
+            resp.status === 503 ||
+            /model_not_found|model_decommissioned/i.test(errBody);
+
+          if (isRateLimit) {
+            sawRateLimit = true;
+            this.logger.warn(
+              `Groq model "${model}" rate-limited (HTTP ${resp.status}); trying next Groq model...`,
+            );
+            continue;
+          }
+
+          if (isModelUnavailable) {
+            sawNonRateLimitError = true;
+            this.logger.warn(
+              `Groq model "${model}" unavailable (HTTP ${resp.status}); trying next Groq model...`,
+            );
+            continue;
+          }
+
+          sawNonRateLimitError = true;
+          return { status: 'unavailable', reason: lastReason };
+        }
+
+        const data = (await resp.json()) as {
+          choices?: Array<{ message?: { content?: string } }>;
+        };
+        const rawContent = data.choices?.[0]?.message?.content;
+        if (!rawContent) {
+          sawNonRateLimitError = true;
+          lastReason = `Groq returned empty content (model=${model})`;
+          continue;
+        }
+
+        const parsed = this.parseJsonObject(rawContent);
+        const evaluated = this.evaluateAiParsedPool(parsed, candidates);
+        if (evaluated.status !== 'unavailable') {
+          return evaluated;
+        }
+        sawNonRateLimitError = true;
+        lastReason = `${evaluated.reason} (model=${model})`;
+      } catch (err) {
+        sawNonRateLimitError = true;
+        const msg = err instanceof Error ? err.message : String(err);
+        lastReason = `Groq error (model=${model}): ${msg}`;
+      }
     }
+
+    if (sawRateLimit && !sawNonRateLimitError) {
+      this.groqCooldownUntil = Date.now() + ImageSourceService.GROQ_COOLDOWN_MS;
+      this.logger.warn(
+        `All Groq fallback models were rate-limited; activating 90s Groq cooldown`,
+      );
+    }
+
+    return { status: 'unavailable', reason: lastReason };
   }
 
   /**

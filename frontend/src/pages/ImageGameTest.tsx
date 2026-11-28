@@ -71,7 +71,7 @@ const TIER_BY_STEP: Record<number, ImageDifficultyTier> = {
 function resolveMediaUrl(relativeUrl: string): string {
   const base = import.meta.env.VITE_API_BASE_URL as string | undefined;
   if (base && /^https?:\/\//i.test(base)) {
-    const origin = base.replace(/\/api\/?$/, '');
+    const origin = base.replace(/\/api\/?$/, '').replace(/\/+$/, '');
     return `${origin}${relativeUrl}`;
   }
   return relativeUrl;

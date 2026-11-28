@@ -25,6 +25,7 @@ import {
   POWERS_SMART_POOL_TAGS,
   STEP_TIERS,
 } from './image-source.service';
+import { fetchUpstreamImage } from './upstream-image.util';
 
 export type ImageRoundStatus = 'PLAYING' | 'WON' | 'LOST';
 
@@ -81,9 +82,6 @@ export class ImageGameService {
   private static readonly MAX_CANDIDATE_RETRIES = 10;
   private static readonly SESSION_TTL_SECONDS = 2 * 60 * 60; // 2 hours
   private static readonly RECENT_HISTORY_LIMIT = 30;
-  private static readonly PROXY_TIMEOUT_MS = 10_000;
-  private static readonly PROXY_USER_AGENT =
-    'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
   constructor(
     private readonly usersService: UsersService,
@@ -480,41 +478,11 @@ export class ImageGameService {
       throw new NotFoundException(`Image for step ${step} not found`);
     }
 
-    const controller = new AbortController();
-    const timer = setTimeout(
-      () => controller.abort(),
-      ImageGameService.PROXY_TIMEOUT_MS,
-    );
-
     try {
-      const upstream = await fetch(item.url, {
-        method: 'GET',
-        redirect: 'follow',
-        headers: {
-          'User-Agent': ImageGameService.PROXY_USER_AGENT,
-          Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
-        },
-        signal: controller.signal,
-      });
-
-      if (!upstream.ok) {
-        this.logger.warn(
-          `Media proxy upstream HTTP ${upstream.status} for step=${step} token=${token.slice(0, 8)}...`,
-        );
-        throw new ServiceUnavailableException(
-          'Failed to fetch image from upstream media source',
-        );
-      }
-
-      const rawType = upstream.headers.get('content-type') ?? 'image/jpeg';
-      const contentType = rawType.toLowerCase().startsWith('image/')
-        ? rawType.split(';')[0].trim()
-        : 'image/jpeg';
-
-      const arrayBuffer = await upstream.arrayBuffer();
+      const result = await fetchUpstreamImage(item.url, this.logger);
       return {
-        buffer: Buffer.from(arrayBuffer),
-        contentType,
+        buffer: result.buffer,
+        contentType: result.contentType,
       };
     } catch (err) {
       if (
@@ -524,11 +492,17 @@ export class ImageGameService {
       ) {
         throw err;
       }
-      const msg = err instanceof Error ? err.message : String(err);
-      this.logger.warn(`Media proxy fetch failed: ${msg}`);
-      throw new ServiceUnavailableException('Upstream image request timed out');
-    } finally {
-      clearTimeout(timer);
+
+      // Automatically invalidate the cached AnimeImagePack row so stale/broken URLs are rebuilt
+      const numericAnimeId = Number.parseInt(state.animeId, 10);
+      await this.imageSourceService.invalidateCachedPool(
+        numericAnimeId,
+        state.category,
+      );
+
+      throw new ServiceUnavailableException(
+        'Failed to fetch image from upstream media source',
+      );
     }
   }
 

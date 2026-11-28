@@ -12,7 +12,7 @@ tags:
 > **Note:** Keep this file strictly under 100 lines. Read at the start of every session and update upon task completion.
 
 ## Current Context
-- **Active Branch:** `dev` (merged `feat/auth`, `feat/auth-tests`, `feat/google-oauth`, `feat/otp-password-reset`, `feat/anime-data-and-ai`, `feat/solo-game-mvp`, `feat/full-catalog-and-gameplay-fixes`, `feat/popularity-progression`, `fix/ai-clue-quality`, `fix/ai-env-and-translation`, `fix/popular-anime-pool`, `fix/db-gaps-and-clean-clues`, `feat/franchise-root-only`, `fix/ai-token-budget-and-models`, `fix/ai-json-resilience`, `feat/profile-and-settings`, `feat/image-guessing-mode`, `feat/image-pools-franchise-search-lang`, `fix/image-quota-fallback-and-autocomplete`)
+- **Active Branch:** `dev` (merged `feat/auth`, `feat/auth-tests`, `feat/google-oauth`, `feat/otp-password-reset`, `feat/anime-data-and-ai`, `feat/solo-game-mvp`, `feat/full-catalog-and-gameplay-fixes`, `feat/popularity-progression`, `fix/ai-clue-quality`, `fix/ai-env-and-translation`, `fix/popular-anime-pool`, `fix/db-gaps-and-clean-clues`, `feat/franchise-root-only`, `fix/ai-token-budget-and-models`, `fix/ai-json-resilience`, `feat/profile-and-settings`, `feat/image-guessing-mode`, `feat/image-pools-franchise-search-lang`, `fix/image-quota-fallback-and-autocomplete`, `fix/fandom-403-and-groq-models`)
 - **Latest Release Branch:** `main` (initial scaffolding synced)
 - **CI Pipeline:** `.github/workflows/ci.yml` configured for `main`, `dev`, and `feat/**`
 - **Database Status:** Prisma migrations through `add_anime_image_packs` applied (`AnimeImagePack` `version: 2` tiered image pools, `User` profile/favorites/theme/privacy/gamesPlayed/gamesWon fields, full 30,000+ catalog `Anime.isSequel` marked via `catalog:mark-sequels`, `pg_trgm` & all 6 GIN indexes active).
@@ -42,6 +42,10 @@ tags:
 - [x] Quota-Proof Image Mode Fallback & Autocomplete Selection Fix (`fix/image-quota-fallback-and-autocomplete`):
   - Added `prop=pageimages|info` wiki article byte length fetching and a 3-stage `locations`/`powers` classifier in `ImageSourceService`: Gemini (`gemini-3.8-flash`) with 90s in-memory quota cooldown -> Groq (`llama-3.3-70b-versatile`) JSON fallback -> deterministic length-sorted fallback, plus transient-error protection for 24h Redis `img_pack_skip` negative caching.
   - Fixed `AnimeAutocompleteInput` dropdown re-opening on item selection using `skipNextSearchRef`, debounce/abort cancellation, `selectedAnime` tracking, and `onClear` sync across Text Clues, Image Mode, and Profile modals.
+- [x] Fandom 403 Proxy Resilience & Groq Model Alignment (`fix/fandom-403-and-groq-models`):
+  - Added `upstream-image.util.ts` (`fetchUpstreamImage`) with URL normalization, no-Referer -> Fandom Referer -> stripped `/revision/latest` -> server-side `wsrv.nl` WebP proxy strategies, strict `image/*` validation, and automatic `AnimeImagePack` invalidation on playback failure.
+  - Added `piprop=original|thumbnail` fetching, `.gif` filtering, and 5-way concurrent candidate URL pre-validation in `ImageSourceService` before caching pools.
+  - Centralized `resolveGroqModels()` in `groq-model.util.ts` (`openai/gpt-oss-120b`, `qwen/qwen3.8-27b`, `openai/gpt-oss-20b` + `GROQ_MODELS`/`GROQ_MODEL` overrides, stripping deprecated `llama-3.3-70b-versatile`) across `AiClueService` and `ImageSourceService`.
 
 ## Tasks In Progress
 - [ ] Phase 4: Telegram-chat styled game UI & Leaderboard view.
