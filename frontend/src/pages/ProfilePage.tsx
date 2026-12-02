@@ -390,7 +390,7 @@ export function ProfilePage() {
             </div>
           )}
           <div className="dossier-key-block">
-            <span className="dossier-key-label">{user.badgeTitle}</span>
+            <span className="dossier-key-label">{t.profileTierLabel}</span>
             <strong
               className={`dossier-key-tier tier-${userTier.toLowerCase()}`}
             >

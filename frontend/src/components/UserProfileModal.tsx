@@ -40,7 +40,6 @@ interface PublicProfileData {
   nickname: string;
   avatarUrl: string | null;
   bio: string | null;
-  badgeTitle: string;
   rating: number;
   rank: number;
   tier: RatingTier;
@@ -264,9 +263,6 @@ export function UserProfileModal({ userId, onClose }: UserProfileModalProps) {
                         className={`editorial-tier-tag sm tier-${profileTier.toLowerCase()}`}
                       >
                         {getTierLabel(profileTier, t)}
-                      </span>
-                      <span className="dossier-badge-text">
-                        {profile.badgeTitle}
                       </span>
                       {formattedDate && (
                         <span className="dossier-joined">

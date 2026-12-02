@@ -26,7 +26,6 @@ export interface LeaderboardEntry {
   nickname: string;
   avatarUrl: string | null;
   profileTheme: string;
-  badgeTitle: string;
   rating: number;
   tier: RatingTier;
   currentStreak: number;
@@ -302,9 +301,6 @@ export function LeaderboardPage({
                               {t.mpYouBadge}
                             </span>
                           )}
-                        </span>
-                        <span className="lb-showcase-badge-title">
-                          {entry.badgeTitle}
                         </span>
                       </span>
                     </button>

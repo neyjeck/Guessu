@@ -176,8 +176,6 @@ export function App() {
           >
             <span className="editorial-brand-mark" aria-hidden="true" />
             <span className="editorial-brand-wordmark">{t.brandTitle}</span>
-            <span className="editorial-brand-divider" aria-hidden="true" />
-            <span className="editorial-brand-kana">当てろ</span>
           </button>
 
           {user && (
@@ -270,7 +268,7 @@ export function App() {
                 <button
                   type="button"
                   className={`header-profile-trigger ${activeSection === 'profile' ? 'active' : ''}`}
-                  title={user.badgeTitle || t.navProfile}
+                  title={t.navProfile}
                   onClick={() => setActiveSection('profile')}
                 >
                   <span className="header-avatar-box">

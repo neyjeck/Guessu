@@ -2,14 +2,14 @@
 tags:
   - design-system
   - frontend
-  - anime-guesser
+  - guessu
 ---
 
 # Design System — Tokyo Editorial / Archival Dossier
 
 ← Back to [[INDEX]] | State: [[STATE]]
 
-This document defines the visual language, color tokens, typography scale, layout geometry, and strict anti-slop rules for **ATERU (`当てろ`)**, the Anime Guesser web application.
+This document defines the visual language, color tokens, typography scale, layout geometry, and strict anti-slop rules for **Guessu**, the archival anime deduction web application.
 
 ## 1. Visual Philosophy
 

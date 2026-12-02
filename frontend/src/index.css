@@ -190,25 +190,10 @@ select {
 
 .editorial-brand-wordmark {
   font-family: var(--font-display);
-  font-size: 0.98rem;
+  font-size: 1.02rem;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: -0.02em;
   color: var(--text-primary);
-  line-height: 1;
-}
-
-.editorial-brand-divider {
-  width: 1px;
-  height: 14px;
-  background-color: var(--border-strong);
-}
-
-.editorial-brand-kana {
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  font-weight: 500;
-  color: var(--text-muted);
-  letter-spacing: 0.06em;
   line-height: 1;
 }
 
@@ -1333,19 +1318,6 @@ select {
   font-size: 0.88rem;
   color: var(--text-muted);
   margin-top: 0.2rem;
-}
-
-.profile-badge-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.3rem 0.75rem;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  border: 1px solid var(--accent-border);
-  color: var(--accent-text);
-  font-size: 0.78rem;
-  font-weight: 700;
 }
 
 .profile-input,
@@ -4838,10 +4810,10 @@ select {
 }
 
 .landing-footer-brand {
-  font-family: var(--font-mono);
-  font-size: 0.76rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
+  font-family: var(--font-display);
+  font-size: 0.88rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   color: var(--text-primary);
 }
 
@@ -4889,6 +4861,22 @@ select {
   color: var(--text-primary);
 }
 
+.auth-brand-wordmark-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.45rem;
+}
+
+.auth-brand-wordmark {
+  font-family: var(--font-display);
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+  line-height: 1;
+}
+
 .auth-dossier-kicker {
   font-family: var(--font-mono);
   font-size: 0.68rem;
@@ -4896,7 +4884,6 @@ select {
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--text-muted);
-  margin-bottom: 0.25rem;
 }
 
 .auth-lobby-notice {
@@ -8325,14 +8312,6 @@ select {
   white-space: nowrap;
 }
 
-.lb-showcase-badge-title {
-  font-size: 0.75rem;
-  color: var(--text-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .lb-showcase-metrics {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -8722,10 +8701,6 @@ select {
   flex-wrap: wrap;
   gap: 0.45rem;
   font-size: 0.72rem;
-  color: var(--text-secondary);
-}
-
-.dossier-badge-text {
   color: var(--text-secondary);
 }
 

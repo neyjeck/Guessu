@@ -2,7 +2,7 @@
 tags:
   - state
   - tracker
-  - anime-guesser
+  - guessu
 ---
 
 # Project State Tracker
@@ -12,7 +12,7 @@ tags:
 > **Note:** Keep this file strictly under 100 lines. Read at the start of every session and update upon task completion.
 
 ## Current Context
-- **Active Branch:** `dev` (merged `feat/auth`, `feat/auth-tests`, `feat/google-oauth`, `feat/otp-password-reset`, `feat/anime-data-and-ai`, `feat/solo-game-mvp`, `feat/full-catalog-and-gameplay-fixes`, `feat/popularity-progression`, `fix/ai-clue-quality`, `fix/ai-env-and-translation`, `fix/popular-anime-pool`, `fix/db-gaps-and-clean-clues`, `feat/franchise-root-only`, `fix/ai-token-budget-and-models`, `fix/ai-json-resilience`, `feat/profile-and-settings`, `feat/image-guessing-mode`, `feat/image-pools-franchise-search-lang`, `fix/image-quota-fallback-and-autocomplete`, `fix/fandom-403-and-groq-models`, `refactor/remove-locations-and-powers`, `feat/online-multiplayer-and-friends`, `fix/strict-franchise-only-catalog`, `feat/rating-and-top100-leaderboard`, `feat/redesign-phase1-foundation-landing`, `feat/redesign-phase2-game-modes`, `feat/redesign-phase3-social-multiplayer`)
+- **Active Branch:** `dev` (merged `feat/auth`, `feat/auth-tests`, `feat/google-oauth`, `feat/otp-password-reset`, `feat/anime-data-and-ai`, `feat/solo-game-mvp`, `feat/full-catalog-and-gameplay-fixes`, `feat/popularity-progression`, `fix/ai-clue-quality`, `fix/ai-env-and-translation`, `fix/popular-anime-pool`, `fix/db-gaps-and-clean-clues`, `feat/franchise-root-only`, `fix/ai-token-budget-and-models`, `fix/ai-json-resilience`, `feat/profile-and-settings`, `feat/image-guessing-mode`, `feat/image-pools-franchise-search-lang`, `fix/image-quota-fallback-and-autocomplete`, `fix/fandom-403-and-groq-models`, `refactor/remove-locations-and-powers`, `feat/online-multiplayer-and-friends`, `fix/strict-franchise-only-catalog`, `feat/rating-and-top100-leaderboard`, `feat/redesign-phase1-foundation-landing`, `feat/redesign-phase2-game-modes`, `feat/redesign-phase3-social-multiplayer`, `refactor/rebrand-guessu-remove-rookie-badge`)
 - **Latest Release Branch:** `main` (initial scaffolding synced)
 - **CI Pipeline:** `.github/workflows/ci.yml` configured for `main`, `dev`, and `feat/**`
 - **Database Status:** Prisma migrations through `add_user_rating` applied (`User.rating` DESC index `User_rating_idx`, `Friendship` model, `AnimeImagePack` `version: 2` tiered pools, `User` profile/favorites/theme/privacy/stats fields, 30,549-row catalog consolidated into 21,444 roots / 9,105 sequels, `pg_trgm` & all 6 GIN indexes active).
@@ -63,7 +63,7 @@ tags:
   - Built `LeaderboardPage.tsx` (Top 3 Podium, scrollable `#4`–`#100` list with clickable profiles, Global/Friends tabs, sticky "My Rank" bar), animated rating delta badges across all 3 game modes, rank/tier badges in Profile & `UserProfileModal`, and 100% `uk`/`en`/`ru` localization.
 - [x] Phase 1 UI Redesign — Tokyo Editorial / Archival Dossier (`feat/redesign-phase1-foundation-landing`):
   - Documented design tokens & anti-slop rules in `docs/DESIGN_SYSTEM.md`; loaded `Unbounded`, `Onest`, and `JetBrains Mono` (`cyrillic` + `latin`) in `frontend/index.html`; updated global CSS custom properties (`#0E0E0D` sumi ink, `#161614` surface, `#2A2A26` hairlines, `#F2EFE9` paper, `#E03E2D` Hanko Vermilion) and removed all gradients, purple accents, and backdrop blur.
-  - Built unified editorial top navigation bar (`ATERU | 当てろ`) with strictly **one** `UA · EN · RU` language switcher in the entire app (removed all duplicate switchers from Text Mode, Image Mode, Play Together, Lobby, Multiplayer Game, Friends, Leaderboard, UserProfileModal, and Settings).
+  - Built unified editorial top navigation bar (`Guessu` wordmark) with strictly **one** `UA · EN · RU` language switcher in the entire app (removed all duplicate switchers from Text Mode, Image Mode, Play Together, Lobby, Multiplayer Game, Friends, Leaderboard, UserProfileModal, and Settings).
   - Created `LandingPage.tsx` (asymmetric hero with overlapping archival Clue Dossier + 4-frame Contact Sheet widget, 4-column hairline feature index, minimal footer) and redesigned `AuthView`/`AuthModal` with "Back to Home", `?lobby=CODE` preservation, and 100% `uk`/`en`/`ru` localization.
 
 - [x] Phase 2 UI Redesign — Archivist Chat & 35mm Contact Sheet Dossier (`feat/redesign-phase2-game-modes`):
@@ -75,6 +75,9 @@ tags:
   - Added `lobby:player-attempted` room broadcast (`{ userId, nickname, guessedTitle, timestamp }`) in `MultiplayerService` on incorrect guesses without leaking the target answer; wired chronological `partyFeed` & `partyAttempts` in `MultiplayerContext`.
   - Upgraded `MultiplayerGame.tsx` with party Archivist Chat (round indicator, flat timer bar, player ticker, live peer miss bubbles, vote divider pills, inline stamped Winner Card), synced Contact Sheet + live activity strip + stamped Winner Overlay for Image Mode, and editorial Final Standings table (`01`/`02`/`03` typographic ranks + rating deltas).
   - Redesigned `PlayTogetherModal.tsx` (sharp dark dialog, segmented selectors, spaced mono code input), `MultiplayerLobby.tsx` (Archival Ticket room code pass, live roster + collapsible Invite Friends drawer, Rules Manifesto), `LeaderboardPage.tsx` (Top 3 Showcase Strip with gold/silver/bronze hairline accents + high-density `#04..#100` table + sticky My Rank bar), `FriendsMenu.tsx`, `UserProfileModal.tsx`, `ProfilePage.tsx`, and `SettingsPage.tsx` — verified zero duplicate language switchers and 100% `uk`/`en`/`ru` localization.
+- [x] Guessu Rebrand & Rookie Badge Removal (`refactor/rebrand-guessu-remove-rookie-badge`):
+  - Rebranded frontend wordmark (`Guessu` across Header, Landing footer, Auth screens, `index.html`, and `uk`/`en`/`ru` i18n), backend email templates & `SMTP_FROM` defaults, and docs (`DESIGN_SYSTEM.md`, `API_CONTRACT.md`, `STATE.md`).
+  - Removed all `Rookie Guesser` / `badgeTitle` UI badges and unused CSS across Profile, `UserProfileModal`, Leaderboard, and Header while keeping numeric rating, rank, and tier intact.
 
 ## Tasks In Progress
 - [ ] Ready for QA polish and release cut (`dev` -> `main` upon user approval).

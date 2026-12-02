@@ -370,7 +370,7 @@ export function LandingPage({
       {/* Clean Minimal Editorial Footer */}
       <footer className="landing-footer">
         <div className="landing-footer-left">
-          <span className="landing-footer-brand">ATERU // 当てろ</span>
+          <span className="landing-footer-brand">{t.brandTitle}</span>
           <span className="landing-footer-note">{t.landingFooterTagline}</span>
         </div>
         <button
