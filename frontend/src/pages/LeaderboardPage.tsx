@@ -1,13 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  Award,
-  Crown,
   Flame,
   Globe,
   Loader2,
   LogIn,
   RefreshCw,
-  Shield,
   TrendingUp,
   Trophy,
   User as UserIcon,
@@ -121,29 +118,19 @@ export function LeaderboardPage({
   const rankedList = entries.slice(3);
   const currentUser = data?.currentUser ?? null;
 
-  // Visual podium ordering on desktop: #2 (left), #1 (center), #3 (right) when 3 players exist
-  const podiumOrder: LeaderboardEntry[] =
-    topThree.length === 3
-      ? [topThree[1], topThree[0], topThree[2]]
-      : topThree;
-
   return (
-    <div className="leaderboard-page">
-      {/* Header & Controls */}
-      <section className="leaderboard-header-card">
-        <div className="leaderboard-title-block">
-          <div className="leaderboard-title-icon">
-            <Trophy size={24} />
-          </div>
-          <div>
-            <h2>{t.leaderboardTitle}</h2>
-            <p className="leaderboard-subtitle">{t.leaderboardSubtitle}</p>
-          </div>
+    <section className="lb-editorial-page" aria-label={t.leaderboardTitle}>
+      {/* Editorial Header + Clean Segmented Toggle */}
+      <header className="lb-editorial-header">
+        <div className="lb-header-copy">
+          <span className="editorial-kicker font-mono">{t.lbKicker}</span>
+          <h1 className="lb-header-title">{t.leaderboardTitle}</h1>
+          <p className="lb-header-sub">{t.leaderboardSubtitle}</p>
         </div>
 
-        <div className="leaderboard-header-controls">
+        <div className="lb-header-controls">
           <div
-            className="leaderboard-scope-tabs"
+            className="editorial-segmented-group lb-scope-toggle"
             role="tablist"
             aria-label={t.leaderboardTitle}
           >
@@ -151,86 +138,87 @@ export function LeaderboardPage({
               type="button"
               role="tab"
               aria-selected={scope === 'global'}
-              className={`nav-tab-btn ${scope === 'global' ? 'active' : ''}`}
+              className={`editorial-seg-btn ${scope === 'global' ? 'active' : ''}`}
               onClick={() => setScope('global')}
             >
-              <Globe size={15} />
-              <span>{t.leaderboardTabGlobal}</span>
+              <Globe size={14} strokeWidth={1.75} />
+              <span>{t.lbTabGlobalShort}</span>
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={scope === 'friends'}
-              className={`nav-tab-btn ${scope === 'friends' ? 'active' : ''}`}
+              className={`editorial-seg-btn ${scope === 'friends' ? 'active' : ''}`}
               onClick={() => setScope('friends')}
             >
-              <Users size={15} />
+              <Users size={14} strokeWidth={1.75} />
               <span>{t.leaderboardTabFriends}</span>
             </button>
           </div>
 
-          <div className="leaderboard-utility-actions">
-            <button
-              type="button"
-              className="game-btn secondary compact"
-              disabled={isLoading || isRefreshing || (scope === 'friends' && !user)}
-              onClick={() => void fetchLeaderboard(scope, true)}
-            >
-              <RefreshCw
-                size={15}
-                className={isRefreshing ? 'spin-icon' : undefined}
-              />
-              <span>{t.leaderboardRefreshBtn}</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            className="editorial-btn-secondary compact"
+            disabled={
+              isLoading || isRefreshing || (scope === 'friends' && !user)
+            }
+            onClick={() => void fetchLeaderboard(scope, true)}
+          >
+            <RefreshCw
+              size={14}
+              strokeWidth={1.75}
+              className={isRefreshing ? 'spin-icon' : undefined}
+            />
+            <span>{t.leaderboardRefreshBtn}</span>
+          </button>
         </div>
-      </section>
+      </header>
 
       {/* Friends Scope Guest Prompt */}
       {scope === 'friends' && !user ? (
-        <div className="guest-auth-card">
-          <Users size={34} className="guest-auth-icon" />
+        <div className="editorial-empty-panel">
+          <Users size={28} strokeWidth={1.75} />
           <h2>{t.leaderboardFriendsAuthTitle}</h2>
           <p>{t.leaderboardFriendsAuthDesc}</p>
-          <div className="guest-auth-actions">
+          <div className="editorial-empty-actions">
             <button
               type="button"
-              className="nav-auth-btn primary"
+              className="editorial-btn-primary"
               onClick={() => onOpenAuth('login')}
             >
-              <LogIn size={16} />
-              {t.signIn}
+              <LogIn size={15} strokeWidth={1.75} />
+              <span>{t.signIn}</span>
             </button>
             <button
               type="button"
-              className="nav-auth-btn secondary"
+              className="editorial-btn-secondary"
               onClick={() => onOpenAuth('register')}
             >
-              <UserPlus size={16} />
-              {t.register}
+              <UserPlus size={15} strokeWidth={1.75} />
+              <span>{t.register}</span>
             </button>
           </div>
         </div>
       ) : isLoading ? (
-        <div className="clue-loading-card">
-          <Loader2 size={28} className="spin-icon" />
-          <p>{t.loading}</p>
+        <div className="editorial-empty-panel">
+          <Loader2 size={24} strokeWidth={1.75} className="spin-icon" />
+          <p className="font-mono">{t.loading}</p>
         </div>
       ) : error ? (
-        <div className="clue-loading-card">
+        <div className="editorial-empty-panel">
           <p>{t.leaderboardLoadError}</p>
           <button
             type="button"
-            className="game-btn primary compact"
+            className="editorial-btn-primary compact"
             onClick={() => void fetchLeaderboard(scope, false)}
           >
-            <RefreshCw size={15} />
+            <RefreshCw size={14} strokeWidth={1.75} />
             <span>{t.leaderboardRetryBtn}</span>
           </button>
         </div>
       ) : entries.length === 0 ? (
-        <div className="clue-loading-card">
-          <Trophy size={32} />
+        <div className="editorial-empty-panel">
+          <Trophy size={26} strokeWidth={1.75} />
           <p>
             {scope === 'friends'
               ? t.leaderboardEmptyFriends
@@ -239,232 +227,278 @@ export function LeaderboardPage({
         </div>
       ) : (
         <>
-          {/* Top 3 Podium */}
-          <section className="lb-podium-grid" aria-label="Top 3">
-            {podiumOrder.map((entry) => {
-              const isMe = Boolean(user && entry.id === user.id);
-              const tierClass = `tier-${entry.tier.toLowerCase()}`;
-              return (
-                <article
-                  key={entry.id}
-                  className={`lb-podium-card place-${entry.rank} ${isMe ? 'is-me' : ''}`}
-                >
-                  <div className="lb-podium-top-row">
-                    <span className={`lb-rank-medal place-${entry.rank}`}>
-                      {entry.rank === 1 && <Crown size={14} />}
-                      #{entry.rank}
-                    </span>
-                    <span className={`rating-tier-badge ${tierClass}`}>
-                      <Shield size={12} />
-                      {getTierLabel(entry.tier, t)}
-                    </span>
-                  </div>
+          {/* Editorial Top 3 Showcase Strip */}
+          <section className="lb-top3-section" aria-label={t.lbTop3Label}>
+            <div className="lb-section-bar font-mono">
+              <span>01 // {t.lbTop3Label}</span>
+              {user && currentUser?.isInTop100 && (
+                <span className="lb-user-inline-rank">
+                  {t.leaderboardMyRankLabel}: <strong>#{currentUser.rank}</strong>{' '}
+                  · {currentUser.rating}
+                </span>
+              )}
+            </div>
 
-                  <button
-                    type="button"
-                    className="lb-podium-player-btn"
-                    onClick={() => onViewProfile(entry.id)}
+            <div className="lb-top3-strip">
+              {topThree.map((entry) => {
+                const isMe = Boolean(user && entry.id === user.id);
+                const rankAccent =
+                  entry.rank === 1
+                    ? 'rank-gold'
+                    : entry.rank === 2
+                      ? 'rank-silver'
+                      : 'rank-bronze';
+                const paddedRank = String(entry.rank).padStart(2, '0');
+                return (
+                  <article
+                    key={entry.id}
+                    className={`lb-showcase-block ${rankAccent} ${isMe ? 'is-me' : ''}`}
                   >
-                    <div className="friend-avatar-wrap lb-podium-avatar-wrap">
-                      {entry.avatarUrl ? (
-                        <img
-                          src={entry.avatarUrl}
-                          alt={entry.nickname}
-                          className="friend-avatar-img"
-                        />
-                      ) : (
-                        <div className="friend-avatar-fallback">
-                          <UserIcon size={24} />
-                        </div>
-                      )}
+                    <div className="lb-showcase-head">
                       <span
-                        className={`presence-dot ${entry.isOnline ? 'online' : 'offline'}`}
-                        title={entry.isOnline ? t.mpOnlineLabel : t.mpOfflineLabel}
-                      />
+                        className={`lb-showcase-num font-display ${rankAccent}`}
+                      >
+                        {paddedRank}
+                      </span>
+                      <span
+                        className={`editorial-tier-tag font-mono tier-${entry.tier.toLowerCase()}`}
+                      >
+                        {getTierLabel(entry.tier, t)}
+                      </span>
                     </div>
-                    <div className="lb-podium-name-row">
-                      <strong>{entry.nickname}</strong>
-                      {isMe && (
-                        <span className="mp-you-chip">{t.mpYouBadge}</span>
-                      )}
+
+                    <button
+                      type="button"
+                      className="lb-showcase-identity"
+                      onClick={() => onViewProfile(entry.id)}
+                    >
+                      <span className="editorial-avatar-wrap">
+                        <span className="editorial-avatar-box md">
+                          {entry.avatarUrl ? (
+                            <img
+                              src={entry.avatarUrl}
+                              alt={entry.nickname}
+                              className="editorial-avatar-img"
+                            />
+                          ) : (
+                            <UserIcon size={18} strokeWidth={1.75} />
+                          )}
+                        </span>
+                        <span
+                          className={`editorial-status-dot ${
+                            entry.isOnline ? 'online' : 'offline'
+                          }`}
+                          title={
+                            entry.isOnline ? t.mpOnlineLabel : t.mpOfflineLabel
+                          }
+                        />
+                      </span>
+
+                      <span className="lb-showcase-name-group">
+                        <span className="lb-showcase-name-line">
+                          <strong>{entry.nickname}</strong>
+                          {isMe && (
+                            <span className="editorial-you-stamp font-mono">
+                              {t.mpYouBadge}
+                            </span>
+                          )}
+                        </span>
+                        <span className="lb-showcase-badge-title">
+                          {entry.badgeTitle}
+                        </span>
+                      </span>
+                    </button>
+
+                    <div className="lb-showcase-metrics font-mono">
+                      <div className="lb-showcase-metric-cell">
+                        <span className="lb-metric-key">
+                          {t.profileRatingShort}
+                        </span>
+                        <strong className="lb-metric-rating">
+                          {entry.rating}
+                        </strong>
+                      </div>
+                      <div className="lb-showcase-metric-cell">
+                        <span className="lb-metric-key">
+                          {t.leaderboardColWinRate}
+                        </span>
+                        <strong>{entry.winRate}%</strong>
+                      </div>
+                      <div className="lb-showcase-metric-cell">
+                        <span className="lb-metric-key">
+                          {t.leaderboardColStreak}
+                        </span>
+                        <strong>{entry.maxStreak}</strong>
+                      </div>
                     </div>
-                  </button>
-
-                  <div className="lb-podium-rating">
-                    <Trophy size={16} />
-                    <strong>{entry.rating}</strong>
-                  </div>
-
-                  <div className="lb-podium-stats">
-                    <span title={t.leaderboardColStreak}>
-                      <Flame size={13} /> {entry.maxStreak}
-                    </span>
-                    <span title={t.leaderboardColWinRate}>
-                      <Award size={13} /> {entry.winRate}% ({entry.gamesWon})
-                    </span>
-                  </div>
-                </article>
-              );
-            })}
+                  </article>
+                );
+              })}
+            </div>
           </section>
 
-          {/* Friends Empty Hint when only current user is in Friends scope */}
           {scope === 'friends' && entries.length === 1 && (
-            <div className="lb-friends-solo-note">
-              <Users size={16} />
+            <div className="editorial-notice-row">
+              <Users size={15} strokeWidth={1.75} />
               <span>{t.leaderboardEmptyFriends}</span>
             </div>
           )}
 
-          {/* Ranked List (#4 – #100) */}
+          {/* High-Density Top 100 Standings Table (#4..#100) */}
           {rankedList.length > 0 && (
-            <section className="lb-table-card">
-              <div className="lb-table-header">
-                <span className="lb-col-rank">{t.leaderboardColRank}</span>
-                <span className="lb-col-player">{t.leaderboardColPlayer}</span>
-                <span className="lb-col-rating">{t.leaderboardColRating}</span>
-                <span className="lb-col-streak">{t.leaderboardColStreak}</span>
-                <span className="lb-col-winrate">{t.leaderboardColWinRate}</span>
+            <section className="lb-table-section" aria-label={t.lbTableLabel}>
+              <div className="lb-section-bar font-mono">
+                <span>02 // {t.lbTableLabel}</span>
+                <span>{entries.length}</span>
               </div>
 
-              <div className="lb-table-body">
-                {rankedList.map((entry) => {
-                  const isMe = Boolean(user && entry.id === user.id);
-                  const tierClass = `tier-${entry.tier.toLowerCase()}`;
-                  return (
-                    <div
-                      key={entry.id}
-                      className={`lb-table-row ${isMe ? 'is-me' : ''}`}
-                    >
-                      <div className="lb-col-rank">
-                        <span className="lb-row-rank">#{entry.rank}</span>
-                      </div>
+              <div className="lb-editorial-table">
+                <div className="lb-editorial-table-head font-mono">
+                  <span className="lb-th-rank">{t.leaderboardColRank}</span>
+                  <span className="lb-th-player">{t.leaderboardColPlayer}</span>
+                  <span className="lb-th-rating">{t.leaderboardColRating}</span>
+                  <span className="lb-th-streak">{t.leaderboardColStreak}</span>
+                  <span className="lb-th-winrate">
+                    {t.leaderboardColWinRate}
+                  </span>
+                </div>
 
-                      <div className="lb-col-player">
-                        <button
-                          type="button"
-                          className="friend-identity-btn lb-player-btn"
-                          onClick={() => onViewProfile(entry.id)}
-                        >
-                          <div className="friend-avatar-wrap">
-                            {entry.avatarUrl ? (
-                              <img
-                                src={entry.avatarUrl}
-                                alt={entry.nickname}
-                                className="friend-avatar-img"
+                <div className="lb-editorial-table-body">
+                  {rankedList.map((entry) => {
+                    const isMe = Boolean(user && entry.id === user.id);
+                    const tierClass = `tier-${entry.tier.toLowerCase()}`;
+                    return (
+                      <div
+                        key={entry.id}
+                        className={`lb-editorial-row ${isMe ? 'is-me' : ''}`}
+                      >
+                        <div className="lb-td-rank font-mono">
+                          #{String(entry.rank).padStart(2, '0')}
+                        </div>
+
+                        <div className="lb-td-player">
+                          <button
+                            type="button"
+                            className="lb-row-player-btn"
+                            onClick={() => onViewProfile(entry.id)}
+                          >
+                            <span className="editorial-avatar-wrap">
+                              <span className="editorial-avatar-box xs">
+                                {entry.avatarUrl ? (
+                                  <img
+                                    src={entry.avatarUrl}
+                                    alt={entry.nickname}
+                                    className="editorial-avatar-img"
+                                  />
+                                ) : (
+                                  <UserIcon size={13} strokeWidth={1.75} />
+                                )}
+                              </span>
+                              <span
+                                className={`editorial-status-dot sm ${
+                                  entry.isOnline ? 'online' : 'offline'
+                                }`}
+                                title={
+                                  entry.isOnline
+                                    ? t.mpOnlineLabel
+                                    : t.mpOfflineLabel
+                                }
                               />
-                            ) : (
-                              <div className="friend-avatar-fallback">
-                                <UserIcon size={16} />
-                              </div>
-                            )}
-                            <span
-                              className={`presence-dot ${entry.isOnline ? 'online' : 'offline'}`}
-                              title={
-                                entry.isOnline
-                                  ? t.mpOnlineLabel
-                                  : t.mpOfflineLabel
-                              }
-                            />
-                          </div>
-                          <div className="lb-player-name-wrap">
-                            <strong>{entry.nickname}</strong>
+                            </span>
+                            <span className="lb-row-nick">{entry.nickname}</span>
                             {isMe && (
-                              <span className="mp-you-chip">{t.mpYouBadge}</span>
+                              <span className="editorial-you-stamp font-mono">
+                                {t.mpYouBadge}
+                              </span>
                             )}
-                          </div>
-                        </button>
-                      </div>
+                          </button>
+                        </div>
 
-                      <div className="lb-col-rating">
-                        <strong className="lb-rating-value">
-                          {entry.rating}
-                        </strong>
-                        <span
-                          className={`rating-tier-badge compact ${tierClass}`}
-                        >
-                          {getTierLabel(entry.tier, t)}
-                        </span>
-                      </div>
+                        <div className="lb-td-rating font-mono">
+                          <strong className="lb-td-rating-num">
+                            {entry.rating}
+                          </strong>
+                          <span className={`editorial-tier-tag sm ${tierClass}`}>
+                            {getTierLabel(entry.tier, t)}
+                          </span>
+                        </div>
 
-                      <div className="lb-col-streak">
-                        <Flame size={14} className="lb-streak-icon" />
-                        <span>{entry.maxStreak}</span>
-                      </div>
+                        <div className="lb-td-streak font-mono">
+                          <Flame size={13} strokeWidth={1.75} />
+                          <span>{entry.maxStreak}</span>
+                        </div>
 
-                      <div className="lb-col-winrate">
-                        <strong>{entry.winRate}%</strong>
-                        <span className="lb-wins-sub">
-                          ({entry.gamesWon} {t.leaderboardWinsShort})
-                        </span>
+                        <div className="lb-td-winrate font-mono">
+                          <strong>{entry.winRate}%</strong>
+                          <span className="lb-td-wins-sub">
+                            ({entry.gamesWon})
+                          </span>
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
               </div>
             </section>
           )}
         </>
       )}
 
-      {/* Pinned "My Rank" Sticky Summary Bar */}
-      {user && currentUser && (
-        <aside className="lb-my-rank-bar" aria-label={t.leaderboardMyRankLabel}>
-          <div className="lb-my-rank-left">
-            <span className="lb-my-rank-caption">{t.leaderboardMyRankLabel}</span>
-            <span className="lb-my-rank-number">#{currentUser.rank}</span>
+      {/* Sticky Bottom "My Rank" Bar when outside Top 100 */}
+      {user && currentUser && !currentUser.isInTop100 && (
+        <aside
+          className="lb-sticky-my-rank"
+          aria-label={t.leaderboardMyRankLabel}
+        >
+          <div className="lb-sticky-left">
+            <span className="lb-sticky-kicker font-mono">
+              {t.leaderboardMyRankLabel}
+            </span>
+            <strong className="lb-sticky-rank font-mono">
+              #{currentUser.rank}
+            </strong>
             <button
               type="button"
-              className="friend-identity-btn lb-player-btn"
+              className="lb-row-player-btn"
               onClick={() => onViewProfile(currentUser.id)}
             >
-              <div className="friend-avatar-wrap small">
+              <span className="editorial-avatar-box xs">
                 {currentUser.avatarUrl ? (
                   <img
                     src={currentUser.avatarUrl}
                     alt={currentUser.nickname}
-                    className="friend-avatar-img"
+                    className="editorial-avatar-img"
                   />
                 ) : (
-                  <div className="friend-avatar-fallback">
-                    <UserIcon size={14} />
-                  </div>
+                  <UserIcon size={13} strokeWidth={1.75} />
                 )}
-              </div>
-              <strong>{currentUser.nickname}</strong>
+              </span>
+              <span className="lb-row-nick">{currentUser.nickname}</span>
             </button>
           </div>
 
-          <div className="lb-my-rank-right">
-            <div className="lb-my-rank-rating">
-              <Trophy size={15} />
+          <div className="lb-sticky-right font-mono">
+            <span className="lb-sticky-rating">
               <strong>{currentUser.rating}</strong>
               <span
-                className={`rating-tier-badge compact tier-${currentUser.tier.toLowerCase()}`}
+                className={`editorial-tier-tag sm tier-${currentUser.tier.toLowerCase()}`}
               >
                 {getTierLabel(currentUser.tier, t)}
               </span>
-            </div>
+            </span>
 
-            {currentUser.isInTop100 ? (
-              <span className="lb-top100-status in-top">
-                <Crown size={14} />
-                {t.leaderboardInTop100Badge}
+            {currentUser.pointsToTop100 !== null && (
+              <span className="lb-sticky-chase">
+                <TrendingUp size={13} strokeWidth={1.75} />
+                <span>{t.leaderboardPointsToTop100Prefix}</span>
+                <strong>
+                  +{currentUser.pointsToTop100} {t.leaderboardPointsShort}
+                </strong>
               </span>
-            ) : (
-              currentUser.pointsToTop100 !== null && (
-                <span className="lb-top100-status chasing">
-                  <TrendingUp size={14} />
-                  {t.leaderboardPointsToTop100Prefix}{' '}
-                  <strong>
-                    +{currentUser.pointsToTop100} {t.leaderboardPointsShort}
-                  </strong>
-                </span>
-              )
             )}
           </div>
         </aside>
       )}
-    </div>
+    </section>
   );
 }

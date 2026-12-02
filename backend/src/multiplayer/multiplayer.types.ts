@@ -122,3 +122,10 @@ export interface UpdateLobbySettingsPayload {
   maxPlayers?: number;
   language?: SupportedLanguage;
 }
+
+export interface MultiplayerPlayerAttemptedPayload {
+  userId: string;
+  nickname: string;
+  guessedTitle: string;
+  timestamp: number;
+}

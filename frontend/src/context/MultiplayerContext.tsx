@@ -112,6 +112,38 @@ export interface WrongGuessEntry {
   title: string;
 }
 
+export interface PartyAttemptEntry {
+  id: string;
+  userId: string;
+  nickname: string;
+  guessedTitle: string;
+  timestamp: number;
+}
+
+export type PartyFeedEvent =
+  | {
+      id: string;
+      kind: 'clue';
+      step: number;
+      timestamp: number;
+    }
+  | {
+      id: string;
+      kind: 'attempt';
+      userId: string;
+      nickname: string;
+      guessedTitle: string;
+      timestamp: number;
+    }
+  | {
+      id: string;
+      kind: 'vote';
+      step: number;
+      count: number;
+      required: number;
+      timestamp: number;
+    };
+
 export interface FriendUserSummary {
   id: string;
   nickname: string;
@@ -167,6 +199,8 @@ interface MultiplayerContextValue {
   isRoundLoading: boolean;
   roundLoadingInfo: RoundLoadingInfo | null;
   wrongGuesses: WrongGuessEntry[];
+  partyAttempts: PartyAttemptEntry[];
+  partyFeed: PartyFeedEvent[];
   pendingInvite: LobbyInvitePayload | null;
   systemNotice: { type: 'info' | 'error'; code: string } | null;
   friendsOverview: FriendsOverview;
@@ -248,6 +282,8 @@ export function MultiplayerProvider({ children }: { children: ReactNode }) {
   const { user, refreshProfile } = useAuth();
   const socketRef = useRef<Socket | null>(null);
   const lastRoundTokenRef = useRef<string | null>(null);
+  const lastStepRef = useRef<number>(0);
+  const feedSeqRef = useRef<number>(0);
   const refreshedOnceRef = useRef(false);
 
   const [isConnected, setIsConnected] = useState(false);
@@ -256,6 +292,8 @@ export function MultiplayerProvider({ children }: { children: ReactNode }) {
   const [roundLoadingInfo, setRoundLoadingInfo] =
     useState<RoundLoadingInfo | null>(null);
   const [wrongGuesses, setWrongGuesses] = useState<WrongGuessEntry[]>([]);
+  const [partyAttempts, setPartyAttempts] = useState<PartyAttemptEntry[]>([]);
+  const [partyFeed, setPartyFeed] = useState<PartyFeedEvent[]>([]);
   const [pendingInvite, setPendingInvite] =
     useState<LobbyInvitePayload | null>(null);
   const [systemNotice, setSystemNotice] = useState<{
@@ -309,6 +347,8 @@ export function MultiplayerProvider({ children }: { children: ReactNode }) {
       setLobby(null);
       setPendingInvite(null);
       setWrongGuesses([]);
+      setPartyAttempts([]);
+      setPartyFeed([]);
       setIsRoundLoading(false);
       setRoundLoadingInfo(null);
     }
@@ -368,12 +408,54 @@ export function MultiplayerProvider({ children }: { children: ReactNode }) {
         setRoundLoadingInfo(null);
       }
       const nextToken = nextLobby.roundState?.roundToken ?? null;
+      const nextStep = nextLobby.roundState?.currentStep ?? 0;
+
       if (nextToken && nextToken !== lastRoundTokenRef.current) {
         lastRoundTokenRef.current = nextToken;
+        lastStepRef.current = nextStep;
         setWrongGuesses([]);
+        setPartyAttempts([]);
+        const initialClueSteps = (nextLobby.roundState?.clues ?? [])
+          .filter((c) => c.step <= nextStep)
+          .map((c) => {
+            feedSeqRef.current += 1;
+            return {
+              id: `clue-${nextToken}-${c.step}-${feedSeqRef.current}`,
+              kind: 'clue' as const,
+              step: c.step,
+              timestamp: Date.now(),
+            };
+          });
+        setPartyFeed(initialClueSteps);
+      } else if (nextToken && nextStep > lastStepRef.current) {
+        const prevStep = lastStepRef.current;
+        lastStepRef.current = nextStep;
+        if (nextLobby.settings.mode === 'text') {
+          setPartyFeed((prev) => {
+            const existingSteps = new Set(
+              prev.filter((e) => e.kind === 'clue').map((e) => e.step),
+            );
+            const appended: PartyFeedEvent[] = [];
+            for (let s = prevStep + 1; s <= nextStep; s += 1) {
+              if (!existingSteps.has(s)) {
+                feedSeqRef.current += 1;
+                appended.push({
+                  id: `clue-${nextToken}-${s}-${feedSeqRef.current}`,
+                  kind: 'clue',
+                  step: s,
+                  timestamp: Date.now(),
+                });
+              }
+            }
+            return appended.length > 0 ? [...prev, ...appended] : prev;
+          });
+        }
       } else if (!nextToken) {
         lastRoundTokenRef.current = null;
+        lastStepRef.current = 0;
         setWrongGuesses([]);
+        setPartyAttempts([]);
+        setPartyFeed([]);
       }
     });
 
@@ -386,6 +468,7 @@ export function MultiplayerProvider({ children }: { children: ReactNode }) {
       setIsRoundLoading(false);
       setRoundLoadingInfo(null);
       setWrongGuesses([]);
+      setPartyAttempts([]);
     });
 
     socket.on('lobby:game-finished', () => {
@@ -406,6 +489,68 @@ export function MultiplayerProvider({ children }: { children: ReactNode }) {
             },
           };
         });
+
+        if (payload.count > 0) {
+          const activeStep = lastStepRef.current;
+          setPartyFeed((prev) => {
+            const last = prev[prev.length - 1];
+            if (
+              last &&
+              last.kind === 'vote' &&
+              last.step === activeStep &&
+              last.count === payload.count &&
+              last.required === payload.required
+            ) {
+              return prev;
+            }
+            feedSeqRef.current += 1;
+            return [
+              ...prev,
+              {
+                id: `vote-${feedSeqRef.current}`,
+                kind: 'vote',
+                step: activeStep,
+                count: payload.count,
+                required: payload.required,
+                timestamp: Date.now(),
+              },
+            ];
+          });
+        }
+      },
+    );
+
+    socket.on(
+      'lobby:player-attempted',
+      (payload: {
+        userId: string;
+        nickname: string;
+        guessedTitle: string;
+        timestamp: number;
+      }) => {
+        feedSeqRef.current += 1;
+        const entryId = `attempt-${payload.timestamp}-${feedSeqRef.current}`;
+        setPartyAttempts((prev) => [
+          ...prev,
+          {
+            id: entryId,
+            userId: payload.userId,
+            nickname: payload.nickname,
+            guessedTitle: payload.guessedTitle,
+            timestamp: payload.timestamp,
+          },
+        ]);
+        setPartyFeed((prev) => [
+          ...prev,
+          {
+            id: entryId,
+            kind: 'attempt',
+            userId: payload.userId,
+            nickname: payload.nickname,
+            guessedTitle: payload.guessedTitle,
+            timestamp: payload.timestamp,
+          },
+        ]);
       },
     );
 
@@ -424,6 +569,8 @@ export function MultiplayerProvider({ children }: { children: ReactNode }) {
     socket.on('lobby:kicked', () => {
       setLobby(null);
       setWrongGuesses([]);
+      setPartyAttempts([]);
+      setPartyFeed([]);
       setIsRoundLoading(false);
       setSystemNotice({ type: 'error', code: 'KICKED_FROM_LOBBY' });
     });
@@ -500,6 +647,8 @@ export function MultiplayerProvider({ children }: { children: ReactNode }) {
       if (res.ok && res.lobby) {
         setLobby(res.lobby);
         setWrongGuesses([]);
+        setPartyAttempts([]);
+        setPartyFeed([]);
       }
       return res;
     },
@@ -575,6 +724,8 @@ export function MultiplayerProvider({ children }: { children: ReactNode }) {
     }
     setLobby(null);
     setWrongGuesses([]);
+    setPartyAttempts([]);
+    setPartyFeed([]);
     setIsRoundLoading(false);
     setRoundLoadingInfo(null);
   }, [emitWithAck, lobby?.code]);
@@ -625,6 +776,8 @@ export function MultiplayerProvider({ children }: { children: ReactNode }) {
       isRoundLoading,
       roundLoadingInfo,
       wrongGuesses,
+      partyAttempts,
+      partyFeed,
       pendingInvite,
       systemNotice,
       friendsOverview,
@@ -653,6 +806,8 @@ export function MultiplayerProvider({ children }: { children: ReactNode }) {
       isRoundLoading,
       roundLoadingInfo,
       wrongGuesses,
+      partyAttempts,
+      partyFeed,
       pendingInvite,
       systemNotice,
       friendsOverview,

@@ -8,8 +8,15 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { AppLanguage, TranslationDictionary, useLanguage } from '../context/LanguageContext';
-import { MultiplayerMode, useMultiplayer } from '../context/MultiplayerContext';
+import {
+  AppLanguage,
+  TranslationDictionary,
+  useLanguage,
+} from '../context/LanguageContext';
+import {
+  MultiplayerMode,
+  useMultiplayer,
+} from '../context/MultiplayerContext';
 import type { ImageGameCategory } from '../pages/ImageGameTest';
 
 export function mapMultiplayerError(
@@ -45,6 +52,7 @@ interface PlayTogetherModalProps {
 }
 
 const ROUNDS_OPTIONS = [3, 5, 10, 15, 20];
+const MAX_PLAYERS_OPTIONS = [2, 4, 6, 8, 10];
 
 export function PlayTogetherModal({
   isOpen,
@@ -133,257 +141,307 @@ export function PlayTogetherModal({
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="editorial-modal-backdrop" onClick={onClose}>
       <div
-        className="mp-modal-card"
+        className="editorial-modal-dialog mp-play-dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby="mp-modal-title"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="auth-modal-header">
-          <div className="auth-modal-brand">
-            <Users size={20} />
-            <h2 id="mp-modal-title">{t.mpModalTitle}</h2>
+        {/* Header */}
+        <div className="editorial-modal-head">
+          <div className="editorial-modal-title-group">
+            <span className="editorial-kicker font-mono">
+              {t.mpModalKicker}
+            </span>
+            <h2 id="mp-modal-title" className="editorial-modal-title">
+              <Users size={18} strokeWidth={1.75} />
+              <span>{t.mpModalTitle}</span>
+            </h2>
           </div>
-          <div className="modal-header-actions">
-            <button
-              type="button"
-              className="modal-close-btn"
-              aria-label={t.modalCloseBtn}
-              onClick={onClose}
-            >
-              <X size={18} />
-            </button>
-          </div>
-        </div>
-
-        <div className="mp-modal-tabs">
           <button
             type="button"
-            className={`mp-modal-tab ${tab === 'create' ? 'active' : ''}`}
+            className="editorial-icon-close"
+            aria-label={t.modalCloseBtn}
+            onClick={onClose}
+          >
+            <X size={17} strokeWidth={1.75} />
+          </button>
+        </div>
+
+        {/* Clean Tab Bar */}
+        <div className="editorial-tab-bar" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'create'}
+            className={`editorial-tab-btn ${tab === 'create' ? 'active' : ''}`}
             onClick={() => {
               setTab('create');
               setError(null);
             }}
           >
-            <PlusCircle size={16} />
+            <PlusCircle size={15} strokeWidth={1.75} />
             <span>{t.mpTabCreate}</span>
           </button>
           <button
             type="button"
-            className={`mp-modal-tab ${tab === 'join' ? 'active' : ''}`}
+            role="tab"
+            aria-selected={tab === 'join'}
+            className={`editorial-tab-btn ${tab === 'join' ? 'active' : ''}`}
             onClick={() => {
               setTab('join');
               setError(null);
             }}
           >
-            <LogIn size={16} />
+            <LogIn size={15} strokeWidth={1.75} />
             <span>{t.mpTabJoin}</span>
           </button>
         </div>
 
-        {!isConnected && (
-          <div className="mp-status-banner">
-            <Loader2 size={15} className="spin-icon" />
-            <span>{t.mpConnectingSocket}</span>
-          </div>
-        )}
-
-        {error && (
-          <div className="auth-error-banner" role="alert">
-            <span>{error}</span>
-          </div>
-        )}
-
-        {tab === 'create' ? (
-          <form className="mp-form" onSubmit={(e) => void handleCreate(e)}>
-            <div className="mp-field">
-              <label className="mp-label">{t.mpModeLabel}</label>
-              <div className="mp-mode-grid">
-                <button
-                  type="button"
-                  className={`mp-mode-card ${mode === 'text' ? 'active' : ''}`}
-                  onClick={() => handleModeChange('text')}
-                >
-                  <FileText size={20} />
-                  <strong>{t.mpModeText}</strong>
-                  <span>{t.mpModeTextHint}</span>
-                </button>
-                <button
-                  type="button"
-                  className={`mp-mode-card ${mode === 'image' ? 'active' : ''}`}
-                  onClick={() => handleModeChange('image')}
-                >
-                  <ImageIcon size={20} />
-                  <strong>{t.mpModeImage}</strong>
-                  <span>{t.mpModeImageHint}</span>
-                </button>
-              </div>
+        <div className="editorial-modal-body">
+          {!isConnected && (
+            <div className="editorial-notice-row">
+              <Loader2 size={14} strokeWidth={1.75} className="spin-icon" />
+              <span>{t.mpConnectingSocket}</span>
             </div>
+          )}
 
-            {mode === 'image' && (
-              <div className="mp-field">
-                <label className="mp-label">{t.mpImageCategoryLabel}</label>
-                <div className="mp-pill-group">
-                  {(
-                    [
-                      { id: 'characters', label: t.imgCategoryCharacters },
-                      { id: 'female', label: t.imgCategoryFemale },
-                      { id: 'male', label: t.imgCategoryMale },
-                    ] as Array<{ id: ImageGameCategory; label: string }>
-                  ).map((cat) => (
+          {error && (
+            <div className="editorial-error-box" role="alert">
+              <span>{error}</span>
+            </div>
+          )}
+
+          {tab === 'create' ? (
+            <form
+              className="editorial-form-stack"
+              onSubmit={(e) => void handleCreate(e)}
+            >
+              {/* Mode Segmented Selector */}
+              <div className="editorial-field">
+                <label className="editorial-field-label font-mono">
+                  {t.mpModeLabel}
+                </label>
+                <div className="editorial-mode-grid">
+                  <button
+                    type="button"
+                    className={`editorial-mode-option ${mode === 'text' ? 'active' : ''}`}
+                    onClick={() => handleModeChange('text')}
+                  >
+                    <div className="editorial-mode-head">
+                      <FileText size={16} strokeWidth={1.75} />
+                      <strong>{t.mpModeText}</strong>
+                    </div>
+                    <span className="font-mono">{t.mpModeTextHint}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`editorial-mode-option ${mode === 'image' ? 'active' : ''}`}
+                    onClick={() => handleModeChange('image')}
+                  >
+                    <div className="editorial-mode-head">
+                      <ImageIcon size={16} strokeWidth={1.75} />
+                      <strong>{t.mpModeImage}</strong>
+                    </div>
+                    <span className="font-mono">{t.mpModeImageHint}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Image Category Segmented Control */}
+              {mode === 'image' && (
+                <div className="editorial-field">
+                  <label className="editorial-field-label font-mono">
+                    {t.mpImageCategoryLabel}
+                  </label>
+                  <div className="editorial-segmented-group">
+                    {(
+                      [
+                        { id: 'characters', label: t.imgCategoryCharacters },
+                        { id: 'female', label: t.imgCategoryFemale },
+                        { id: 'male', label: t.imgCategoryMale },
+                      ] as Array<{ id: ImageGameCategory; label: string }>
+                    ).map((cat) => (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        className={`editorial-seg-btn ${imageCategory === cat.id ? 'active' : ''}`}
+                        onClick={() => setImageCategory(cat.id)}
+                      >
+                        {cat.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Rounds Segmented Control */}
+              <div className="editorial-field">
+                <label className="editorial-field-label font-mono">
+                  {t.mpRoundsLabel}
+                </label>
+                <div className="editorial-segmented-group">
+                  {ROUNDS_OPTIONS.map((count) => (
                     <button
-                      key={cat.id}
+                      key={count}
                       type="button"
-                      className={`mp-option-pill ${imageCategory === cat.id ? 'active' : ''}`}
-                      onClick={() => setImageCategory(cat.id)}
+                      className={`editorial-seg-btn font-mono ${roundsCount === count ? 'active' : ''}`}
+                      onClick={() => setRoundsCount(count)}
                     >
-                      {cat.label}
+                      {count}
                     </button>
                   ))}
                 </div>
               </div>
-            )}
 
-            <div className="mp-field">
-              <label className="mp-label">{t.mpRoundsLabel}</label>
-              <div className="mp-pill-group">
-                {ROUNDS_OPTIONS.map((count) => (
-                  <button
-                    key={count}
-                    type="button"
-                    className={`mp-option-pill ${roundsCount === count ? 'active' : ''}`}
-                    onClick={() => setRoundsCount(count)}
+              {/* Max Players + Step Timer */}
+              <div className="editorial-field-split">
+                <div className="editorial-field">
+                  <label className="editorial-field-label font-mono">
+                    {t.mpMaxPlayersLabel}
+                  </label>
+                  <div className="editorial-segmented-group">
+                    {MAX_PLAYERS_OPTIONS.map((count) => (
+                      <button
+                        key={count}
+                        type="button"
+                        className={`editorial-seg-btn font-mono ${maxPlayers === count ? 'active' : ''}`}
+                        onClick={() => setMaxPlayers(count)}
+                      >
+                        {count}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="editorial-field compact-col">
+                  <label
+                    className="editorial-field-label font-mono"
+                    htmlFor="mp-step-time"
                   >
-                    {count}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="mp-two-col">
-              <div className="mp-field">
-                <label className="mp-label" htmlFor="mp-max-players">
-                  {t.mpMaxPlayersLabel}: <strong>{maxPlayers}</strong>
-                </label>
-                <input
-                  id="mp-max-players"
-                  type="range"
-                  min={2}
-                  max={10}
-                  value={maxPlayers}
-                  onChange={(e) => setMaxPlayers(Number(e.target.value))}
-                  className="mp-range"
-                />
+                    {t.mpStepTimeLabel}
+                  </label>
+                  <input
+                    id="mp-step-time"
+                    type="number"
+                    min={5}
+                    max={60}
+                    value={stepTimeSec}
+                    onChange={(e) =>
+                      setStepTimeSec(
+                        Math.min(60, Math.max(5, Number(e.target.value) || 10)),
+                      )
+                    }
+                    className="editorial-input font-mono"
+                  />
+                </div>
               </div>
 
-              <div className="mp-field">
-                <label className="mp-label" htmlFor="mp-step-time">
-                  {t.mpStepTimeLabel}
+              {/* Clue Generation Language (strictly for lobby clues, not UI language) */}
+              {mode === 'text' && (
+                <div className="editorial-field">
+                  <div className="editorial-label-with-hint">
+                    <label className="editorial-field-label font-mono">
+                      {t.mpClueLangLabel}
+                    </label>
+                    <span className="editorial-field-hint">
+                      {t.mpClueLangHint}
+                    </span>
+                  </div>
+                  <div className="editorial-segmented-group">
+                    {(
+                      [
+                        { code: 'uk', label: 'UA' },
+                        { code: 'en', label: 'EN' },
+                        { code: 'ru', label: 'RU' },
+                      ] as Array<{ code: AppLanguage; label: string }>
+                    ).map((item) => (
+                      <button
+                        key={item.code}
+                        type="button"
+                        className={`editorial-seg-btn font-mono ${clueLang === item.code ? 'active' : ''}`}
+                        onClick={() => setClueLang(item.code)}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                className="editorial-btn-primary full-width"
+                disabled={!isConnected || isSubmitting}
+              >
+                {isSubmitting ? (
+                  <>
+                    <Loader2 size={15} strokeWidth={1.75} className="spin-icon" />
+                    <span>{t.mpCreatingBtn}</span>
+                  </>
+                ) : (
+                  <>
+                    <PlusCircle size={15} strokeWidth={1.75} />
+                    <span>{t.mpCreateBtn}</span>
+                  </>
+                )}
+              </button>
+            </form>
+          ) : (
+            <form
+              className="editorial-form-stack"
+              onSubmit={(e) => void handleJoin(e)}
+            >
+              <div className="editorial-field">
+                <label
+                  className="editorial-field-label font-mono"
+                  htmlFor="mp-join-code"
+                >
+                  {t.mpCodeLabel}
                 </label>
                 <input
-                  id="mp-step-time"
-                  type="number"
-                  min={5}
-                  max={60}
-                  value={stepTimeSec}
+                  id="mp-join-code"
+                  type="text"
+                  autoFocus
+                  maxLength={6}
+                  value={joinCode}
                   onChange={(e) =>
-                    setStepTimeSec(
-                      Math.min(60, Math.max(5, Number(e.target.value) || 10)),
+                    setJoinCode(
+                      e.target.value
+                        .toUpperCase()
+                        .replace(/[^A-Z0-9]/g, '')
+                        .slice(0, 6),
                     )
                   }
-                  className="profile-input compact"
+                  placeholder={t.mpCodePlaceholder}
+                  className="editorial-code-input font-mono"
                 />
               </div>
-            </div>
 
-            {mode === 'text' && (
-              <div className="mp-field">
-                <label className="mp-label">{t.mpClueLangLabel}</label>
-                <div className="mp-pill-group">
-                  {(
-                    [
-                      { code: 'uk', label: 'UA' },
-                      { code: 'en', label: 'EN' },
-                      { code: 'ru', label: 'RU' },
-                    ] as Array<{ code: AppLanguage; label: string }>
-                  ).map((item) => (
-                    <button
-                      key={item.code}
-                      type="button"
-                      className={`mp-option-pill ${clueLang === item.code ? 'active' : ''}`}
-                      onClick={() => setClueLang(item.code)}
-                    >
-                      {item.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <button
-              type="submit"
-              className="game-btn primary mp-submit-btn"
-              disabled={!isConnected || isSubmitting}
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 size={16} className="spin-icon" />
-                  {t.mpCreatingBtn}
-                </>
-              ) : (
-                <>
-                  <PlusCircle size={16} />
-                  {t.mpCreateBtn}
-                </>
-              )}
-            </button>
-          </form>
-        ) : (
-          <form className="mp-form" onSubmit={(e) => void handleJoin(e)}>
-            <div className="mp-field">
-              <label className="mp-label" htmlFor="mp-join-code">
-                {t.mpCodeLabel}
-              </label>
-              <input
-                id="mp-join-code"
-                type="text"
-                autoFocus
-                maxLength={6}
-                value={joinCode}
-                onChange={(e) =>
-                  setJoinCode(
-                    e.target.value
-                      .toUpperCase()
-                      .replace(/[^A-Z0-9]/g, '')
-                      .slice(0, 6),
-                  )
+              <button
+                type="submit"
+                className="editorial-btn-primary full-width"
+                disabled={
+                  !isConnected || isSubmitting || joinCode.trim().length < 6
                 }
-                placeholder={t.mpCodePlaceholder}
-                className="profile-input mp-code-input"
-              />
-            </div>
-
-            <button
-              type="submit"
-              className="game-btn primary mp-submit-btn"
-              disabled={!isConnected || isSubmitting || joinCode.trim().length < 6}
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 size={16} className="spin-icon" />
-                  {t.mpJoiningBtn}
-                </>
-              ) : (
-                <>
-                  <LogIn size={16} />
-                  {t.mpJoinBtn}
-                </>
-              )}
-            </button>
-          </form>
-        )}
+              >
+                {isSubmitting ? (
+                  <>
+                    <Loader2 size={15} strokeWidth={1.75} className="spin-icon" />
+                    <span>{t.mpJoiningBtn}</span>
+                  </>
+                ) : (
+                  <>
+                    <LogIn size={15} strokeWidth={1.75} />
+                    <span>{t.mpJoinBtn}</span>
+                  </>
+                )}
+              </button>
+            </form>
+          )}
+        </div>
       </div>
     </div>
   );

@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import {
   Check,
+  ChevronDown,
+  ChevronUp,
   Copy,
-  Crown,
   FileText,
   Image as ImageIcon,
   Link2,
@@ -31,6 +32,7 @@ interface MultiplayerLobbyProps {
 }
 
 const ROUNDS_OPTIONS = [3, 5, 10, 15, 20];
+const MAX_PLAYERS_OPTIONS = [2, 4, 6, 8, 10];
 
 export function MultiplayerLobby({
   onViewProfile,
@@ -126,6 +128,9 @@ export function MultiplayerLobby({
   };
 
   const playerIdsInLobby = new Set(lobby.players.map((p) => p.userId));
+  const onlineFriendsCount = friendsOverview.friends.filter(
+    (f) => f.isOnline,
+  ).length;
 
   const categoryLabelMap: Record<ImageGameCategory, string> = {
     characters: t.imgCategoryCharacters,
@@ -134,420 +139,484 @@ export function MultiplayerLobby({
   };
 
   return (
-    <div className="mp-lobby-shell">
-      {/* Top Room Code Banner */}
-      <section className="mp-lobby-header-card">
-        <div className="mp-room-code-block">
-          <span className="mp-room-code-label">{t.mpLobbyRoomCode}</span>
-          <div className="mp-room-code-row">
-            <strong className="mp-room-code-value">{lobby.code}</strong>
-            <button
-              type="button"
-              className="mp-copy-btn"
-              onClick={() => void handleCopyCode()}
-            >
-              {copiedCode ? <Check size={15} /> : <Copy size={15} />}
-              <span>{copiedCode ? t.mpCopied : t.mpCopyCode}</span>
-            </button>
-            <button
-              type="button"
-              className="mp-copy-btn"
-              onClick={() => void handleCopyLink()}
-            >
-              {copiedLink ? <Check size={15} /> : <Link2 size={15} />}
-              <span>{copiedLink ? t.mpCopied : t.mpCopyLink}</span>
-            </button>
-          </div>
+    <section className="mp-lobby-editorial" aria-label={t.navLobby}>
+      {/* Archival Ticket / Pass Header */}
+      <header className="mp-ticket-banner">
+        <div className="mp-ticket-pass">
+          <span className="mp-ticket-prefix font-mono">
+            {t.mpLobbyTicketKicker} //
+          </span>
+          <strong className="mp-ticket-code font-mono">{lobby.code}</strong>
         </div>
 
-        <div className="mp-lobby-header-actions">
-          <div className="mp-invite-popover-anchor">
-            <button
-              type="button"
-              className="game-btn secondary compact"
-              onClick={() => setInviteOpen((prev) => !prev)}
-            >
-              <UserPlus size={15} />
-              <span>{t.mpInviteFriendsBtn}</span>
-            </button>
-
-            {inviteOpen && (
-              <div className="mp-invite-popover">
-                <div className="mp-invite-popover-header">
-                  <strong>{t.mpInviteFriendsBtn}</strong>
-                  <button
-                    type="button"
-                    className="modal-close-btn small"
-                    aria-label={t.modalCloseBtn}
-                    onClick={() => setInviteOpen(false)}
-                  >
-                    ×
-                  </button>
-                </div>
-
-                {friendsOverview.friends.length === 0 ? (
-                  <p className="friends-muted-note">{t.mpNoFriendsToInvite}</p>
-                ) : (
-                  <div className="mp-invite-friends-list">
-                    {friendsOverview.friends.map((friend) => {
-                      const alreadyInRoom = playerIdsInLobby.has(friend.id);
-                      const wasInvited = Boolean(invitedMap[friend.id]);
-                      return (
-                        <div key={friend.id} className="mp-invite-friend-row">
-                          <div className="mp-invite-friend-info">
-                            <span
-                              className={`presence-dot inline ${friend.isOnline ? 'online' : 'offline'}`}
-                            />
-                            <span className="mp-invite-friend-name">
-                              {friend.nickname}
-                            </span>
-                          </div>
-                          <button
-                            type="button"
-                            className="friend-mini-btn primary"
-                            disabled={alreadyInRoom || wasInvited}
-                            onClick={() => void handleInviteFriend(friend.id)}
-                          >
-                            {wasInvited ? (
-                              <>
-                                <Check size={13} />
-                                <span>{t.mpInvitedBtn}</span>
-                              </>
-                            ) : (
-                              <>
-                                <Send size={13} />
-                                <span>{t.mpInviteBtn}</span>
-                              </>
-                            )}
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+        <div className="mp-ticket-actions">
+          <button
+            type="button"
+            className="editorial-btn-secondary compact"
+            onClick={() => void handleCopyCode()}
+          >
+            {copiedCode ? (
+              <Check size={14} strokeWidth={1.75} />
+            ) : (
+              <Copy size={14} strokeWidth={1.75} />
             )}
-          </div>
+            <span>{copiedCode ? t.mpCopied : t.mpCopyCode}</span>
+          </button>
 
           <button
             type="button"
-            className="game-btn danger compact"
+            className="editorial-btn-secondary compact"
+            onClick={() => void handleCopyLink()}
+          >
+            {copiedLink ? (
+              <Check size={14} strokeWidth={1.75} />
+            ) : (
+              <Link2 size={14} strokeWidth={1.75} />
+            )}
+            <span>{copiedLink ? t.mpCopied : t.mpCopyLink}</span>
+          </button>
+
+          <button
+            type="button"
+            className="editorial-btn-danger compact"
             onClick={() => void handleLeave()}
           >
-            <LogOut size={15} />
+            <LogOut size={14} strokeWidth={1.75} />
             <span>{t.mpLeaveLobbyBtn}</span>
           </button>
         </div>
-      </section>
+      </header>
 
       {actionError && (
-        <div className="auth-error-banner" role="alert">
+        <div className="editorial-error-box" role="alert">
           <span>{actionError}</span>
         </div>
       )}
 
       {isRoundLoading && (
-        <div className="clue-loading-card">
-          <Loader2 size={26} className="spin-icon" />
-          <p>{t.mpPreparingRound}...</p>
+        <div className="editorial-loading-bar" role="status">
+          <Loader2 size={18} strokeWidth={1.75} className="spin-icon" />
+          <span className="font-mono">{t.mpPreparingRound}...</span>
         </div>
       )}
 
-      <div className="mp-lobby-columns">
-        {/* Left: Live Players List */}
-        <section className="mp-panel-card">
-          <div className="mp-panel-header">
-            <h3>
-              <Users size={18} />
-              <span>
-                {t.mpPlayersTitle} ({lobby.players.length}/
-                {lobby.settings.maxPlayers})
+      {/* Two-Column Editorial Workspace */}
+      <div className="mp-lobby-grid">
+        {/* LEFT COLUMN: Live Players Roster + Collapsible Invite Friends */}
+        <div className="mp-lobby-col">
+          <section className="editorial-panel">
+            <div className="editorial-panel-head">
+              <div>
+                <span className="editorial-kicker font-mono">
+                  01 // {t.mpLobbyRosterKicker}
+                </span>
+                <h3 className="editorial-panel-title">
+                  <Users size={16} strokeWidth={1.75} />
+                  <span>{t.mpPlayersTitle}</span>
+                </h3>
+              </div>
+              <span className="editorial-count-stamp font-mono">
+                {lobby.players.length}/{lobby.settings.maxPlayers}
               </span>
-            </h3>
-          </div>
+            </div>
 
-          <div className="mp-players-list">
-            {lobby.players.map((player) => {
-              const isPlayerHost = player.userId === lobby.hostId;
-              const isMe = player.userId === user.id;
-              return (
-                <div key={player.userId} className="mp-player-row">
-                  <button
-                    type="button"
-                    className="friend-identity-btn"
-                    onClick={() => onViewProfile(player.userId)}
-                  >
-                    <div className="friend-avatar-wrap">
-                      {player.avatarUrl ? (
-                        <img
-                          src={player.avatarUrl}
-                          alt={player.nickname}
-                          className="friend-avatar-img"
-                        />
-                      ) : (
-                        <div className="friend-avatar-fallback">
-                          <UserIcon size={17} />
-                        </div>
-                      )}
-                      <span
-                        className={`presence-dot ${player.connected ? 'online' : 'offline'}`}
-                      />
-                    </div>
-                    <div className="friend-meta">
-                      <div className="mp-player-name-line">
-                        <strong>{player.nickname}</strong>
-                        {isMe && (
-                          <span className="mp-role-pill you">{t.mpYouBadge}</span>
-                        )}
-                        {isPlayerHost && (
-                          <span className="mp-role-pill host">
-                            <Crown size={12} />
-                            {t.mpHostBadge}
-                          </span>
-                        )}
-                      </div>
-                      <span
-                        className={`friend-status-text ${player.connected ? 'online' : ''}`}
-                      >
-                        {player.connected
-                          ? t.mpOnlineLabel
-                          : t.mpReconnectingLabel}
-                      </span>
-                    </div>
-                  </button>
-
-                  {isHost && !isMe && (
+            <div className="mp-roster-list">
+              {lobby.players.map((player) => {
+                const isPlayerHost = player.userId === lobby.hostId;
+                const isMe = player.userId === user.id;
+                return (
+                  <div key={player.userId} className="mp-roster-row">
                     <button
                       type="button"
-                      className="friend-mini-btn danger"
-                      title={t.mpKickBtn}
-                      onClick={() => void kickPlayer(player.userId)}
+                      className="mp-roster-identity"
+                      onClick={() => onViewProfile(player.userId)}
                     >
-                      <UserX size={14} />
-                      <span>{t.mpKickBtn}</span>
+                      <span className="editorial-avatar-wrap">
+                        <span className="editorial-avatar-box sm">
+                          {player.avatarUrl ? (
+                            <img
+                              src={player.avatarUrl}
+                              alt={player.nickname}
+                              className="editorial-avatar-img"
+                            />
+                          ) : (
+                            <UserIcon size={15} strokeWidth={1.75} />
+                          )}
+                        </span>
+                        <span
+                          className={`editorial-status-dot ${
+                            player.connected ? 'online' : 'offline'
+                          }`}
+                        />
+                      </span>
+
+                      <span className="mp-roster-meta">
+                        <span className="mp-roster-name-line">
+                          <strong>{player.nickname}</strong>
+                          {isPlayerHost && (
+                            <span className="editorial-host-stamp font-mono">
+                              {t.mpHostBadge.toUpperCase()}
+                            </span>
+                          )}
+                          {isMe && (
+                            <span className="editorial-you-stamp font-mono">
+                              {t.mpYouBadge}
+                            </span>
+                          )}
+                        </span>
+                        <span
+                          className={`mp-roster-status font-mono ${
+                            player.connected ? 'online' : ''
+                          }`}
+                        >
+                          {player.connected
+                            ? t.mpOnlineLabel
+                            : t.mpReconnectingLabel}
+                        </span>
+                      </span>
                     </button>
+
+                    {isHost && !isMe && (
+                      <button
+                        type="button"
+                        className="editorial-btn-danger xs"
+                        title={t.mpKickBtn}
+                        onClick={() => void kickPlayer(player.userId)}
+                      >
+                        <UserX size={13} strokeWidth={1.75} />
+                        <span>{t.mpKickBtn}</span>
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Collapsible Invite Friends Drawer */}
+            <div className="mp-invite-collapsible">
+              <button
+                type="button"
+                className="mp-invite-toggle"
+                aria-expanded={inviteOpen}
+                onClick={() => setInviteOpen((prev) => !prev)}
+              >
+                <span className="mp-invite-toggle-left">
+                  <UserPlus size={15} strokeWidth={1.75} />
+                  <span>{t.mpInviteFriendsBtn}</span>
+                  <span className="mp-invite-count font-mono">
+                    {onlineFriendsCount}/{friendsOverview.friends.length}
+                  </span>
+                </span>
+                {inviteOpen ? (
+                  <ChevronUp size={15} strokeWidth={1.75} />
+                ) : (
+                  <ChevronDown size={15} strokeWidth={1.75} />
+                )}
+              </button>
+
+              {inviteOpen && (
+                <div className="mp-invite-drawer-body">
+                  {friendsOverview.friends.length === 0 ? (
+                    <p className="editorial-muted-note">
+                      {t.mpNoFriendsToInvite}
+                    </p>
+                  ) : (
+                    <div className="mp-invite-rows">
+                      {friendsOverview.friends.map((friend) => {
+                        const alreadyInRoom = playerIdsInLobby.has(friend.id);
+                        const wasInvited = Boolean(invitedMap[friend.id]);
+                        return (
+                          <div key={friend.id} className="mp-invite-row">
+                            <button
+                              type="button"
+                              className="mp-invite-friend-btn"
+                              onClick={() => onViewProfile(friend.id)}
+                            >
+                              <span
+                                className={`editorial-status-dot inline ${
+                                  friend.isOnline ? 'online' : 'offline'
+                                }`}
+                              />
+                              <span className="mp-invite-friend-nick">
+                                {friend.nickname}
+                              </span>
+                            </button>
+
+                            {alreadyInRoom ? (
+                              <span className="editorial-you-stamp font-mono">
+                                {t.mpLobbyAlreadyInRoom}
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                className="editorial-btn-secondary xs"
+                                disabled={wasInvited}
+                                onClick={() =>
+                                  void handleInviteFriend(friend.id)
+                                }
+                              >
+                                {wasInvited ? (
+                                  <>
+                                    <Check size={12} strokeWidth={1.75} />
+                                    <span>{t.mpInvitedBtn}</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Send size={12} strokeWidth={1.75} />
+                                    <span>{t.mpInviteBtn}</span>
+                                  </>
+                                )}
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
                   )}
                 </div>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* Right: Lobby Rules Panel */}
-        <section className="mp-panel-card">
-          <div className="mp-panel-header">
-            <div>
-              <h3>
-                <Settings2 size={18} />
-                <span>{t.mpRulesTitle}</span>
-              </h3>
-              <p className="mp-panel-sub">
-                {isHost ? t.mpRulesHostHint : t.mpRulesGuestHint}
-              </p>
+              )}
             </div>
-          </div>
+          </section>
+        </div>
 
-          <div className="mp-rules-stack">
-            {/* Game Mode */}
-            <div className="mp-field">
-              <label className="mp-label">{t.mpModeLabel}</label>
-              <div className="mp-mode-grid">
-                {(
-                  [
-                    {
-                      id: 'text',
-                      label: t.mpModeText,
-                      hint: t.mpModeTextHint,
-                      icon: <FileText size={18} />,
-                    },
-                    {
-                      id: 'image',
-                      label: t.mpModeImage,
-                      hint: t.mpModeImageHint,
-                      icon: <ImageIcon size={18} />,
-                    },
-                  ] as Array<{
-                    id: MultiplayerMode;
-                    label: string;
-                    hint: string;
-                    icon: JSX.Element;
-                  }>
-                ).map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    disabled={!isHost}
-                    className={`mp-mode-card ${lobby.settings.mode === item.id ? 'active' : ''}`}
-                    onClick={() =>
-                      void handleSettingChange({
-                        mode: item.id,
-                        stepTimeSec: item.id === 'image' ? 10 : 15,
-                      })
-                    }
-                  >
-                    {item.icon}
-                    <strong>{item.label}</strong>
-                    <span>{item.hint}</span>
-                  </button>
-                ))}
+        {/* RIGHT COLUMN: Rules Manifesto + Single Vermilion CTA */}
+        <div className="mp-lobby-col">
+          <section className="editorial-panel">
+            <div className="editorial-panel-head">
+              <div>
+                <span className="editorial-kicker font-mono">
+                  02 // {t.mpLobbyManifestoKicker}
+                </span>
+                <h3 className="editorial-panel-title">
+                  <Settings2 size={16} strokeWidth={1.75} />
+                  <span>{t.mpRulesTitle}</span>
+                </h3>
+                <p className="editorial-panel-sub">
+                  {isHost ? t.mpRulesHostHint : t.mpRulesGuestHint}
+                </p>
               </div>
             </div>
 
-            {/* Image Category */}
-            {lobby.settings.mode === 'image' && (
-              <div className="mp-field">
-                <label className="mp-label">{t.mpImageCategoryLabel}</label>
-                <div className="mp-pill-group">
-                  {(['characters', 'female', 'male'] as ImageGameCategory[]).map(
-                    (cat) => (
+            <div className="editorial-panel-body editorial-form-stack">
+              {/* Game Mode */}
+              <div className="editorial-field">
+                <label className="editorial-field-label font-mono">
+                  {t.mpModeLabel}
+                </label>
+                <div className="editorial-mode-grid">
+                  {(
+                    [
+                      {
+                        id: 'text',
+                        label: t.mpModeText,
+                        hint: t.mpModeTextHint,
+                        icon: <FileText size={16} strokeWidth={1.75} />,
+                      },
+                      {
+                        id: 'image',
+                        label: t.mpModeImage,
+                        hint: t.mpModeImageHint,
+                        icon: <ImageIcon size={16} strokeWidth={1.75} />,
+                      },
+                    ] as Array<{
+                      id: MultiplayerMode;
+                      label: string;
+                      hint: string;
+                      icon: JSX.Element;
+                    }>
+                  ).map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      disabled={!isHost}
+                      className={`editorial-mode-option ${
+                        lobby.settings.mode === item.id ? 'active' : ''
+                      }`}
+                      onClick={() =>
+                        void handleSettingChange({
+                          mode: item.id,
+                          stepTimeSec: item.id === 'image' ? 10 : 15,
+                        })
+                      }
+                    >
+                      <div className="editorial-mode-head">
+                        {item.icon}
+                        <strong>{item.label}</strong>
+                      </div>
+                      <span className="font-mono">{item.hint}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Image Category */}
+              {lobby.settings.mode === 'image' && (
+                <div className="editorial-field">
+                  <label className="editorial-field-label font-mono">
+                    {t.mpImageCategoryLabel}
+                  </label>
+                  <div className="editorial-segmented-group">
+                    {(
+                      ['characters', 'female', 'male'] as ImageGameCategory[]
+                    ).map((cat) => (
                       <button
                         key={cat}
                         type="button"
                         disabled={!isHost}
-                        className={`mp-option-pill ${lobby.settings.imageCategory === cat ? 'active' : ''}`}
+                        className={`editorial-seg-btn ${
+                          lobby.settings.imageCategory === cat ? 'active' : ''
+                        }`}
                         onClick={() =>
                           void handleSettingChange({ imageCategory: cat })
                         }
                       >
                         {categoryLabelMap[cat]}
                       </button>
-                    ),
-                  )}
+                    ))}
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
 
-            {/* Rounds */}
-            <div className="mp-field">
-              <label className="mp-label">{t.mpRoundsLabel}</label>
-              <div className="mp-pill-group">
-                {ROUNDS_OPTIONS.map((count) => (
-                  <button
-                    key={count}
-                    type="button"
-                    disabled={!isHost}
-                    className={`mp-option-pill ${lobby.settings.roundsCount === count ? 'active' : ''}`}
-                    onClick={() =>
-                      void handleSettingChange({ roundsCount: count })
-                    }
-                  >
-                    {count}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Step Timer & Max Players */}
-            <div className="mp-two-col">
-              <div className="mp-field">
-                <label className="mp-label">
-                  {t.mpStepTimeLabel}:{' '}
-                  <strong>
-                    {lobby.settings.stepTimeSec}
-                    {t.mpSecondsShort}
-                  </strong>
+              {/* Rounds */}
+              <div className="editorial-field">
+                <label className="editorial-field-label font-mono">
+                  {t.mpRoundsLabel}
                 </label>
-                {isHost ? (
-                  <input
-                    type="number"
-                    min={5}
-                    max={60}
-                    value={lobby.settings.stepTimeSec}
-                    onChange={(e) => {
-                      const val = Number(e.target.value);
-                      if (Number.isFinite(val) && val >= 5 && val <= 60) {
-                        void handleSettingChange({ stepTimeSec: val });
-                      }
-                    }}
-                    className="profile-input compact"
-                  />
-                ) : (
-                  <div className="mp-readonly-value">
-                    {lobby.settings.stepTimeSec}
-                    {t.mpSecondsShort}
-                  </div>
-                )}
-              </div>
-
-              <div className="mp-field">
-                <label className="mp-label">
-                  {t.mpMaxPlayersLabel}:{' '}
-                  <strong>{lobby.settings.maxPlayers}</strong>
-                </label>
-                {isHost ? (
-                  <input
-                    type="range"
-                    min={Math.max(2, lobby.players.length)}
-                    max={10}
-                    value={lobby.settings.maxPlayers}
-                    onChange={(e) =>
-                      void handleSettingChange({
-                        maxPlayers: Number(e.target.value),
-                      })
-                    }
-                    className="mp-range"
-                  />
-                ) : (
-                  <div className="mp-readonly-value">
-                    {lobby.settings.maxPlayers}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Clue Language */}
-            {lobby.settings.mode === 'text' && (
-              <div className="mp-field">
-                <label className="mp-label">{t.mpClueLangLabel}</label>
-                <div className="mp-pill-group">
-                  {(
-                    [
-                      { code: 'uk', label: 'UA' },
-                      { code: 'en', label: 'EN' },
-                      { code: 'ru', label: 'RU' },
-                    ] as Array<{ code: AppLanguage; label: string }>
-                  ).map((item) => (
+                <div className="editorial-segmented-group">
+                  {ROUNDS_OPTIONS.map((count) => (
                     <button
-                      key={item.code}
+                      key={count}
                       type="button"
                       disabled={!isHost}
-                      className={`mp-option-pill ${lobby.settings.language === item.code ? 'active' : ''}`}
+                      className={`editorial-seg-btn font-mono ${
+                        lobby.settings.roundsCount === count ? 'active' : ''
+                      }`}
                       onClick={() =>
-                        void handleSettingChange({ language: item.code })
+                        void handleSettingChange({ roundsCount: count })
                       }
                     >
-                      {item.label}
+                      {count}
                     </button>
                   ))}
                 </div>
               </div>
-            )}
-          </div>
 
-          <div className="mp-lobby-footer-cta">
-            {isHost ? (
-              <button
-                type="button"
-                className="game-btn primary mp-start-btn"
-                disabled={isStarting || isRoundLoading}
-                onClick={() => void handleStart()}
-              >
-                {isStarting || isRoundLoading ? (
-                  <Loader2 size={18} className="spin-icon" />
-                ) : (
-                  <Play size={18} />
-                )}
-                <span>{t.mpStartGameBtn}</span>
-              </button>
-            ) : (
-              <div className="mp-waiting-host-pill">
-                <Loader2 size={16} className="spin-icon" />
-                <span>{t.mpWaitingForHost}</span>
+              {/* Max Players + Step Time */}
+              <div className="editorial-field-split">
+                <div className="editorial-field">
+                  <label className="editorial-field-label font-mono">
+                    {t.mpMaxPlayersLabel}
+                  </label>
+                  <div className="editorial-segmented-group">
+                    {MAX_PLAYERS_OPTIONS.map((count) => (
+                      <button
+                        key={count}
+                        type="button"
+                        disabled={!isHost || count < lobby.players.length}
+                        className={`editorial-seg-btn font-mono ${
+                          lobby.settings.maxPlayers === count ? 'active' : ''
+                        }`}
+                        onClick={() =>
+                          void handleSettingChange({ maxPlayers: count })
+                        }
+                      >
+                        {count}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="editorial-field compact-col">
+                  <label className="editorial-field-label font-mono">
+                    {t.mpStepTimeLabel}
+                  </label>
+                  {isHost ? (
+                    <input
+                      type="number"
+                      min={5}
+                      max={60}
+                      value={lobby.settings.stepTimeSec}
+                      onChange={(e) => {
+                        const val = Number(e.target.value);
+                        if (Number.isFinite(val) && val >= 5 && val <= 60) {
+                          void handleSettingChange({ stepTimeSec: val });
+                        }
+                      }}
+                      className="editorial-input font-mono"
+                    />
+                  ) : (
+                    <div className="editorial-readonly-cell font-mono">
+                      {lobby.settings.stepTimeSec}
+                      {t.mpSecondsShort}
+                    </div>
+                  )}
+                </div>
               </div>
-            )}
-          </div>
-        </section>
+
+              {/* Clue Generation Language (strictly for lobby text clues) */}
+              {lobby.settings.mode === 'text' && (
+                <div className="editorial-field">
+                  <div className="editorial-label-with-hint">
+                    <label className="editorial-field-label font-mono">
+                      {t.mpClueLangLabel}
+                    </label>
+                    <span className="editorial-field-hint">
+                      {t.mpClueLangHint}
+                    </span>
+                  </div>
+                  <div className="editorial-segmented-group">
+                    {(
+                      [
+                        { code: 'uk', label: 'UA' },
+                        { code: 'en', label: 'EN' },
+                        { code: 'ru', label: 'RU' },
+                      ] as Array<{ code: AppLanguage; label: string }>
+                    ).map((item) => (
+                      <button
+                        key={item.code}
+                        type="button"
+                        disabled={!isHost}
+                        className={`editorial-seg-btn font-mono ${
+                          lobby.settings.language === item.code ? 'active' : ''
+                        }`}
+                        onClick={() =>
+                          void handleSettingChange({ language: item.code })
+                        }
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Footer CTA: Single Vermilion Primary Button */}
+            <div className="editorial-panel-foot">
+              {isHost ? (
+                <button
+                  type="button"
+                  className="editorial-btn-primary full-width"
+                  disabled={isStarting || isRoundLoading}
+                  onClick={() => void handleStart()}
+                >
+                  {isStarting || isRoundLoading ? (
+                    <Loader2 size={16} strokeWidth={1.75} className="spin-icon" />
+                  ) : (
+                    <Play size={16} strokeWidth={1.75} />
+                  )}
+                  <span>{t.mpStartGameBtn}</span>
+                </button>
+              ) : (
+                <div className="mp-waiting-bar font-mono">
+                  <Loader2 size={15} strokeWidth={1.75} className="spin-icon" />
+                  <span>{t.mpWaitingForHost}</span>
+                </div>
+              )}
+            </div>
+          </section>
+        </div>
       </div>
-    </div>
+    </section>
   );
 }

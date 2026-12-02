@@ -400,6 +400,41 @@ export interface TranslationDictionary {
   imgErrGuess: string;
   imgErrSurrender: string;
   imgSearchClearAria: string;
+  // Phase 3 — Multiplayer Party Feed, Lobby, Leaderboard & Player Dossier
+  mpPartyAttemptMiss: string;
+  mpVoteNextDividerPrefix: string;
+  mpVoteSkipDividerPrefix: string;
+  mpPartyActivityLabel: string;
+  mpPartyNoAttempts: string;
+  mpWinnerStamp: string;
+  mpTimeoutStamp: string;
+  mpFinalTablePlace: string;
+  mpFinalTableScore: string;
+  mpFinalTableWins: string;
+  mpFinalTableRating: string;
+  mpClueLangHint: string;
+  mpLobbyTicketKicker: string;
+  mpLobbyManifestoKicker: string;
+  mpLobbyRosterKicker: string;
+  mpLobbyAlreadyInRoom: string;
+  lbKicker: string;
+  lbTabGlobalShort: string;
+  lbTop3Label: string;
+  lbTableLabel: string;
+  friendsKicker: string;
+  profileDossierKicker: string;
+  profileRankLabel: string;
+  profileRatingShort: string;
+  profileEditIdentityTitle: string;
+  settingsKicker: string;
+  profileErrNicknameLength: string;
+  profileErrUpdate: string;
+  profileErrAvatarUpload: string;
+  profileErrAvatarUrl: string;
+  profileErrFavUpdate: string;
+  mpModalKicker: string;
+  profileSearchAnimeKicker: string;
+  profileSearchCharKicker: string;
 }
 
 const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
@@ -801,6 +836,40 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     imgErrGuess: 'Не вдалося надіслати відповідь.',
     imgErrSurrender: 'Не вдалося завершити раунд.',
     imgSearchClearAria: 'Очистити пошук',
+    mpPartyAttemptMiss: 'мимо',
+    mpVoteNextDividerPrefix: 'Голос за наступну підказку:',
+    mpVoteSkipDividerPrefix: 'Голос за пропуск раунду:',
+    mpPartyActivityLabel: 'АКТИВНІСТЬ КІМНАТИ',
+    mpPartyNoAttempts: 'Ще немає спроб у цьому раунді',
+    mpWinnerStamp: 'ПЕРШИЙ ВГАДАВ',
+    mpTimeoutStamp: 'ЧАС ВИЙШОВ',
+    mpFinalTablePlace: 'МІСЦЕ',
+    mpFinalTableScore: 'ОЧКИ',
+    mpFinalTableWins: 'РАУНДИ',
+    mpFinalTableRating: 'РЕЙТИНГ',
+    mpClueLangHint: 'Мова генерації підказок для цієї кімнати',
+    mpLobbyTicketKicker: 'КОД КІМНАТИ',
+    mpLobbyManifestoKicker: 'РЕГЛАМЕНТ МАТЧУ',
+    mpLobbyRosterKicker: 'СКЛАД КІМНАТИ',
+    mpLobbyAlreadyInRoom: 'У кімнаті',
+    lbKicker: 'РЕЙТИНГ // ТОП-100',
+    lbTabGlobalShort: 'Глобальний',
+    lbTop3Label: 'ТРІЙКА ЛІДЕРІВ',
+    lbTableLabel: 'ТАБЛИЦЯ // #04—#100',
+    friendsKicker: 'КОНТАКТИ // СОЦІАЛЬНЕ',
+    profileDossierKicker: 'ДОСЬЄ ГРАВЦЯ',
+    profileRankLabel: 'РАНГ',
+    profileRatingShort: 'РЕЙТИНГ',
+    profileEditIdentityTitle: 'ІДЕНТИЧНІСТЬ ТА БІО',
+    settingsKicker: 'СИСТЕМА // КОНФІГУРАЦІЯ',
+    profileErrNicknameLength: 'Нікнейм має містити від 3 до 24 символів.',
+    profileErrUpdate: 'Не вдалося оновити профіль.',
+    profileErrAvatarUpload: 'Не вдалося завантажити аватар.',
+    profileErrAvatarUrl: 'Некоректний URL аватара.',
+    profileErrFavUpdate: 'Не вдалося оновити вітрину улюбленого.',
+    mpModalKicker: 'ПАТІ-ЛОБІ // ОНЛАЙН',
+    profileSearchAnimeKicker: 'АРХІВ // ПОШУК АНІМЕ',
+    profileSearchCharKicker: 'ANILIST // ПОШУК ПЕРСОНАЖА',
   },
   en: {
     brandTitle: 'ATERU',
@@ -1202,6 +1271,40 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     imgErrGuess: 'Failed to submit guess.',
     imgErrSurrender: 'Failed to surrender round.',
     imgSearchClearAria: 'Clear search query',
+    mpPartyAttemptMiss: 'miss',
+    mpVoteNextDividerPrefix: 'Vote for next clue:',
+    mpVoteSkipDividerPrefix: 'Vote to skip round:',
+    mpPartyActivityLabel: 'PARTY ACTIVITY',
+    mpPartyNoAttempts: 'No guesses yet this round',
+    mpWinnerStamp: 'FIRST SOLVED',
+    mpTimeoutStamp: 'TIME UP',
+    mpFinalTablePlace: 'PLACE',
+    mpFinalTableScore: 'SCORE',
+    mpFinalTableWins: 'WINS',
+    mpFinalTableRating: 'RATING',
+    mpClueLangHint: 'Clue generation language for this lobby',
+    mpLobbyTicketKicker: 'ROOM CODE',
+    mpLobbyManifestoKicker: 'RULES MANIFESTO',
+    mpLobbyRosterKicker: 'LIVE ROSTER',
+    mpLobbyAlreadyInRoom: 'In room',
+    lbKicker: 'LADDER // TOP 100',
+    lbTabGlobalShort: 'Global',
+    lbTop3Label: 'TOP 03 SHOWCASE',
+    lbTableLabel: 'STANDINGS // #04—#100',
+    friendsKicker: 'SOCIAL // CONTACTS',
+    profileDossierKicker: 'PLAYER DOSSIER',
+    profileRankLabel: 'RANK',
+    profileRatingShort: 'RATING',
+    profileEditIdentityTitle: 'IDENTITY & BIO',
+    settingsKicker: 'SYSTEM // PREFERENCES',
+    profileErrNicknameLength: 'Nickname must be between 3 and 24 characters.',
+    profileErrUpdate: 'Failed to update profile.',
+    profileErrAvatarUpload: 'Failed to upload avatar.',
+    profileErrAvatarUrl: 'Invalid avatar URL.',
+    profileErrFavUpdate: 'Failed to update favorites showcase.',
+    mpModalKicker: 'PARTY LOBBY // LIVE',
+    profileSearchAnimeKicker: 'ARCHIVE // ANIME SEARCH',
+    profileSearchCharKicker: 'ANILIST // CHARACTER SEARCH',
   },
   ru: {
     brandTitle: 'ATERU',
@@ -1601,6 +1704,40 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     imgErrGuess: 'Не удалось отправить ответ.',
     imgErrSurrender: 'Не удалось завершить раунд.',
     imgSearchClearAria: 'Очистить поиск',
+    mpPartyAttemptMiss: 'мимо',
+    mpVoteNextDividerPrefix: 'Голос за следующую подсказку:',
+    mpVoteSkipDividerPrefix: 'Голос за пропуск раунда:',
+    mpPartyActivityLabel: 'АКТИВНОСТЬ КОМНАТЫ',
+    mpPartyNoAttempts: 'Пока нет попыток в этом раунде',
+    mpWinnerStamp: 'ПЕРВЫЙ УГАДАЛ',
+    mpTimeoutStamp: 'ВРЕМЯ ВЫШЛО',
+    mpFinalTablePlace: 'МЕСТО',
+    mpFinalTableScore: 'ОЧКИ',
+    mpFinalTableWins: 'РАУНДЫ',
+    mpFinalTableRating: 'РЕЙТИНГ',
+    mpClueLangHint: 'Язык генерации подсказок для этой комнаты',
+    mpLobbyTicketKicker: 'КОД КОМНАТЫ',
+    mpLobbyManifestoKicker: 'РЕГЛАМЕНТ МАТЧА',
+    mpLobbyRosterKicker: 'СОСТАВ КОМНАТЫ',
+    mpLobbyAlreadyInRoom: 'В комнате',
+    lbKicker: 'РЕЙТИНГ // ТОП-100',
+    lbTabGlobalShort: 'Глобальный',
+    lbTop3Label: 'ТРОЙКА ЛИДЕРОВ',
+    lbTableLabel: 'ТАБЛИЦА // #04—#100',
+    friendsKicker: 'КОНТАКТЫ // СОЦИАЛЬНОЕ',
+    profileDossierKicker: 'ДОСЬЕ ИГРОКА',
+    profileRankLabel: 'РАНГ',
+    profileRatingShort: 'РЕЙТИНГ',
+    profileEditIdentityTitle: 'ПРОФИЛЬ И БИО',
+    settingsKicker: 'СИСТЕМА // НАСТРОЙКИ',
+    profileErrNicknameLength: 'Никнейм должен содержать от 3 до 24 символов.',
+    profileErrUpdate: 'Не удалось обновить профиль.',
+    profileErrAvatarUpload: 'Не удалось загрузить аватар.',
+    profileErrAvatarUrl: 'Некорректный URL аватара.',
+    profileErrFavUpdate: 'Не удалось обновить витрину избранного.',
+    mpModalKicker: 'ПАТИ-ЛОББИ // ОНЛАЙН',
+    profileSearchAnimeKicker: 'АРХИВ // ПОИСК АНИМЕ',
+    profileSearchCharKicker: 'ANILIST // ПОИСК ПЕРСОНАЖА',
   },
 };
 

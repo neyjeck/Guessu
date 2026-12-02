@@ -1,22 +1,23 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Archive,
   ArrowRight,
   Award,
-  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Crown,
-  HelpCircle,
   Loader2,
   Lock,
   LogOut,
+  Radio,
   RotateCcw,
+  SendHorizontal,
   SkipForward,
-  Sparkles,
   TrendingDown,
   TrendingUp,
-  Trophy,
   User as UserIcon,
-  XCircle,
+  X,
 } from 'lucide-react';
 import {
   AnimeAutocompleteInput,
@@ -24,12 +25,13 @@ import {
 } from './AnimeAutocompleteInput';
 import { mapMultiplayerError } from './PlayTogetherModal';
 import { useAuth } from '../context/AuthContext';
-import { useLanguage } from '../context/LanguageContext';
+import { AppLanguage, useLanguage } from '../context/LanguageContext';
 import {
   ClientMultiplayerImageItem,
   useMultiplayer,
 } from '../context/MultiplayerContext';
 import type { ImageDifficultyTier } from '../pages/ImageGameTest';
+import type { GameClueItem, RevealedAnimeAnswer } from '../pages/SoloGameTest';
 import { formatRatingDelta } from '../utils/rating';
 
 interface MultiplayerGameProps {
@@ -53,6 +55,22 @@ function resolveMediaUrl(relativeUrl: string): string {
   return relativeUrl;
 }
 
+function getLocalizedTitle(
+  answer: RevealedAnimeAnswer,
+  lang: AppLanguage,
+): string {
+  if (lang === 'uk' && answer.titleUk) return answer.titleUk;
+  if (lang === 'ru' && answer.titleRu) return answer.titleRu;
+  return (
+    answer.titleEn ||
+    answer.titleRomaji ||
+    answer.titleUk ||
+    answer.titleRu ||
+    answer.titleJa ||
+    'Unknown'
+  );
+}
+
 export function MultiplayerGame({
   onViewProfile,
   onLeftLobby,
@@ -63,7 +81,8 @@ export function MultiplayerGame({
     lobby,
     isRoundLoading,
     roundLoadingInfo,
-    wrongGuesses,
+    partyAttempts,
+    partyFeed,
     submitGuess,
     voteNextStep,
     nextRound,
@@ -78,6 +97,10 @@ export function MultiplayerGame({
   const [isVoting, setIsVoting] = useState(false);
   const [guessError, setGuessError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [activeFrameStep, setActiveFrameStep] = useState<number>(1);
+
+  const streamEndRef = useRef<HTMLDivElement | null>(null);
+  const prevImageStepRef = useRef<number>(1);
 
   // Tick smoothly every 100ms for countdown bars & timers
   useEffect(() => {
@@ -87,13 +110,36 @@ export function MultiplayerGame({
     return () => window.clearInterval(interval);
   }, []);
 
-  // Reset selected guess input on new round
+  // Reset selected guess input and focal frame on new round
   const roundToken = lobby?.roundState?.roundToken ?? '';
   useEffect(() => {
     setSelectedAnime(null);
     setGuessError(null);
     setAutocompleteKey((prev) => prev + 1);
+    setActiveFrameStep(1);
+    prevImageStepRef.current = 1;
   }, [roundToken]);
+
+  // Auto-focus newly unlocked image frame in Image Mode
+  const currentStep = lobby?.roundState?.currentStep ?? 1;
+  useEffect(() => {
+    if (lobby?.settings.mode === 'image' && currentStep > prevImageStepRef.current) {
+      setActiveFrameStep(currentStep);
+    }
+    prevImageStepRef.current = currentStep;
+  }, [currentStep, lobby?.settings.mode]);
+
+  // Auto-scroll party text chat stream
+  useEffect(() => {
+    if (lobby?.settings.mode === 'text') {
+      streamEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }
+  }, [
+    partyFeed.length,
+    lobby?.status,
+    lobby?.settings.mode,
+    isRoundLoading,
+  ]);
 
   const sortedPlayers = useMemo(() => {
     if (!lobby) return [];
@@ -104,6 +150,36 @@ export function MultiplayerGame({
         a.nickname.localeCompare(b.nickname),
     );
   }, [lobby]);
+
+  const cluesByStep = useMemo(() => {
+    const map = new Map<number, GameClueItem>();
+    for (const clue of lobby?.roundState?.clues ?? []) {
+      map.set(clue.step, clue);
+    }
+    return map;
+  }, [lobby?.roundState?.clues]);
+
+  const imagesByStep = useMemo(() => {
+    const map = new Map<number, ClientMultiplayerImageItem>();
+    for (const img of lobby?.roundState?.images ?? []) {
+      map.set(img.step, img);
+    }
+    return map;
+  }, [lobby?.roundState?.images]);
+
+  const unlockedSteps = useMemo<number[]>(
+    () =>
+      (lobby?.roundState?.images ?? [])
+        .map((img) => img.step)
+        .sort((a, b) => a - b),
+    [lobby?.roundState?.images],
+  );
+
+  useEffect(() => {
+    if (unlockedSteps.length > 0 && !imagesByStep.has(activeFrameStep)) {
+      setActiveFrameStep(unlockedSteps[unlockedSteps.length - 1]);
+    }
+  }, [unlockedSteps, imagesByStep, activeFrameStep]);
 
   if (!lobby || !user) return null;
 
@@ -155,78 +231,120 @@ export function MultiplayerGame({
     }
   };
 
-  // FINISHED — Final Podium / Scoreboard
+  // =========================================================================
+  // FINISHED — Editorial Final Match Results Table
+  // =========================================================================
   if (lobby.status === 'FINISHED') {
     return (
-      <div className="mp-game-shell">
-        <div className="mp-game-topbar">
-          <div className="mp-topbar-left">
-            <span className="pill">
-              <Trophy size={15} /> {t.mpFinalPodiumTitle}
+      <section className="mp-finished-shell" aria-label={t.mpFinalPodiumTitle}>
+        <header className="mp-finished-header">
+          <div className="mp-finished-header-left">
+            <span className="editorial-kicker font-mono">
+              {t.mpLobbyTicketKicker} // {lobby.code}
             </span>
-            <span className="pill">
-              {t.mpLobbyRoomCode}: <strong>{lobby.code}</strong>
-            </span>
+            <h2 className="mp-finished-title">{t.mpFinalPodiumTitle}</h2>
+            <p className="mp-finished-sub">{t.mpFinalSubtitle}</p>
           </div>
-          <div className="mp-topbar-right">
+          <div className="mp-finished-header-actions">
+            {isHost ? (
+              <button
+                type="button"
+                className="editorial-btn-primary"
+                onClick={() => void playAgain()}
+              >
+                <RotateCcw size={15} strokeWidth={1.75} />
+                <span>{t.mpPlayAgainBtn}</span>
+              </button>
+            ) : (
+              <span className="mp-waiting-pill font-mono">
+                <Loader2 size={14} strokeWidth={1.75} className="spin-icon" />
+                <span>{t.mpWaitingHostRestart}</span>
+              </span>
+            )}
             <button
               type="button"
-              className="game-btn danger compact"
+              className="editorial-btn-secondary"
               onClick={() => void handleLeave()}
             >
-              <LogOut size={15} />
+              <LogOut size={15} strokeWidth={1.75} />
               <span>{t.mpLeaveLobbyBtn}</span>
             </button>
           </div>
-        </div>
+        </header>
 
-        <section className="mp-podium-card">
-          <div className="mp-podium-header">
-            <Trophy size={34} className="mp-podium-trophy" />
-            <h2>{t.mpFinalPodiumTitle}</h2>
-            <p>{t.mpFinalSubtitle}</p>
+        <div className="mp-results-table-card">
+          <div className="mp-results-table-head font-mono">
+            <span>{t.mpFinalTablePlace}</span>
+            <span>{t.leaderboardColPlayer}</span>
+            <span>{t.mpFinalTableWins}</span>
+            <span>{t.mpFinalTableRating}</span>
+            <span className="align-right">{t.mpFinalTableScore}</span>
           </div>
 
-          <div className="mp-final-standings">
-            {sortedPlayers.map((player, index) => (
-              <div
-                key={player.userId}
-                className={`mp-standing-row rank-${index + 1}`}
-              >
-                <div className="mp-standing-rank">#{index + 1}</div>
-                <button
-                  type="button"
-                  className="friend-identity-btn"
-                  onClick={() => onViewProfile(player.userId)}
+          <div className="mp-results-table-body">
+            {sortedPlayers.map((player, index) => {
+              const rankNum = index + 1;
+              const paddedRank = String(rankNum).padStart(2, '0');
+              const isMe = player.userId === user.id;
+              const topClass =
+                rankNum === 1
+                  ? 'rank-gold'
+                  : rankNum === 2
+                    ? 'rank-silver'
+                    : rankNum === 3
+                      ? 'rank-bronze'
+                      : '';
+              return (
+                <div
+                  key={player.userId}
+                  className={`mp-results-row ${topClass} ${isMe ? 'is-me' : ''}`}
                 >
-                  <div className="friend-avatar-wrap">
-                    {player.avatarUrl ? (
-                      <img
-                        src={player.avatarUrl}
-                        alt={player.nickname}
-                        className="friend-avatar-img"
-                      />
-                    ) : (
-                      <div className="friend-avatar-fallback">
-                        <UserIcon size={16} />
-                      </div>
-                    )}
+                  <div className={`mp-results-rank font-display ${topClass}`}>
+                    {paddedRank}
                   </div>
-                  <div className="friend-meta">
-                    <div className="mp-player-name-line">
-                      <strong>{player.nickname}</strong>
-                      {index === 0 && <Crown size={15} className="mp-crown" />}
-                    </div>
-                    <span className="friend-status-text">
-                      {player.roundsWon} {t.mpWinsShort}
+
+                  <button
+                    type="button"
+                    className="mp-results-player-btn"
+                    onClick={() => onViewProfile(player.userId)}
+                  >
+                    <span className="editorial-avatar-box sm">
+                      {player.avatarUrl ? (
+                        <img
+                          src={player.avatarUrl}
+                          alt={player.nickname}
+                          className="editorial-avatar-img"
+                        />
+                      ) : (
+                        <UserIcon size={15} strokeWidth={1.75} />
+                      )}
                     </span>
+                    <span className="mp-results-player-name">
+                      <strong>{player.nickname}</strong>
+                      {rankNum === 1 && (
+                        <Crown
+                          size={13}
+                          strokeWidth={1.75}
+                          className="mp-rank-crown"
+                        />
+                      )}
+                      {isMe && (
+                        <span className="editorial-you-stamp font-mono">
+                          {t.mpYouBadge}
+                        </span>
+                      )}
+                    </span>
+                  </button>
+
+                  <div className="mp-results-wins font-mono">
+                    {player.roundsWon} / {lobby.settings.roundsCount}
                   </div>
-                </button>
-                <div className="mp-standing-right">
-                  {typeof player.ratingDelta === 'number' &&
-                    sortedPlayers.length >= 2 && (
+
+                  <div className="mp-results-rating font-mono">
+                    {typeof player.ratingDelta === 'number' &&
+                    sortedPlayers.length >= 2 ? (
                       <span
-                        className={`rating-delta-badge compact ${
+                        className={`verdict-delta-badge ${
                           player.ratingDelta > 0
                             ? 'positive'
                             : player.ratingDelta < 0
@@ -240,57 +358,39 @@ export function MultiplayerGame({
                         }
                       >
                         {player.ratingDelta > 0 ? (
-                          <TrendingUp size={13} />
+                          <TrendingUp size={12} strokeWidth={1.75} />
                         ) : player.ratingDelta < 0 ? (
-                          <TrendingDown size={13} />
+                          <TrendingDown size={12} strokeWidth={1.75} />
                         ) : null}
                         <span>{formatRatingDelta(player.ratingDelta)}</span>
                       </span>
+                    ) : (
+                      <span className="mp-results-muted">—</span>
                     )}
-                  <div className="mp-standing-score">
+                  </div>
+
+                  <div className="mp-results-score font-mono">
                     <strong>{player.score}</strong>
                     <span>{t.mpPtsShort}</span>
                   </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
+        </div>
 
-          {sortedPlayers.length < 2 && (
-            <p className="mp-solo-rating-note">{t.ratingUnchangedSoloLobby}</p>
-          )}
-
-          <div className="mp-podium-actions">
-            {isHost ? (
-              <button
-                type="button"
-                className="game-btn primary"
-                onClick={() => void playAgain()}
-              >
-                <RotateCcw size={16} />
-                <span>{t.mpPlayAgainBtn}</span>
-              </button>
-            ) : (
-              <div className="mp-waiting-host-pill">
-                <Loader2 size={15} className="spin-icon" />
-                <span>{t.mpWaitingHostRestart}</span>
-              </div>
-            )}
-            <button
-              type="button"
-              className="game-btn secondary"
-              onClick={() => void handleLeave()}
-            >
-              <LogOut size={16} />
-              <span>{t.mpLeaveLobbyBtn}</span>
-            </button>
-          </div>
-        </section>
-      </div>
+        {sortedPlayers.length < 2 && (
+          <p className="mp-solo-rating-note font-mono">
+            {t.ratingUnchangedSoloLobby}
+          </p>
+        )}
+      </section>
     );
   }
 
-  // Step timer calculations
+  // =========================================================================
+  // PLAYING / ROUND_RESULT — Shared Timer & HUD Calculations
+  // =========================================================================
   const stepDurationMs = Math.max(1000, lobby.settings.stepTimeSec * 1000);
   const stepRemainingMs = rs ? Math.max(0, rs.stepEndsAt - nowMs) : 0;
   const stepRemainingSec = Math.ceil(stepRemainingMs / 1000);
@@ -298,8 +398,8 @@ export function MultiplayerGame({
     100,
     Math.max(0, (stepRemainingMs / stepDurationMs) * 100),
   );
+  const isUrgent = lobby.status === 'PLAYING' && stepRemainingSec <= 3;
 
-  // Round result auto-advance countdown
   const roundResultRemainingSec =
     rs?.roundEndsAt != null
       ? Math.max(0, Math.ceil((rs.roundEndsAt - nowMs) / 1000))
@@ -309,34 +409,489 @@ export function MultiplayerGame({
   const voteCount = rs?.nextStepVotes.length ?? 0;
   const voteRequired = rs?.nextStepVotesRequired ?? 2;
   const hasUserVoted = rs ? rs.nextStepVotes.includes(user.id) : false;
+  const isFinalRound = lobby.currentRound >= lobby.settings.roundsCount;
+  const isPlaying = lobby.status === 'PLAYING';
+  const isRoundResult = lobby.status === 'ROUND_RESULT';
 
-  const imagesByStep = new Map<number, ClientMultiplayerImageItem>(
-    (rs?.images ?? []).map((img) => [img.step, img]),
+  // Ensure text mode always renders all unlocked clues even if client reconnected mid-round
+  const effectiveTextFeed = (() => {
+    if (lobby.settings.mode !== 'text') return partyFeed;
+    const seenSteps = new Set(
+      partyFeed.filter((e) => e.kind === 'clue').map((e) => e.step),
+    );
+    const missingClues = (rs?.clues ?? [])
+      .filter((c) => c.step <= (rs?.currentStep ?? 0) && !seenSteps.has(c.step))
+      .map((c) => ({
+        id: `fallback-clue-${rs?.roundToken}-${c.step}`,
+        kind: 'clue' as const,
+        step: c.step,
+        timestamp: 0,
+      }));
+    return missingClues.length > 0
+      ? [...missingClues, ...partyFeed]
+      : partyFeed;
+  })();
+
+  // Image Mode focal inspection helpers
+  const activeImage = imagesByStep.get(activeFrameStep) ?? null;
+  const activeIndexInUnlocked = unlockedSteps.indexOf(activeFrameStep);
+  const canNavigatePrev = activeIndexInUnlocked > 0;
+  const canNavigateNext =
+    activeIndexInUnlocked >= 0 &&
+    activeIndexInUnlocked < unlockedSteps.length - 1;
+
+  const navigateUnlocked = (delta: -1 | 1) => {
+    if (activeIndexInUnlocked < 0) return;
+    const targetStep = unlockedSteps[activeIndexInUnlocked + delta];
+    if (typeof targetStep === 'number') {
+      setActiveFrameStep(targetStep);
+    }
+  };
+
+  // Shared Compact Horizontal Player Ticker
+  const renderPlayerTicker = () => (
+    <div className="mp-player-ticker" aria-label={t.mpScoreboardTitle}>
+      {sortedPlayers.map((player, idx) => (
+        <button
+          key={player.userId}
+          type="button"
+          className={`mp-ticker-chip ${player.userId === user.id ? 'is-me' : ''} ${
+            !player.connected ? 'is-offline' : ''
+          }`}
+          onClick={() => onViewProfile(player.userId)}
+        >
+          <span className="mp-ticker-rank font-mono">
+            {String(idx + 1).padStart(2, '0')}
+          </span>
+          <span className="mp-ticker-avatar">
+            {player.avatarUrl ? (
+              <img src={player.avatarUrl} alt={player.nickname} />
+            ) : (
+              <UserIcon size={12} strokeWidth={1.75} />
+            )}
+          </span>
+          <span className="mp-ticker-nick">{player.nickname}</span>
+          <span className="mp-ticker-score font-mono">{player.score}</span>
+        </button>
+      ))}
+    </div>
   );
 
-  const isFinalRound = lobby.currentRound >= lobby.settings.roundsCount;
+  // =========================================================================
+  // TEXT MODE — Upgraded Multiplayer Archivist Chat
+  // =========================================================================
+  if (lobby.settings.mode === 'text') {
+    return (
+      <section className="archivist-chat-shell mp-chat-shell" aria-label={t.mpModeText}>
+        {/* Top Bar: Round indicator, flat timer, Leave */}
+        <header className="archivist-chat-header mp-chat-header">
+          <div className="archivist-identity">
+            <div className="archivist-avatar" aria-hidden="true">
+              <Archive size={16} strokeWidth={1.75} />
+              <span className="archivist-online-dot" />
+            </div>
+            <div className="archivist-identity-meta">
+              <div className="archivist-title-line">
+                <span className="archivist-name">{t.chatArchivistName}</span>
+                <span className="archivist-sep">//</span>
+                <span className="archivist-tag font-mono">
+                  {t.mpRoundLabel.toUpperCase()} {lobby.currentRound}/
+                  {lobby.settings.roundsCount}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="archivist-header-controls">
+            {rs && (
+              <span className="archivist-meta-chip font-mono">
+                {t.chatStepCounterPrefix}{' '}
+                <strong>
+                  {rs.currentStep}/{rs.totalSteps}
+                </strong>
+              </span>
+            )}
+
+            {isPlaying && rs && (
+              <span
+                className={`mp-hud-timer font-mono ${isUrgent ? 'urgent' : ''}`}
+                title={isFinalStep ? t.mpFinalStepTimerLabel : t.mpStepTimerLabel}
+              >
+                <Clock size={13} strokeWidth={1.75} />
+                <strong>
+                  {stepRemainingSec}
+                  {t.mpSecondsShort}
+                </strong>
+              </span>
+            )}
+
+            <button
+              type="button"
+              className="mp-leave-icon-btn"
+              onClick={() => void handleLeave()}
+              title={t.mpLeaveLobbyBtn}
+            >
+              <LogOut size={13} strokeWidth={1.75} />
+              <span>{t.mpLeaveLobbyBtn}</span>
+            </button>
+          </div>
+        </header>
+
+        {/* Crisp Flat Countdown Progress Bar */}
+        {isPlaying && rs && (
+          <div className="mp-flat-timer-track" aria-hidden="true">
+            <div
+              className={`mp-flat-timer-fill ${isUrgent ? 'urgent' : ''}`}
+              style={{ width: `${stepProgressPct}%` }}
+            />
+          </div>
+        )}
+
+        {/* Compact Horizontal Player Ticker */}
+        {renderPlayerTicker()}
+
+        {/* Inline Error Strip */}
+        {guessError && (
+          <div className="archivist-error-strip" role="alert">
+            <span>{guessError}</span>
+            <button
+              type="button"
+              className="archivist-error-close"
+              onClick={() => setGuessError(null)}
+              aria-label={t.modalCloseBtn}
+            >
+              <X size={14} strokeWidth={1.75} />
+            </button>
+          </div>
+        )}
+
+        {/* Scrollable Party Chat Stream */}
+        <div className="archivist-chat-stream" role="log" aria-live="polite">
+          {isRoundLoading ? (
+            <div className="chat-msg-row incoming">
+              <div className="chat-typing-bubble" role="status">
+                <span className="chat-typing-dots" aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                </span>
+                <span className="chat-typing-label">
+                  {t.mpPreparingRound}{' '}
+                  {roundLoadingInfo
+                    ? `${roundLoadingInfo.nextRound}/${roundLoadingInfo.roundsCount}`
+                    : ''}
+                  ...
+                </span>
+              </div>
+            </div>
+          ) : (
+            <>
+              {effectiveTextFeed.map((event) => {
+                if (event.kind === 'clue') {
+                  const clue = cluesByStep.get(event.step);
+                  if (!clue) return null;
+                  const paddedStep = String(clue.step).padStart(2, '0');
+                  return (
+                    <article key={event.id} className="chat-msg-row incoming">
+                      <div className="chat-clue-bubble">
+                        <div className="chat-clue-header">
+                          <span className="chat-clue-tag font-mono">
+                            {t.chatArchivistName} // {t.chatClueTagPrefix}{' '}
+                            {paddedStep}
+                          </span>
+                          <span
+                            className={`chat-diff-tag font-mono diff-${clue.difficulty.toLowerCase()}`}
+                          >
+                            {clueDifficultyLabelMap[clue.difficulty]}
+                          </span>
+                        </div>
+                        <p className="chat-clue-body">{clue.text}</p>
+                      </div>
+                    </article>
+                  );
+                }
+
+                if (event.kind === 'vote') {
+                  const isFinalVote = rs ? event.step >= rs.totalSteps : false;
+                  return (
+                    <div key={event.id} className="chat-system-divider font-mono">
+                      <span className="mp-vote-divider-pill">
+                        {isFinalVote
+                          ? t.mpVoteSkipDividerPrefix
+                          : t.mpVoteNextDividerPrefix}{' '}
+                        <strong>
+                          {event.count}/{event.required}
+                        </strong>
+                      </span>
+                    </div>
+                  );
+                }
+
+                // Live wrong guess from any player in the room
+                const isMine = event.userId === user.id;
+                return (
+                  <div
+                    key={event.id}
+                    className={`chat-msg-row ${isMine ? 'outgoing' : 'incoming'}`}
+                  >
+                    <div
+                      className={`mp-party-attempt-bubble ${isMine ? 'mine' : 'peer'}`}
+                    >
+                      <button
+                        type="button"
+                        className="mp-attempt-author"
+                        onClick={() => onViewProfile(event.userId)}
+                      >
+                        {event.nickname}
+                      </button>
+                      <span className="mp-attempt-sep">:</span>
+                      <span className="mp-attempt-title">
+                        {event.guessedTitle}
+                      </span>
+                      <span className="mp-attempt-dash">—</span>
+                      <span className="mp-attempt-miss font-mono">
+                        {t.mpPartyAttemptMiss}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+
+              {/* Stamped Winner / Round Verdict Card dropped directly into the feed */}
+              {isRoundResult && rs && (
+                <article
+                  className={`archival-verdict-card mp-winner-feed-card ${
+                    rs.winner ? 'verdict-won' : 'verdict-lost'
+                  }`}
+                >
+                  <div className="verdict-top-bar">
+                    <span
+                      className={`verdict-stamp font-mono ${
+                        rs.winner ? 'won' : 'lost'
+                      }`}
+                    >
+                      {rs.winner ? t.mpWinnerStamp : t.mpTimeoutStamp}
+                    </span>
+
+                    <div className="verdict-metrics font-mono">
+                      {rs.winner && (
+                        <>
+                          <span className="verdict-step-badge">
+                            {t.chatStepCounterPrefix} {rs.winner.guessedAtStep}/
+                            {rs.totalSteps}
+                          </span>
+                          <span className="verdict-delta-badge positive">
+                            <Award size={12} strokeWidth={1.75} />
+                            <span>
+                              +{rs.winner.pointsAwarded} {t.mpPtsShort}
+                            </span>
+                          </span>
+                        </>
+                      )}
+                      <span className="verdict-total-badge">
+                        <Clock size={12} strokeWidth={1.75} />
+                        <span>
+                          {roundResultRemainingSec}
+                          {t.mpSecondsShort}
+                        </span>
+                      </span>
+                    </div>
+                  </div>
+
+                  {rs.winner && (
+                    <div className="mp-winner-strip">
+                      <button
+                        type="button"
+                        className="mp-winner-profile-btn"
+                        onClick={() => onViewProfile(rs.winner!.userId)}
+                      >
+                        <span className="editorial-avatar-box xs">
+                          {rs.winner.avatarUrl ? (
+                            <img
+                              src={rs.winner.avatarUrl}
+                              alt={rs.winner.nickname}
+                              className="editorial-avatar-img"
+                            />
+                          ) : (
+                            <UserIcon size={13} strokeWidth={1.75} />
+                          )}
+                        </span>
+                        <strong>{rs.winner.nickname}</strong>
+                      </button>
+                      <span className="mp-winner-sub font-mono">
+                        {t.mpGuessedAtStepPrefix} {rs.winner.guessedAtStep}/
+                        {rs.totalSteps}
+                      </span>
+                    </div>
+                  )}
+
+                  {rs.targetAnime && (
+                    <div className="verdict-dossier-body">
+                      {rs.targetAnime.coverUrl && (
+                        <img
+                          src={rs.targetAnime.coverUrl}
+                          alt={getLocalizedTitle(rs.targetAnime, lang)}
+                          className="verdict-poster"
+                        />
+                      )}
+                      <div className="verdict-titles">
+                        <h3 className="verdict-primary-title">
+                          {getLocalizedTitle(rs.targetAnime, lang)}
+                        </h3>
+                        <div className="verdict-alt-list">
+                          {rs.targetAnime.titleRomaji && (
+                            <span>
+                              <strong className="font-mono">ROMAJI</strong>{' '}
+                              {rs.targetAnime.titleRomaji}
+                            </span>
+                          )}
+                          {rs.targetAnime.titleEn &&
+                            rs.targetAnime.titleEn !==
+                              getLocalizedTitle(rs.targetAnime, lang) && (
+                              <span>
+                                <strong className="font-mono">EN</strong>{' '}
+                                {rs.targetAnime.titleEn}
+                              </span>
+                            )}
+                          {rs.targetAnime.titleUk &&
+                            rs.targetAnime.titleUk !==
+                              getLocalizedTitle(rs.targetAnime, lang) && (
+                              <span>
+                                <strong className="font-mono">UA</strong>{' '}
+                                {rs.targetAnime.titleUk}
+                              </span>
+                            )}
+                          {rs.targetAnime.titleRu &&
+                            rs.targetAnime.titleRu !==
+                              getLocalizedTitle(rs.targetAnime, lang) && (
+                              <span>
+                                <strong className="font-mono">RU</strong>{' '}
+                                {rs.targetAnime.titleRu}
+                              </span>
+                            )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="verdict-actions mp-verdict-footer">
+                    <span className="mp-countdown-inline font-mono">
+                      {isFinalRound
+                        ? t.mpFinalResultsCountdownPrefix
+                        : t.mpNextRoundCountdownPrefix}{' '}
+                      <strong>
+                        {roundResultRemainingSec}
+                        {t.mpSecondsShort}
+                      </strong>
+                    </span>
+                    {isHost && (
+                      <button
+                        type="button"
+                        className="verdict-next-btn"
+                        onClick={() => void nextRound()}
+                      >
+                        <span>
+                          {isFinalRound
+                            ? t.mpHostFinishNowBtn
+                            : t.mpHostNextRoundBtn}
+                        </span>
+                        <ArrowRight size={15} strokeWidth={1.75} />
+                      </button>
+                    )}
+                  </div>
+                </article>
+              )}
+            </>
+          )}
+
+          <div ref={streamEndRef} />
+        </div>
+
+        {/* Fixed Bottom Composer */}
+        <footer className="archivist-chat-composer">
+          <div className="composer-input-row">
+            <div className="composer-autocomplete-wrap">
+              <AnimeAutocompleteInput
+                key={autocompleteKey}
+                dropdownDirection="up"
+                placeholder={t.chatInputPlaceholder}
+                disabled={!isPlaying || isGuessing || isRoundLoading}
+                onSelect={(anime) => setSelectedAnime(anime)}
+                onClear={() => setSelectedAnime(null)}
+                onSubmitSelection={() => void handleSubmitGuess()}
+              />
+            </div>
+
+            <button
+              type="button"
+              className="composer-send-btn"
+              disabled={!isPlaying || !selectedAnime || isGuessing}
+              aria-label={t.chatSendGuessAria}
+              onClick={() => void handleSubmitGuess()}
+            >
+              <SendHorizontal size={16} strokeWidth={1.75} />
+              <span className="composer-send-label">{t.guessBtn}</span>
+            </button>
+          </div>
+
+          <div className="composer-secondary-row">
+            <button
+              type="button"
+              className={`composer-secondary-btn ${hasUserVoted ? 'voted' : ''}`}
+              disabled={!isPlaying || hasUserVoted || isVoting || isRoundLoading}
+              onClick={() => void handleVoteNext()}
+            >
+              <SkipForward size={14} strokeWidth={1.75} />
+              <span>
+                {isFinalStep ? t.mpSkipRoundVoteBtn : t.mpNextClueVoteBtn}
+              </span>
+              <span className="composer-step-rem font-mono">
+                {voteCount}/{voteRequired}
+              </span>
+              {hasUserVoted && (
+                <span className="mp-voted-tag font-mono">{t.mpVotedState}</span>
+              )}
+            </button>
+
+            <span className="mp-race-caption font-mono">
+              <Radio size={12} strokeWidth={1.75} />
+              <span>{t.mpRaceHint}</span>
+            </span>
+          </div>
+        </footer>
+      </section>
+    );
+  }
+
+  // =========================================================================
+  // IMAGE MODE — Synchronized 35mm Contact Sheet + Live Party Strip + Overlay
+  // =========================================================================
+  const recentAttempts = partyAttempts.slice(-6).reverse();
 
   return (
-    <div className="mp-game-shell">
-      {/* Top HUD */}
-      <div className="mp-game-topbar">
-        <div className="mp-topbar-left">
-          <span className="pill mp-round-pill">
-            <Sparkles size={15} />
-            {t.mpRoundLabel}{' '}
+    <section className="dossier-game-shell mp-dossier-shell" aria-label={t.mpModeImage}>
+      {/* Top Control Strip */}
+      <header className="dossier-control-strip mp-dossier-header">
+        <div className="mp-dossier-head-left">
+          <span className="dossier-meta-chip font-mono">
+            {t.mpRoundLabel.toUpperCase()}{' '}
             <strong>
-              {lobby.currentRound} / {lobby.settings.roundsCount}
+              {lobby.currentRound}/{lobby.settings.roundsCount}
             </strong>
           </span>
-
-          {lobby.status === 'PLAYING' && rs && (
+          {rs && (
+            <span className="dossier-meta-chip font-mono">
+              {t.imgFrameCounterPrefix}{' '}
+              <strong>
+                {rs.currentStep}/{rs.totalSteps}
+              </strong>
+            </span>
+          )}
+          {isPlaying && rs && (
             <span
-              className={`pill mp-timer-pill ${stepRemainingSec <= 3 ? 'urgent' : ''}`}
+              className={`mp-hud-timer font-mono ${isUrgent ? 'urgent' : ''}`}
             >
-              <Clock size={15} />
-              <span>
-                {isFinalStep ? t.mpFinalStepTimerLabel : t.mpStepTimerLabel}:
-              </span>
+              <Clock size={13} strokeWidth={1.75} />
               <strong>
                 {stepRemainingSec}
                 {t.mpSecondsShort}
@@ -345,376 +900,369 @@ export function MultiplayerGame({
           )}
         </div>
 
-        <div className="mp-topbar-right">
+        <div className="dossier-strip-right">
           <button
             type="button"
-            className="game-btn danger compact"
+            className="mp-leave-icon-btn"
             onClick={() => void handleLeave()}
           >
-            <LogOut size={15} />
+            <LogOut size={13} strokeWidth={1.75} />
             <span>{t.mpLeaveLobbyBtn}</span>
           </button>
         </div>
-      </div>
+      </header>
 
-      {/* Live Timer Progress Bar */}
-      {lobby.status === 'PLAYING' && rs && (
-        <div className="mp-timer-track" aria-hidden="true">
+      {/* Crisp Flat Countdown Bar */}
+      {isPlaying && rs && (
+        <div className="mp-flat-timer-track boxed" aria-hidden="true">
           <div
-            className={`mp-timer-fill ${stepRemainingSec <= 3 ? 'urgent' : ''}`}
+            className={`mp-flat-timer-fill ${isUrgent ? 'urgent' : ''}`}
             style={{ width: `${stepProgressPct}%` }}
           />
         </div>
       )}
 
-      {/* Compact Live Player Scoreboard Strip */}
-      <div className="mp-scoreboard-strip" aria-label={t.mpScoreboardTitle}>
-        {sortedPlayers.map((player, idx) => (
-          <button
-            key={player.userId}
-            type="button"
-            className={`mp-score-chip ${player.userId === user.id ? 'me' : ''} ${
-              !player.connected ? 'disconnected' : ''
-            }`}
-            onClick={() => onViewProfile(player.userId)}
-          >
-            <span className="mp-score-rank">#{idx + 1}</span>
-            {player.avatarUrl ? (
-              <img
-                src={player.avatarUrl}
-                alt={player.nickname}
-                className="nav-user-avatar"
-              />
-            ) : (
-              <UserIcon size={15} />
-            )}
-            <span className="mp-score-nick">{player.nickname}</span>
-            <strong className="mp-score-pts">
-              {player.score} {t.mpPtsShort}
-            </strong>
-            <span className="mp-score-wins">
-              ({player.roundsWon} {t.mpWinsShort})
-            </span>
-          </button>
-        ))}
-      </div>
+      {/* Compact Horizontal Player Ticker */}
+      <div className="mp-ticker-panel">{renderPlayerTicker()}</div>
 
-      {/* Loading Next Round */}
-      {isRoundLoading && (
-        <div className="clue-loading-card">
-          <Loader2 size={28} className="spin-icon" />
-          <p>
-            {t.mpPreparingRound}{' '}
-            {roundLoadingInfo
-              ? `${roundLoadingInfo.nextRound}/${roundLoadingInfo.roundsCount}`
-              : ''}
-            ...
-          </p>
+      {/* Inline Error */}
+      {guessError && (
+        <div className="archivist-error-strip" role="alert">
+          <span>{guessError}</span>
+          <button
+            type="button"
+            className="archivist-error-close"
+            onClick={() => setGuessError(null)}
+            aria-label={t.modalCloseBtn}
+          >
+            <X size={14} strokeWidth={1.75} />
+          </button>
         </div>
       )}
 
-      {/* Center Stage: Text Clues OR 4-Card Image Grid */}
-      {!isRoundLoading && rs && (
-        <div className="mp-stage">
-          {lobby.settings.mode === 'image' ? (
-            <div className="img-game-grid">
-              {[1, 2, 3, 4].map((step) => {
-                const item = imagesByStep.get(step);
-                const tier = item?.tier ?? IMAGE_TIER_BY_STEP[step];
-                const isUnlocked = Boolean(item);
-                return (
-                  <div
-                    key={`${rs.roundToken}-${step}`}
-                    className={`img-game-card ${isUnlocked ? 'unlocked' : 'locked'}`}
-                  >
-                    <div className="img-game-card-header">
-                      <span className="clue-step-tag">
-                        {step}/{rs.totalSteps}
-                      </span>
-                      <span className="img-tier-badge">
-                        {tierLabelMap[tier]}
-                      </span>
-                    </div>
-
-                    <div className="img-game-frame">
-                      {item ? (
-                        <img
-                          src={resolveMediaUrl(item.url)}
-                          alt={`${t.imgStepLabel} ${step}`}
-                          className="img-game-img"
-                        />
-                      ) : (
-                        <div className="img-game-locked-placeholder">
-                          <Lock size={22} />
-                          <span>{t.imgLockedLabel}</span>
-                        </div>
-                      )}
-                    </div>
-
-                    {item?.label && (
-                      <div className="img-game-label" title={item.label}>
-                        {item.label}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+      {/* Two-Part Visual Stage */}
+      <div className="dossier-visual-stage">
+        {/* Left: Focal Inspection Canvas + Stamped Winner Overlay */}
+        <div className="focal-viewer-panel">
+          {isRoundLoading ? (
+            <div className="focal-empty-state">
+              <Loader2 size={26} strokeWidth={1.75} className="spin-icon" />
+              <p className="focal-empty-copy">
+                {t.mpPreparingRound}{' '}
+                {roundLoadingInfo
+                  ? `${roundLoadingInfo.nextRound}/${roundLoadingInfo.roundsCount}`
+                  : ''}
+                ...
+              </p>
+            </div>
+          ) : !rs || !activeImage ? (
+            <div className="focal-empty-state">
+              <Loader2 size={24} strokeWidth={1.75} className="spin-icon" />
+              <p className="focal-empty-copy">{t.loading}</p>
             </div>
           ) : (
-            <section className="clue-card">
-              <div className="clue-card-header">
-                <h2>{t.progressiveCluesTitle}</h2>
-                <span className="pill">
-                  {t.imgStepLabel} {rs.currentStep}/{rs.totalSteps}
+            <div className="focal-canvas-wrap">
+              <div className="focal-frame-tag font-mono">
+                <span>
+                  {t.imgFrameCounterPrefix}{' '}
+                  {String(activeImage.step).padStart(2, '0')}
                 </span>
+                <span className="focal-tag-sep">//</span>
+                <span>{tierLabelMap[activeImage.tier]}</span>
               </div>
 
-              <div className="clues-stack">
-                {(rs.clues ?? []).map((clue) => (
+              {unlockedSteps.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    className="focal-nav-arrow prev"
+                    disabled={!canNavigatePrev}
+                    aria-label={t.imgPrevFrameAria}
+                    onClick={() => navigateUnlocked(-1)}
+                  >
+                    <ChevronLeft size={18} strokeWidth={1.75} />
+                  </button>
+                  <button
+                    type="button"
+                    className="focal-nav-arrow next"
+                    disabled={!canNavigateNext}
+                    aria-label={t.imgNextFrameAria}
+                    onClick={() => navigateUnlocked(1)}
+                  >
+                    <ChevronRight size={18} strokeWidth={1.75} />
+                  </button>
+                </>
+              )}
+
+              <div className="focal-image-matte">
+                <img
+                  key={`${rs.roundToken}-${activeImage.step}`}
+                  src={resolveMediaUrl(activeImage.url)}
+                  alt={`${t.imgFrameCounterPrefix} ${activeImage.step}`}
+                  className="focal-main-img"
+                />
+              </div>
+
+              {isRoundResult && activeImage.label && (
+                <div className="focal-character-caption">
+                  <span className="focal-caption-index font-mono">
+                    {String(activeImage.step).padStart(2, '0')} //
+                  </span>
+                  <span className="focal-caption-name">{activeImage.label}</span>
+                </div>
+              )}
+
+              {/* Stamped Winner Overlay when round finishes */}
+              {isRoundResult && (
+                <div className="mp-image-winner-overlay">
                   <div
-                    key={clue.step}
-                    className={`clue-item difficulty-${clue.difficulty.toLowerCase()}`}
+                    className={`mp-overlay-card ${
+                      rs.winner ? 'verdict-won' : 'verdict-lost'
+                    }`}
                   >
-                    <div className="clue-item-meta">
-                      <span className="clue-step-tag">
-                        {t.clueStepLabel} {clue.step}/{rs.totalSteps}
+                    <div className="mp-overlay-top">
+                      <span
+                        className={`verdict-stamp font-mono ${
+                          rs.winner ? 'won' : 'lost'
+                        }`}
+                      >
+                        {rs.winner ? t.mpWinnerStamp : t.mpTimeoutStamp}
                       </span>
-                      <span className="clue-difficulty-badge">
-                        {clueDifficultyLabelMap[clue.difficulty]}
+                      <span className="verdict-total-badge font-mono">
+                        <Clock size={12} strokeWidth={1.75} />
+                        <span>
+                          {roundResultRemainingSec}
+                          {t.mpSecondsShort}
+                        </span>
                       </span>
                     </div>
-                    <p className="clue-text">{clue.text}</p>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
 
-          {/* Action Bar while PLAYING OR Round Result Card */}
-          <div className="search-panel">
-            {lobby.status === 'PLAYING' ? (
-              <div className="guess-controls-stack">
-                <div className="mp-race-hint">
-                  <Sparkles size={15} />
-                  <span>{t.mpRaceHint}</span>
-                </div>
-
-                <div>
-                  <label htmlFor="anime-search" className="search-label">
-                    {t.searchLabel}
-                  </label>
-                  <AnimeAutocompleteInput
-                    key={autocompleteKey}
-                    disabled={isGuessing}
-                    onSelect={(anime) => setSelectedAnime(anime)}
-                    onClear={() => setSelectedAnime(null)}
-                  />
-                </div>
-
-                {selectedAnime && (
-                  <div className="selected-anime-preview">
-                    {selectedAnime.coverUrl && (
-                      <img
-                        src={selectedAnime.coverUrl}
-                        alt={
-                          selectedAnime.titleEn ??
-                          selectedAnime.titleRomaji ??
-                          'Anime cover'
-                        }
-                        className="selected-anime-cover"
-                      />
-                    )}
-                    <div className="selected-anime-info">
-                      <span className="selected-anime-caption">
-                        {t.selectedAnimeLabel}
-                      </span>
-                      <strong>
-                        {(lang === 'uk' && selectedAnime.titleUk) ||
-                          (lang === 'ru' && selectedAnime.titleRu) ||
-                          selectedAnime.titleEn ||
-                          selectedAnime.titleRomaji ||
-                          'Unknown'}
-                      </strong>
-                    </div>
-                  </div>
-                )}
-
-                {guessError && (
-                  <div className="auth-error-banner" role="alert">
-                    <span>{guessError}</span>
-                  </div>
-                )}
-
-                <div className="game-action-buttons">
-                  <button
-                    type="button"
-                    className="game-btn primary"
-                    disabled={!selectedAnime || isGuessing}
-                    onClick={() => void handleSubmitGuess()}
-                  >
-                    <HelpCircle size={16} />
-                    <span>{t.guessBtn}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className={`game-btn secondary mp-vote-btn ${hasUserVoted ? 'voted' : ''}`}
-                    disabled={hasUserVoted || isVoting}
-                    onClick={() => void handleVoteNext()}
-                  >
-                    <SkipForward size={16} />
-                    <span>
-                      {isFinalStep
-                        ? t.mpSkipRoundVoteBtn
-                        : t.mpNextClueVoteBtn}{' '}
-                      ({voteCount}/{voteRequired})
-                    </span>
-                    {hasUserVoted && (
-                      <span className="mp-voted-chip">{t.mpVotedState}</span>
-                    )}
-                  </button>
-                </div>
-
-                {wrongGuesses.length > 0 && (
-                  <div className="wrong-guesses-box">
-                    <h4>{t.imgWrongGuessesTitle}</h4>
-                    <ul className="wrong-guesses-list">
-                      {wrongGuesses.map((g, idx) => (
-                        <li key={`${g.animeId}-${idx}`}>
-                          <XCircle size={14} className="wrong-guess-icon" />
-                          <span>{g.title}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div
-                className={`round-result-card ${
-                  rs.winner ? 'result-won' : 'result-lost'
-                }`}
-              >
-                <div className="result-header">
-                  {rs.winner ? (
-                    <CheckCircle2 size={26} className="result-icon-won" />
-                  ) : (
-                    <XCircle size={26} className="result-icon-lost" />
-                  )}
-                  <div className="mp-winner-banner-text">
-                    <h3>
-                      {rs.winner ? t.mpRoundWinnerTitle : t.mpNoOneGuessed}
-                    </h3>
                     {rs.winner && (
-                      <div className="mp-winner-chip-row">
+                      <div className="mp-overlay-winner-row">
                         <button
                           type="button"
-                          className="mp-winner-identity"
+                          className="mp-winner-profile-btn"
                           onClick={() => onViewProfile(rs.winner!.userId)}
                         >
-                          {rs.winner.avatarUrl ? (
-                            <img
-                              src={rs.winner.avatarUrl}
-                              alt={rs.winner.nickname}
-                              className="nav-user-avatar"
-                            />
-                          ) : (
-                            <UserIcon size={16} />
-                          )}
+                          <span className="editorial-avatar-box xs">
+                            {rs.winner.avatarUrl ? (
+                              <img
+                                src={rs.winner.avatarUrl}
+                                alt={rs.winner.nickname}
+                                className="editorial-avatar-img"
+                              />
+                            ) : (
+                              <UserIcon size={13} strokeWidth={1.75} />
+                            )}
+                          </span>
                           <strong>{rs.winner.nickname}</strong>
                         </button>
-                        <span className="earned-points-pill">
-                          <Award size={14} /> +{rs.winner.pointsAwarded}{' '}
-                          {t.mpPtsShort}
+                        <span className="verdict-delta-badge positive font-mono">
+                          +{rs.winner.pointsAwarded} {t.mpPtsShort}
                         </span>
-                        <span className="mp-winner-step-meta">
-                          {t.mpGuessedAtStepPrefix} {rs.winner.guessedAtStep}/
-                          {rs.totalSteps}
+                        <span className="verdict-step-badge font-mono">
+                          {rs.winner.guessedAtStep}/{rs.totalSteps}
                         </span>
                       </div>
                     )}
-                  </div>
-                </div>
 
-                {rs.targetAnime && (
-                  <div className="revealed-anime-card">
-                    {rs.targetAnime.coverUrl && (
-                      <img
-                        src={rs.targetAnime.coverUrl}
-                        alt={
-                          rs.targetAnime.titleEn ??
-                          rs.targetAnime.titleRomaji ??
-                          'Anime cover'
-                        }
-                        className="revealed-anime-cover"
-                      />
-                    )}
-                    <div className="revealed-anime-details">
-                      <h4 className="revealed-primary-title">
-                        {(lang === 'uk' && rs.targetAnime.titleUk) ||
-                          (lang === 'ru' && rs.targetAnime.titleRu) ||
-                          rs.targetAnime.titleEn ||
-                          rs.targetAnime.titleRomaji ||
-                          'Unknown'}
-                      </h4>
-                      <div className="revealed-localized-list">
-                        {rs.targetAnime.titleRomaji && (
-                          <span>
-                            <strong>Romaji:</strong> {rs.targetAnime.titleRomaji}
-                          </span>
+                    {rs.targetAnime && (
+                      <div className="mp-overlay-answer">
+                        {rs.targetAnime.coverUrl && (
+                          <img
+                            src={rs.targetAnime.coverUrl}
+                            alt={getLocalizedTitle(rs.targetAnime, lang)}
+                            className="mp-overlay-poster"
+                          />
                         )}
-                        {rs.targetAnime.titleEn && (
-                          <span>
-                            <strong>EN:</strong> {rs.targetAnime.titleEn}
-                          </span>
-                        )}
-                        {rs.targetAnime.titleUk && (
-                          <span>
-                            <strong>UA:</strong> {rs.targetAnime.titleUk}
-                          </span>
-                        )}
-                        {rs.targetAnime.titleRu && (
-                          <span>
-                            <strong>RU:</strong> {rs.targetAnime.titleRu}
-                          </span>
-                        )}
+                        <div className="mp-overlay-answer-text">
+                          <h3>{getLocalizedTitle(rs.targetAnime, lang)}</h3>
+                          {rs.targetAnime.titleRomaji &&
+                            rs.targetAnime.titleRomaji !==
+                              getLocalizedTitle(rs.targetAnime, lang) && (
+                              <span>{rs.targetAnime.titleRomaji}</span>
+                            )}
+                        </div>
                       </div>
+                    )}
+
+                    <div className="mp-overlay-footer">
+                      <span className="mp-countdown-inline font-mono">
+                        {isFinalRound
+                          ? t.mpFinalResultsCountdownPrefix
+                          : t.mpNextRoundCountdownPrefix}{' '}
+                        <strong>
+                          {roundResultRemainingSec}
+                          {t.mpSecondsShort}
+                        </strong>
+                      </span>
+                      {isHost && (
+                        <button
+                          type="button"
+                          className="verdict-next-btn compact"
+                          onClick={() => void nextRound()}
+                        >
+                          <span>
+                            {isFinalRound
+                              ? t.mpHostFinishNowBtn
+                              : t.mpHostNextRoundBtn}
+                          </span>
+                          <ArrowRight size={14} strokeWidth={1.75} />
+                        </button>
+                      )}
                     </div>
                   </div>
-                )}
-
-                <div className="mp-round-result-footer">
-                  <span className="mp-countdown-note">
-                    <Clock size={15} />
-                    {isFinalRound
-                      ? t.mpFinalResultsCountdownPrefix
-                      : t.mpNextRoundCountdownPrefix}{' '}
-                    <strong>
-                      {roundResultRemainingSec}
-                      {t.mpSecondsShort}
-                    </strong>
-                  </span>
-
-                  {isHost && (
-                    <button
-                      type="button"
-                      className="game-btn primary"
-                      onClick={() => void nextRound()}
-                    >
-                      <span>
-                        {isFinalRound
-                          ? t.mpHostFinishNowBtn
-                          : t.mpHostNextRoundBtn}
-                      </span>
-                      <ArrowRight size={16} />
-                    </button>
-                  )}
                 </div>
-              </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Right: Synchronized 4-Frame Contact Sheet */}
+        <aside className="contact-sheet-panel" aria-label={t.imgContactSheetLabel}>
+          <div className="contact-sheet-bar">
+            <span className="contact-sheet-bar-title font-mono">
+              {t.imgContactSheetLabel}
+            </span>
+            <span className="contact-sheet-bar-code font-mono">01—04</span>
+          </div>
+
+          <div className="contact-sheet-grid">
+            {[1, 2, 3, 4].map((step) => {
+              const item = imagesByStep.get(step);
+              const tier = item?.tier ?? IMAGE_TIER_BY_STEP[step];
+              const isUnlocked = Boolean(item);
+              const isSelected = isUnlocked && activeFrameStep === step;
+              const padded = String(step).padStart(2, '0');
+
+              return (
+                <button
+                  key={`${rs?.roundToken ?? 'idle'}-${step}`}
+                  type="button"
+                  disabled={!isUnlocked}
+                  onClick={() => {
+                    if (isUnlocked) setActiveFrameStep(step);
+                  }}
+                  className={`cs-frame-card ${
+                    isUnlocked ? 'unlocked' : 'locked'
+                  } ${isSelected ? 'selected' : ''}`}
+                >
+                  <div className="cs-frame-head font-mono">
+                    <span className="cs-frame-num">{padded}</span>
+                    <span className="cs-frame-tier">{tierLabelMap[tier]}</span>
+                  </div>
+
+                  <div className="cs-frame-media">
+                    {item ? (
+                      <img
+                        src={resolveMediaUrl(item.url)}
+                        alt={`${t.imgFrameCounterPrefix} ${step}`}
+                        className="cs-frame-thumb"
+                      />
+                    ) : (
+                      <div className="cs-frame-locked-hatch">
+                        <Lock
+                          size={15}
+                          strokeWidth={1.75}
+                          className="cs-lock-icon"
+                        />
+                        <span className="cs-lock-caption font-mono">
+                          {t.imgLockedLabel}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  {isRoundResult && item?.label && (
+                    <div className="cs-frame-caption" title={item.label}>
+                      {item.label}
+                    </div>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </aside>
+      </div>
+
+      {/* Compact Live Party Activity Strip + Bottom Composer Dock */}
+      <div className="dossier-bottom-dock">
+        <div className="mp-party-strip">
+          <div className="mp-party-strip-head font-mono">
+            <span className="mp-party-strip-label">
+              {t.mpPartyActivityLabel}
+            </span>
+            {isPlaying && (
+              <span className="mp-party-strip-vote">
+                {isFinalStep
+                  ? t.mpVoteSkipDividerPrefix
+                  : t.mpVoteNextDividerPrefix}{' '}
+                <strong>
+                  {voteCount}/{voteRequired}
+                </strong>
+              </span>
             )}
           </div>
+
+          {recentAttempts.length === 0 ? (
+            <p className="mp-party-strip-empty">{t.mpPartyNoAttempts}</p>
+          ) : (
+            <div className="mp-party-strip-items">
+              {recentAttempts.map((attempt) => (
+                <span
+                  key={attempt.id}
+                  className={`mp-strip-chip ${
+                    attempt.userId === user.id ? 'mine' : ''
+                  }`}
+                >
+                  <strong>{attempt.nickname}:</strong>{' '}
+                  <span>{attempt.guessedTitle}</span>{' '}
+                  <em className="font-mono">— {t.mpPartyAttemptMiss}</em>
+                </span>
+              ))}
+            </div>
+          )}
         </div>
-      )}
-    </div>
+
+        <div className="dossier-dock-controls">
+          <div className="dossier-dock-search">
+            <AnimeAutocompleteInput
+              key={autocompleteKey}
+              dropdownDirection="up"
+              placeholder={t.chatInputPlaceholder}
+              disabled={!isPlaying || isGuessing || isRoundLoading}
+              onSelect={(anime) => setSelectedAnime(anime)}
+              onClear={() => setSelectedAnime(null)}
+              onSubmitSelection={() => void handleSubmitGuess()}
+            />
+          </div>
+
+          <div className="dossier-dock-actions">
+            <button
+              type="button"
+              className="dossier-guess-btn"
+              disabled={!isPlaying || !selectedAnime || isGuessing}
+              onClick={() => void handleSubmitGuess()}
+            >
+              <SendHorizontal size={15} strokeWidth={1.75} />
+              <span>{t.guessBtn}</span>
+            </button>
+
+            <button
+              type="button"
+              className={`dossier-secondary-btn ${hasUserVoted ? 'voted' : ''}`}
+              disabled={!isPlaying || hasUserVoted || isVoting || isRoundLoading}
+              onClick={() => void handleVoteNext()}
+            >
+              <SkipForward size={15} strokeWidth={1.75} />
+              <span>
+                {isFinalStep ? t.mpSkipRoundVoteBtn : t.mpNextClueVoteBtn} (
+                {voteCount}/{voteRequired})
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }
