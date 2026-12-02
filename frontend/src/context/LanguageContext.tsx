@@ -277,13 +277,97 @@ export interface TranslationDictionary {
   ratingTierMaster: string;
   ratingDeltaLabel: string;
   ratingUnchangedSoloLobby: string;
+  // Landing Page (Tokyo Editorial)
+  landingKicker: string;
+  landingHeadlineLead: string;
+  landingHeadlineAccent: string;
+  landingSubcopy: string;
+  landingCtaPrimary: string;
+  landingCtaSecondary: string;
+  landingMetaFranchises: string;
+  landingMetaClues: string;
+  landingMetaFrames: string;
+  landingMetaMode: string;
+  landingPreviewFileTag: string;
+  landingPreviewStepTag: string;
+  landingPreviewClue1: string;
+  landingPreviewClue2: string;
+  landingPreviewMatchedLabel: string;
+  landingContactHeader: string;
+  landingContactStamp: string;
+  landingFeature1Title: string;
+  landingFeature1Desc: string;
+  landingFeature2Title: string;
+  landingFeature2Desc: string;
+  landingFeature3Title: string;
+  landingFeature3Desc: string;
+  landingFeature4Title: string;
+  landingFeature4Desc: string;
+  landingFooterTagline: string;
+  landingFooterCta: string;
+  // Auth Views (Localized uk/en/ru)
+  authBackToHome: string;
+  authKickerLogin: string;
+  authKickerRegister: string;
+  authKickerVerify: string;
+  authKickerReset: string;
+  authTitleLogin: string;
+  authTitleRegister: string;
+  authTitleVerify: string;
+  authTitleReset: string;
+  authTabSignIn: string;
+  authTabRegister: string;
+  authLabelLogin: string;
+  authPlaceholderLogin: string;
+  authLabelPassword: string;
+  authForgotPassword: string;
+  authLabelUsername: string;
+  authUsernameHint: string;
+  authPlaceholderUsername: string;
+  authLabelEmail: string;
+  authPlaceholderEmail: string;
+  authPlaceholderNewPassword: string;
+  authPwMinLength: string;
+  authPwUpper: string;
+  authPwLower: string;
+  authPwNumber: string;
+  authVerifyDescPrefix: string;
+  authVerifyDescSuffix: string;
+  authLabelVerifyOtp: string;
+  authForgotDesc: string;
+  authResetDescPrefix: string;
+  authResetDescSuffix: string;
+  authLabelResetOtp: string;
+  authLabelNewPassword: string;
+  authSubmitting: string;
+  authSubmitLogin: string;
+  authSubmitRegister: string;
+  authSubmitVerify: string;
+  authSubmitSendReset: string;
+  authSubmitReset: string;
+  authSending: string;
+  authResendInPrefix: string;
+  authResendCode: string;
+  authBackToSignIn: string;
+  authOrDivider: string;
+  authContinueGoogle: string;
+  authErrLoginShort: string;
+  authErrPasswordShort: string;
+  authErrUsernameLength: string;
+  authErrUsernameChars: string;
+  authErrInvalidEmail: string;
+  authErrWeakPassword: string;
+  authErrOtpInvalid: string;
+  authErrRateLimit: string;
+  authErrGeneric: string;
+  authInfoOtpSentPrefix: string;
 }
 
 const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
   uk: {
-    brandTitle: 'Anime Guesser',
-    navPlay: 'Грати',
-    navImageMode: 'Режим зображень',
+    brandTitle: 'ATERU',
+    navPlay: 'Тексти',
+    navImageMode: 'Фото-досьє',
     navProfile: 'Профіль',
     navSettings: 'Налаштування',
     switchingClueLang: 'Оновлення підказок українською...',
@@ -386,14 +470,14 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     settingsLangSectionDesc: 'Визначає мову меню, пошуку та генерації 6 підказок у грі.',
     settingsThemeSectionTitle: 'Тема оформлення (Комфорт для очей)',
     settingsThemeSectionDesc: 'Усі теми розроблені без сліпучо-білого фону для тривалих ігрових сесій.',
-    themeMidnightName: 'Midnight Indigo',
-    themeMidnightDesc: 'Глибокий темно-синій індиго (за замовчуванням)',
-    themeObsidianName: 'Obsidian Carbon',
-    themeObsidianDesc: 'Стриманий нейтральний вугільно-темний',
-    themeSakuraName: 'Sakura Dusk',
-    themeSakuraDesc: 'Вечірній сливово-фіолетовий відтінок',
-    themeParchmentName: 'Soft Warm Paper',
-    themeParchmentDesc: 'Теплий бежевий папір (#E6E1D6) без відблисків із темним текстом',
+    themeMidnightName: 'Sumi Ink',
+    themeMidnightDesc: 'Глибоке тепле вугільне тло (#0E0E0D) із акцентом кіноварі (за замовчуванням)',
+    themeObsidianName: 'Charcoal Print',
+    themeObsidianDesc: 'Трохи м’якший графітовий архівний папір (#111110)',
+    themeSakuraName: 'Urushi Lacquer',
+    themeSakuraDesc: 'Теплий темно-лаковий відтінок із акцентом кіноварі (#141110)',
+    themeParchmentName: 'Archival Washi',
+    themeParchmentDesc: 'Теплий японський папір (#ECE7DC) без відблисків із темною тушшю',
     settingsPrivacySectionTitle: 'Приватність профілю',
     settingsPrivacySectionDesc: 'Керуйте тим, яку інформацію бачать інші гравці у вашому профілі.',
     privacyPublicProfileLabel: 'Публічний профіль',
@@ -549,10 +633,102 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     ratingTierMaster: 'Майстер',
     ratingDeltaLabel: 'Рейтинг',
     ratingUnchangedSoloLobby: 'Соло-лобі: рейтинг не змінюється (потрібно 2+ гравці)',
+    landingKicker: 'ARCHIVE // ANIME TRIVIA',
+    landingHeadlineLead: 'Вгадай аніме за слідом, кадром або ',
+    landingHeadlineAccent: 'одним натяком.',
+    landingSubcopy:
+      'Прогресивні ШІ-підказки, градовані фото-досьє персонажів, паті-лобі в реальному часі та живий рейтинг Топ-100 — українською, англійською та російською.',
+    landingCtaPrimary: 'Почати гру',
+    landingCtaSecondary: 'Увійти в акаунт',
+    landingMetaFranchises: 'Франшиз в архіві',
+    landingMetaClues: 'Підказок на раунд',
+    landingMetaFrames: 'Кадрів досьє',
+    landingMetaMode: 'Паті-лобі',
+    landingPreviewFileTag: 'FILE // 0419 · TEXT DEDUCTION',
+    landingPreviewStepTag: 'STEP 02 / 06',
+    landingPreviewClue1:
+      'Самопроголошений божевільний учений випадково перетворює мікрохвильовку в Акіхабарі на пристрій для надсилання повідомлень у минуле.',
+    landingPreviewClue2:
+      '«El Psy Kongroo» — фраза, якою головний герой завершує вигадані телефонні розмови, намагаючись врятувати друзів від часових ліній.',
+    landingPreviewMatchedLabel: 'ЗБІГ ПІДТВЕРДЖЕНО',
+    landingContactHeader: 'CONTACT SHEET // 04 FRAMES',
+    landingContactStamp: 'ДОСЬЄ',
+    landingFeature1Title: 'Чат-підказки',
+    landingFeature1Desc:
+      'Шість прогресивних підказок від неочевидного лору до прямих натяків у форматі живого діалогу.',
+    landingFeature2Title: 'Фото-досьє',
+    landingFeature2Desc:
+      'Чотири градовані кадри персонажів від складних другорядних облич до культових героїв.',
+    landingFeature3Title: 'Паті-лобі',
+    landingFeature3Desc:
+      'Кімнати реального часу з друзями: спільний таймер, перегони за першу відповідь та швидкі інвайти.',
+    landingFeature4Title: 'Топ-100 рейтинг',
+    landingFeature4Desc:
+      'Змагальна ELO-система, рангові ліги, серії перемог і персональна вітрина улюблених тайтлів.',
+    landingFooterTagline: 'Архівна дедукція для знавців аніме.',
+    landingFooterCta: 'Створити акаунт',
+    authBackToHome: 'На головну',
+    authKickerLogin: 'AUTH // ACCESS DOSSIER',
+    authKickerRegister: 'AUTH // NEW CHALLENGER',
+    authKickerVerify: 'AUTH // EMAIL VERIFICATION',
+    authKickerReset: 'AUTH // RECOVERY PROTOCOL',
+    authTitleLogin: 'Вхід до архіву',
+    authTitleRegister: 'Реєстрація гравця',
+    authTitleVerify: 'Підтвердження пошти',
+    authTitleReset: 'Скидання пароля',
+    authTabSignIn: 'Увійти',
+    authTabRegister: 'Реєстрація',
+    authLabelLogin: 'Email або нікнейм',
+    authPlaceholderLogin: 'username або you@example.com',
+    authLabelPassword: 'Пароль',
+    authForgotPassword: 'Забули пароль?',
+    authLabelUsername: 'Нікнейм',
+    authUsernameHint: '(3–20 символів, латиниця/цифри/_)',
+    authPlaceholderUsername: 'otaku_detective',
+    authLabelEmail: 'Електронна пошта',
+    authPlaceholderEmail: 'challenger@example.com',
+    authPlaceholderNewPassword: 'Мін. 8 символів: A-Z, a-z, 0-9',
+    authPwMinLength: '8+ символів',
+    authPwUpper: '1 велика літера',
+    authPwLower: '1 мала літера',
+    authPwNumber: '1 цифра',
+    authVerifyDescPrefix: 'Введіть 6-значний код підтвердження, надісланий на ',
+    authVerifyDescSuffix: '. Код дійсний протягом 10 хвилин.',
+    authLabelVerifyOtp: '6-значний код підтвердження',
+    authForgotDesc:
+      'Введіть електронну пошту вашого акаунта — ми надішлемо 6-значний код для скидання пароля.',
+    authResetDescPrefix: 'Введіть 6-значний код із листа на ',
+    authResetDescSuffix: ' та задайте новий пароль.',
+    authLabelResetOtp: '6-значний код скидання',
+    authLabelNewPassword: 'Новий пароль',
+    authSubmitting: 'Зачекайте...',
+    authSubmitLogin: 'Увійти',
+    authSubmitRegister: 'Створити акаунт',
+    authSubmitVerify: 'Підтвердити пошту',
+    authSubmitSendReset: 'Надіслати код',
+    authSubmitReset: 'Зберегти пароль',
+    authSending: 'Надсилання...',
+    authResendInPrefix: 'Повторно через ',
+    authResendCode: 'Надіслати код ще раз',
+    authBackToSignIn: 'Назад до входу',
+    authOrDivider: 'або',
+    authContinueGoogle: 'Продовжити з Google',
+    authErrLoginShort: 'Введіть коректний нікнейм або email (мін. 3 символи).',
+    authErrPasswordShort: 'Пароль має містити щонайменше 8 символів.',
+    authErrUsernameLength: 'Нікнейм має містити від 3 до 20 символів.',
+    authErrUsernameChars:
+      'Нікнейм може містити лише латинські літери, цифри та підкреслення.',
+    authErrInvalidEmail: 'Введіть коректну електронну адресу.',
+    authErrWeakPassword:
+      'Пароль має містити щонайменше 8 символів, велику й малу літери та цифру.',
+    authErrOtpInvalid: 'Введіть коректний 6-значний код.',
+    authErrRateLimit: 'Забагато спроб. Зачекайте 60 секунд і спробуйте ще раз.',
+    authErrGeneric: 'Сталася непередбачена помилка. Спробуйте ще раз.',
+    authInfoOtpSentPrefix: '6-значний код підтвердження надіслано на ',
   },
   en: {
-    brandTitle: 'Anime Guesser',
-    navPlay: 'Play',
+    brandTitle: 'ATERU',
+    navPlay: 'Text Mode',
     navImageMode: 'Image Mode',
     navProfile: 'Profile',
     navSettings: 'Settings',
@@ -656,14 +832,14 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     settingsLangSectionDesc: 'Controls the UI language as well as the language of AI-generated clues.',
     settingsThemeSectionTitle: 'Appearance & Background Theme',
     settingsThemeSectionDesc: 'Eye-comfortable low-glare presets with zero harsh pure-white backgrounds.',
-    themeMidnightName: 'Midnight Indigo',
-    themeMidnightDesc: 'Deep navy and indigo dark theme (Default)',
-    themeObsidianName: 'Obsidian Carbon',
-    themeObsidianDesc: 'Sleek neutral charcoal dark theme',
-    themeSakuraName: 'Sakura Dusk',
-    themeSakuraDesc: 'Deep plum and twilight violet dark theme',
-    themeParchmentName: 'Soft Warm Paper',
-    themeParchmentDesc: 'Low-glare warm parchment beige (#E6E1D6) with dark charcoal text',
+    themeMidnightName: 'Sumi Ink',
+    themeMidnightDesc: 'Warm archival sumi ink (#0E0E0D) with Hanko Vermilion accent (Default)',
+    themeObsidianName: 'Charcoal Print',
+    themeObsidianDesc: 'Soft dark charcoal print surface (#111110)',
+    themeSakuraName: 'Urushi Lacquer',
+    themeSakuraDesc: 'Deep warm lacquer dark theme with vermilion ink (#141110)',
+    themeParchmentName: 'Archival Washi',
+    themeParchmentDesc: 'Low-glare warm Japanese paper (#ECE7DC) with sumi ink text',
     settingsPrivacySectionTitle: 'Privacy Controls',
     settingsPrivacySectionDesc: 'Choose what other players can see when viewing your profile.',
     privacyPublicProfileLabel: 'Public Profile',
@@ -819,11 +995,105 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     ratingTierMaster: 'Master',
     ratingDeltaLabel: 'Rating',
     ratingUnchangedSoloLobby: 'Solo lobby: rating unchanged (2+ players required)',
+    landingKicker: 'ARCHIVE // ANIME TRIVIA',
+    landingHeadlineLead: 'Deduce the anime from a frame, a trace, or ',
+    landingHeadlineAccent: 'a single clue.',
+    landingSubcopy:
+      'Progressive AI clues, tiered character contact sheets, real-time party lobbies, and a competitive Top-100 ladder — in Ukrainian, English, and Russian.',
+    landingCtaPrimary: 'Start Playing',
+    landingCtaSecondary: 'Sign In',
+    landingMetaFranchises: 'Cataloged Franchises',
+    landingMetaClues: 'Progressive Clues',
+    landingMetaFrames: 'Contact Sheet Frames',
+    landingMetaMode: 'Live Party Lobbies',
+    landingPreviewFileTag: 'FILE // 0419 · TEXT DEDUCTION',
+    landingPreviewStepTag: 'STEP 02 / 06',
+    landingPreviewClue1:
+      'A self-proclaimed mad scientist accidentally turns an Akihabara microwave into a device that sends text messages into the past.',
+    landingPreviewClue2:
+      '"El Psy Kongroo" — the sign-off he uses on fake phone calls while racing across worldlines to save his lab members.',
+    landingPreviewMatchedLabel: 'MATCH CONFIRMED',
+    landingContactHeader: 'CONTACT SHEET // 04 FRAMES',
+    landingContactStamp: 'DOSSIER',
+    landingFeature1Title: 'Clue Dossier',
+    landingFeature1Desc:
+      'Six progressive AI clues moving from obscure lore to sharp tells in a clean dialogue log.',
+    landingFeature2Title: 'Photo Contact Sheet',
+    landingFeature2Desc:
+      'Four tiered character frames stepping from obscure side faces to iconic protagonists.',
+    landingFeature3Title: 'Party Lobbies',
+    landingFeature3Desc:
+      'Real-time multiplayer rooms with synced timers, first-to-guess races, and direct friend invites.',
+    landingFeature4Title: 'Top-100 Rating',
+    landingFeature4Desc:
+      'Competitive ELO-style ladder, rank tiers, win streaks, and customizable player dossiers.',
+    landingFooterTagline: 'Archival anime deduction for sharp fans.',
+    landingFooterCta: 'Create Account',
+    authBackToHome: 'Back to Home',
+    authKickerLogin: 'AUTH // ACCESS DOSSIER',
+    authKickerRegister: 'AUTH // NEW CHALLENGER',
+    authKickerVerify: 'AUTH // EMAIL VERIFICATION',
+    authKickerReset: 'AUTH // RECOVERY PROTOCOL',
+    authTitleLogin: 'Welcome Back',
+    authTitleRegister: 'Create Challenger Account',
+    authTitleVerify: 'Verify Your Email',
+    authTitleReset: 'Reset Your Password',
+    authTabSignIn: 'Sign In',
+    authTabRegister: 'Register',
+    authLabelLogin: 'Email or Username',
+    authPlaceholderLogin: 'your_username or you@example.com',
+    authLabelPassword: 'Password',
+    authForgotPassword: 'Forgot password?',
+    authLabelUsername: 'Username',
+    authUsernameHint: '(3–20 chars, letters/numbers/_)',
+    authPlaceholderUsername: 'otaku_detective',
+    authLabelEmail: 'Email Address',
+    authPlaceholderEmail: 'challenger@example.com',
+    authPlaceholderNewPassword: 'Min. 8 chars with A-Z, a-z, 0-9',
+    authPwMinLength: '8+ characters',
+    authPwUpper: '1 uppercase letter',
+    authPwLower: '1 lowercase letter',
+    authPwNumber: '1 number',
+    authVerifyDescPrefix: 'Enter the 6-digit verification code sent to ',
+    authVerifyDescSuffix: '. The code expires in 10 minutes.',
+    authLabelVerifyOtp: '6-Digit Verification Code',
+    authForgotDesc:
+      'Enter the email address associated with your account and we will send you a 6-digit reset code.',
+    authResetDescPrefix: 'Enter the 6-digit code sent to ',
+    authResetDescSuffix: ' and choose a new password.',
+    authLabelResetOtp: '6-Digit Reset Code',
+    authLabelNewPassword: 'New Password',
+    authSubmitting: 'Please wait...',
+    authSubmitLogin: 'Sign In',
+    authSubmitRegister: 'Create Account',
+    authSubmitVerify: 'Verify Email',
+    authSubmitSendReset: 'Send Reset Code',
+    authSubmitReset: 'Reset Password',
+    authSending: 'Sending...',
+    authResendInPrefix: 'Resend code in ',
+    authResendCode: 'Resend Code',
+    authBackToSignIn: 'Back to Sign In',
+    authOrDivider: 'or',
+    authContinueGoogle: 'Continue with Google',
+    authErrLoginShort:
+      'Please enter a valid username or email (at least 3 characters).',
+    authErrPasswordShort: 'Password must be at least 8 characters long.',
+    authErrUsernameLength: 'Username must be between 3 and 20 characters.',
+    authErrUsernameChars:
+      'Username may only contain letters, numbers, and underscores.',
+    authErrInvalidEmail: 'Please enter a valid email address.',
+    authErrWeakPassword:
+      'Password must be at least 8 characters and include uppercase, lowercase, and a number.',
+    authErrOtpInvalid: 'Please enter the 6-digit verification code.',
+    authErrRateLimit:
+      'Too many attempts. Please wait 60 seconds before trying again.',
+    authErrGeneric: 'An unexpected error occurred. Please try again.',
+    authInfoOtpSentPrefix: 'A 6-digit verification code has been sent to ',
   },
   ru: {
-    brandTitle: 'Anime Guesser',
-    navPlay: 'Играть',
-    navImageMode: 'Режим картинок',
+    brandTitle: 'ATERU',
+    navPlay: 'Тексты',
+    navImageMode: 'Фото-досье',
     navProfile: 'Профиль',
     navSettings: 'Настройки',
     switchingClueLang: 'Обновляем подсказки на русском...',
@@ -926,14 +1196,14 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     settingsLangSectionDesc: 'Определяет язык меню, поиска и генерации 6 подсказок в игре.',
     settingsThemeSectionTitle: 'Тема оформления (Комфорт для глаз)',
     settingsThemeSectionDesc: 'Все темы созданы без слепяще-белого фона для долгих игровых сессий.',
-    themeMidnightName: 'Midnight Indigo',
-    themeMidnightDesc: 'Глубокий тёмно-синий индиго (по умолчанию)',
-    themeObsidianName: 'Obsidian Carbon',
-    themeObsidianDesc: 'Строгий нейтральный угольно-тёмный',
-    themeSakuraName: 'Sakura Dusk',
-    themeSakuraDesc: 'Вечерний сливово-фиолетовый оттенок',
-    themeParchmentName: 'Soft Warm Paper',
-    themeParchmentDesc: 'Тёплый бежевый пергамент (#E6E1D6) без бликов с тёмным текстом',
+    themeMidnightName: 'Sumi Ink',
+    themeMidnightDesc: 'Тёплая угольная тушь (#0E0E0D) с акцентом киновари (по умолчанию)',
+    themeObsidianName: 'Charcoal Print',
+    themeObsidianDesc: 'Чуть более мягкий графитовый тон (#111110)',
+    themeSakuraName: 'Urushi Lacquer',
+    themeSakuraDesc: 'Тёплый лаковый тёмный оттенок с акцентом киновари (#141110)',
+    themeParchmentName: 'Archival Washi',
+    themeParchmentDesc: 'Тёплая японская бумага (#ECE7DC) без бликов с тёмной тушью',
     settingsPrivacySectionTitle: 'Приватность профиля',
     settingsPrivacySectionDesc: 'Управляйте тем, какую информацию видят другие игроки в вашем профиле.',
     privacyPublicProfileLabel: 'Публичный профиль',
@@ -1089,6 +1359,98 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     ratingTierMaster: 'Мастер',
     ratingDeltaLabel: 'Рейтинг',
     ratingUnchangedSoloLobby: 'Соло-лобби: рейтинг не меняется (нужно 2+ игрока)',
+    landingKicker: 'ARCHIVE // ANIME TRIVIA',
+    landingHeadlineLead: 'Угадай аниме по следу, кадру или ',
+    landingHeadlineAccent: 'одному намёку.',
+    landingSubcopy:
+      'Прогрессивные ИИ-подсказки, градированные фото-досье персонажей, пати-лобби в реальном времени и живой рейтинг Топ-100 — на украинском, английском и русском.',
+    landingCtaPrimary: 'Начать игру',
+    landingCtaSecondary: 'Войти в аккаунт',
+    landingMetaFranchises: 'Франшиз в архиве',
+    landingMetaClues: 'Подсказок на раунд',
+    landingMetaFrames: 'Кадров досье',
+    landingMetaMode: 'Пати-лобби',
+    landingPreviewFileTag: 'FILE // 0419 · TEXT DEDUCTION',
+    landingPreviewStepTag: 'STEP 02 / 06',
+    landingPreviewClue1:
+      'Самопровозглашённый безумный учёный случайно превращает микроволновку в Акихабаре в прибор для отправки сообщений в прошлое.',
+    landingPreviewClue2:
+      '«El Psy Kongroo» — фраза, которой главный герой завершает вымышленные звонки, пытаясь спасти друзей сквозь мировые линии.',
+    landingPreviewMatchedLabel: 'СОВПАДЕНИЕ ПОДТВЕРЖДЕНО',
+    landingContactHeader: 'CONTACT SHEET // 04 FRAMES',
+    landingContactStamp: 'ДОСЬЕ',
+    landingFeature1Title: 'Чат-подсказки',
+    landingFeature1Desc:
+      'Шесть прогрессивных подсказок от тонкого лора до прямых намёков в формате живого диалога.',
+    landingFeature2Title: 'Фото-досье',
+    landingFeature2Desc:
+      'Четыре градированных кадра персонажей — от редких второстепенных лиц до культовых героев.',
+    landingFeature3Title: 'Пати-лобби',
+    landingFeature3Desc:
+      'Комнаты реального времени с друзьями: общий таймер, гонка за первый верный ответ и быстрые инвайты.',
+    landingFeature4Title: 'Топ-100 рейтинг',
+    landingFeature4Desc:
+      'Соревновательная ELO-система, ранговые лиги, серии побед и личная витрина любимых тайтлов.',
+    landingFooterTagline: 'Архивная дедукция для знатоков аниме.',
+    landingFooterCta: 'Создать аккаунт',
+    authBackToHome: 'На главную',
+    authKickerLogin: 'AUTH // ACCESS DOSSIER',
+    authKickerRegister: 'AUTH // NEW CHALLENGER',
+    authKickerVerify: 'AUTH // EMAIL VERIFICATION',
+    authKickerReset: 'AUTH // RECOVERY PROTOCOL',
+    authTitleLogin: 'Вход в архив',
+    authTitleRegister: 'Регистрация игрока',
+    authTitleVerify: 'Подтверждение почты',
+    authTitleReset: 'Сброс пароля',
+    authTabSignIn: 'Войти',
+    authTabRegister: 'Регистрация',
+    authLabelLogin: 'Email или никнейм',
+    authPlaceholderLogin: 'username или you@example.com',
+    authLabelPassword: 'Пароль',
+    authForgotPassword: 'Забыли пароль?',
+    authLabelUsername: 'Никнейм',
+    authUsernameHint: '(3–20 символов, латиница/цифры/_)',
+    authPlaceholderUsername: 'otaku_detective',
+    authLabelEmail: 'Электронная почта',
+    authPlaceholderEmail: 'challenger@example.com',
+    authPlaceholderNewPassword: 'Мин. 8 символов: A-Z, a-z, 0-9',
+    authPwMinLength: '8+ символов',
+    authPwUpper: '1 заглавная буква',
+    authPwLower: '1 строчная буква',
+    authPwNumber: '1 цифра',
+    authVerifyDescPrefix: 'Введите 6-значный код подтверждения, отправленный на ',
+    authVerifyDescSuffix: '. Код действителен в течение 10 минут.',
+    authLabelVerifyOtp: '6-значный код подтверждения',
+    authForgotDesc:
+      'Введите email вашего аккаунта — мы отправим 6-значный код для сброса пароля.',
+    authResetDescPrefix: 'Введите 6-значный код из письма на ',
+    authResetDescSuffix: ' и задайте новый пароль.',
+    authLabelResetOtp: '6-значный код сброса',
+    authLabelNewPassword: 'Новый пароль',
+    authSubmitting: 'Подождите...',
+    authSubmitLogin: 'Войти',
+    authSubmitRegister: 'Создать аккаунт',
+    authSubmitVerify: 'Подтвердить почту',
+    authSubmitSendReset: 'Отправить код',
+    authSubmitReset: 'Сохранить пароль',
+    authSending: 'Отправка...',
+    authResendInPrefix: 'Повторно через ',
+    authResendCode: 'Отправить код ещё раз',
+    authBackToSignIn: 'Назад ко входу',
+    authOrDivider: 'или',
+    authContinueGoogle: 'Продолжить с Google',
+    authErrLoginShort: 'Введите корректный никнейм или email (мин. 3 символа).',
+    authErrPasswordShort: 'Пароль должен содержать минимум 8 символов.',
+    authErrUsernameLength: 'Никнейм должен содержать от 3 до 20 символов.',
+    authErrUsernameChars:
+      'Никнейм может содержать только латинские буквы, цифры и подчёркивания.',
+    authErrInvalidEmail: 'Введите корректный адрес электронной почты.',
+    authErrWeakPassword:
+      'Пароль должен содержать минимум 8 символов, заглавную и строчную буквы и цифру.',
+    authErrOtpInvalid: 'Введите корректный 6-значный код.',
+    authErrRateLimit: 'Слишком много попыток. Подождите 60 секунд и повторите.',
+    authErrGeneric: 'Произошла непредвиденная ошибка. Попробуйте ещё раз.',
+    authInfoOtpSentPrefix: '6-значный код подтверждения отправлен на ',
   },
 };
 

@@ -8,7 +8,6 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { GameLanguageSwitcher } from './GameLanguageSwitcher';
 import { AppLanguage, TranslationDictionary, useLanguage } from '../context/LanguageContext';
 import { MultiplayerMode, useMultiplayer } from '../context/MultiplayerContext';
 import type { ImageGameCategory } from '../pages/ImageGameTest';
@@ -148,7 +147,6 @@ export function PlayTogetherModal({
             <h2 id="mp-modal-title">{t.mpModalTitle}</h2>
           </div>
           <div className="modal-header-actions">
-            <GameLanguageSwitcher />
             <button
               type="button"
               className="modal-close-btn"

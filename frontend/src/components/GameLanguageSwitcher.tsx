@@ -1,4 +1,4 @@
-import { Globe, Loader2 } from 'lucide-react';
+import { Fragment } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { AppLanguage, useLanguage } from '../context/LanguageContext';
 
@@ -11,12 +11,10 @@ const LANG_OPTIONS: Array<{ code: AppLanguage; label: string; title: string }> =
 
 interface GameLanguageSwitcherProps {
   disabled?: boolean;
-  isLoading?: boolean;
 }
 
 export function GameLanguageSwitcher({
   disabled = false,
-  isLoading = false,
 }: GameLanguageSwitcherProps) {
   const { user, updateProfile } = useAuth();
   const { lang, setLang } = useLanguage();
@@ -33,29 +31,28 @@ export function GameLanguageSwitcher({
     <div
       className="game-lang-switcher"
       role="group"
-      aria-label="Game language switcher"
+      aria-label="Interface and clue language"
     >
-      <span className="game-lang-icon" aria-hidden="true">
-        {isLoading ? (
-          <Loader2 size={14} className="spin-icon" />
-        ) : (
-          <Globe size={14} />
-        )}
-      </span>
-      {LANG_OPTIONS.map((option) => {
+      {LANG_OPTIONS.map((option, idx) => {
         const isActive = lang === option.code;
         return (
-          <button
-            key={option.code}
-            type="button"
-            className={`game-lang-btn ${isActive ? 'active' : ''}`}
-            disabled={disabled}
-            aria-pressed={isActive}
-            title={option.title}
-            onClick={() => handleSelect(option.code)}
-          >
-            {option.label}
-          </button>
+          <Fragment key={option.code}>
+            {idx > 0 && (
+              <span className="game-lang-sep" aria-hidden="true">
+                ·
+              </span>
+            )}
+            <button
+              type="button"
+              className={`game-lang-btn ${isActive ? 'active' : ''}`}
+              disabled={disabled}
+              aria-pressed={isActive}
+              title={option.title}
+              onClick={() => handleSelect(option.code)}
+            >
+              {option.label}
+            </button>
+          </Fragment>
         );
       })}
     </div>

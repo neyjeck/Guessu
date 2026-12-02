@@ -20,7 +20,6 @@ import {
   AnimeAutocompleteInput,
   AnimeSearchResultItem,
 } from '../components/AnimeAutocompleteInput';
-import { GameLanguageSwitcher } from '../components/GameLanguageSwitcher';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { formatRatingDelta } from '../utils/rating';
@@ -255,7 +254,6 @@ export function ImageGameTest({ onStatsUpdate }: ImageGameTestProps) {
         </div>
 
         <div className="img-game-toolbar-right">
-          <GameLanguageSwitcher disabled={isStarting} />
           <span className="pill">
             <Flame size={15} /> {t.imgStreakLabel}:{' '}
             <strong>{gameState?.streak ?? 0}</strong>

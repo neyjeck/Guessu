@@ -22,7 +22,6 @@ import {
   AnimeAutocompleteInput,
   AnimeSearchResultItem,
 } from './AnimeAutocompleteInput';
-import { GameLanguageSwitcher } from './GameLanguageSwitcher';
 import { mapMultiplayerError } from './PlayTogetherModal';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -170,7 +169,6 @@ export function MultiplayerGame({
             </span>
           </div>
           <div className="mp-topbar-right">
-            <GameLanguageSwitcher />
             <button
               type="button"
               className="game-btn danger compact"
@@ -348,7 +346,6 @@ export function MultiplayerGame({
         </div>
 
         <div className="mp-topbar-right">
-          <GameLanguageSwitcher />
           <button
             type="button"
             className="game-btn danger compact"

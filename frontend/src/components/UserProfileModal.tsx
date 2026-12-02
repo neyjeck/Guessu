@@ -20,7 +20,6 @@ import {
   X,
 } from 'lucide-react';
 import { apiClient } from '../api/client';
-import { GameLanguageSwitcher } from './GameLanguageSwitcher';
 import { AppLanguage, useLanguage } from '../context/LanguageContext';
 import { useMultiplayer } from '../context/MultiplayerContext';
 import { getRatingTier, getTierLabel, RatingTier } from '../utils/rating';
@@ -188,7 +187,6 @@ export function UserProfileModal({ userId, onClose }: UserProfileModalProps) {
             <h2 id="user-profile-modal-title">{t.userProfileTitle}</h2>
           </div>
           <div className="modal-header-actions">
-            <GameLanguageSwitcher />
             <button
               type="button"
               className="modal-close-btn"

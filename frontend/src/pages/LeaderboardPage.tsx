@@ -16,7 +16,6 @@ import {
 } from 'lucide-react';
 import { apiClient } from '../api/client';
 import type { AuthTab } from '../components/AuthModal';
-import { GameLanguageSwitcher } from '../components/GameLanguageSwitcher';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { getTierLabel, RatingTier } from '../utils/rating';
@@ -171,7 +170,6 @@ export function LeaderboardPage({
           </div>
 
           <div className="leaderboard-utility-actions">
-            <GameLanguageSwitcher />
             <button
               type="button"
               className="game-btn secondary compact"
