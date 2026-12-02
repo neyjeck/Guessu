@@ -361,6 +361,45 @@ export interface TranslationDictionary {
   authErrRateLimit: string;
   authErrGeneric: string;
   authInfoOtpSentPrefix: string;
+  // Archivist Chat (Text Clues Redesign)
+  chatArchivistName: string;
+  chatArchivistTag: string;
+  chatStepCounterPrefix: string;
+  chatNewRoundBtn: string;
+  chatClueTagPrefix: string;
+  chatTypingStatus: string;
+  chatWrongGuessStatus: string;
+  chatWrongGuessFinalStatus: string;
+  chatCorrectGuessStatus: string;
+  chatSkippedNotice: string;
+  chatVerdictWonStamp: string;
+  chatVerdictLostStamp: string;
+  chatVerdictStepsLabel: string;
+  chatNextClueShortBtn: string;
+  chatSendGuessAria: string;
+  chatInputPlaceholder: string;
+  chatYourGuessTag: string;
+  chatUnrevealedCluesToggle: string;
+  chatErrStart: string;
+  chatErrLangSync: string;
+  chatErrGuess: string;
+  chatErrSkip: string;
+  chatErrGiveUp: string;
+  // 35mm Contact Sheet / Character Dossier (Image Mode Redesign)
+  imgFrameCounterPrefix: string;
+  imgNextFrameBtn: string;
+  imgContactSheetLabel: string;
+  imgClickToRevealHint: string;
+  imgPrevFrameAria: string;
+  imgNextFrameAria: string;
+  imgNewRoundBtn: string;
+  imgDossierReadyTag: string;
+  imgAttemptsLabel: string;
+  imgErrStart: string;
+  imgErrNext: string;
+  imgErrGuess: string;
+  imgErrSurrender: string;
+  imgSearchClearAria: string;
 }
 
 const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
@@ -725,6 +764,43 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     authErrRateLimit: 'Забагато спроб. Зачекайте 60 секунд і спробуйте ще раз.',
     authErrGeneric: 'Сталася непередбачена помилка. Спробуйте ще раз.',
     authInfoOtpSentPrefix: '6-значний код підтвердження надіслано на ',
+    chatArchivistName: 'АРХІВІСТ',
+    chatArchivistTag: 'AI ПІДКАЗКИ',
+    chatStepCounterPrefix: 'КРОК',
+    chatNewRoundBtn: 'Новий раунд',
+    chatClueTagPrefix: 'ПІДКАЗКА',
+    chatTypingStatus: 'Архівіст друкує...',
+    chatWrongGuessStatus: 'Не співпало — спробуй ще',
+    chatWrongGuessFinalStatus: 'Не співпало — спроби вичерпано',
+    chatCorrectGuessStatus: 'Точний збіг!',
+    chatSkippedNotice: 'Відкрито наступну підказку',
+    chatVerdictWonStamp: 'ВГАДАНО',
+    chatVerdictLostStamp: 'РОЗКРИТО',
+    chatVerdictStepsLabel: 'Кроків',
+    chatNextClueShortBtn: 'Наступна підказка',
+    chatSendGuessAria: 'Надіслати відповідь',
+    chatInputPlaceholder: 'Введіть назву аніме...',
+    chatYourGuessTag: 'ВАША СПРОБА',
+    chatUnrevealedCluesToggle: 'Нерозкриті підказки',
+    chatErrStart: 'Не вдалося почати раунд. Спробуйте ще раз.',
+    chatErrLangSync: 'Не вдалося оновити підказки обраною мовою.',
+    chatErrGuess: 'Не вдалося надіслати відповідь.',
+    chatErrSkip: 'Не вдалося відкрити наступну підказку.',
+    chatErrGiveUp: 'Не вдалося завершити раунд.',
+    imgFrameCounterPrefix: 'КАДР',
+    imgNextFrameBtn: 'Наступний кадр',
+    imgContactSheetLabel: 'КОНТАКТНИЙ ЛИСТ // 35MM',
+    imgClickToRevealHint: 'Відкрити кадр',
+    imgPrevFrameAria: 'Попередній кадр',
+    imgNextFrameAria: 'Наступний кадр',
+    imgNewRoundBtn: 'Новий раунд',
+    imgDossierReadyTag: 'ДОСЬЄ ПЕРСОНАЖІВ // 04 КАДРИ',
+    imgAttemptsLabel: 'Спроби',
+    imgErrStart: 'Не вдалося почати раунд. Спробуйте ще раз.',
+    imgErrNext: 'Не вдалося відкрити наступний кадр.',
+    imgErrGuess: 'Не вдалося надіслати відповідь.',
+    imgErrSurrender: 'Не вдалося завершити раунд.',
+    imgSearchClearAria: 'Очистити пошук',
   },
   en: {
     brandTitle: 'ATERU',
@@ -1089,6 +1165,43 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
       'Too many attempts. Please wait 60 seconds before trying again.',
     authErrGeneric: 'An unexpected error occurred. Please try again.',
     authInfoOtpSentPrefix: 'A 6-digit verification code has been sent to ',
+    chatArchivistName: 'ARCHIVIST',
+    chatArchivistTag: 'AI CLUES',
+    chatStepCounterPrefix: 'STEP',
+    chatNewRoundBtn: 'New Round',
+    chatClueTagPrefix: 'CLUE',
+    chatTypingStatus: 'Archivist is typing...',
+    chatWrongGuessStatus: 'No match — try again',
+    chatWrongGuessFinalStatus: 'No match — out of attempts',
+    chatCorrectGuessStatus: 'Exact match!',
+    chatSkippedNotice: 'Requested next clue',
+    chatVerdictWonStamp: 'SOLVED',
+    chatVerdictLostStamp: 'REVEALED',
+    chatVerdictStepsLabel: 'Steps',
+    chatNextClueShortBtn: 'Next Clue',
+    chatSendGuessAria: 'Submit guess',
+    chatInputPlaceholder: 'Type an anime title...',
+    chatYourGuessTag: 'YOUR GUESS',
+    chatUnrevealedCluesToggle: 'Unrevealed clues',
+    chatErrStart: 'Failed to start round. Please try again.',
+    chatErrLangSync: 'Failed to refresh clues in selected language.',
+    chatErrGuess: 'Failed to submit guess.',
+    chatErrSkip: 'Failed to unlock next clue.',
+    chatErrGiveUp: 'Failed to end round.',
+    imgFrameCounterPrefix: 'FRAME',
+    imgNextFrameBtn: 'Next Frame',
+    imgContactSheetLabel: 'CONTACT SHEET // 35MM',
+    imgClickToRevealHint: 'Reveal frame',
+    imgPrevFrameAria: 'Previous frame',
+    imgNextFrameAria: 'Next frame',
+    imgNewRoundBtn: 'New Round',
+    imgDossierReadyTag: 'CHARACTER DOSSIER // 04 FRAMES',
+    imgAttemptsLabel: 'Attempts',
+    imgErrStart: 'Failed to start image round. Please try again.',
+    imgErrNext: 'Failed to reveal next frame.',
+    imgErrGuess: 'Failed to submit guess.',
+    imgErrSurrender: 'Failed to surrender round.',
+    imgSearchClearAria: 'Clear search query',
   },
   ru: {
     brandTitle: 'ATERU',
@@ -1451,6 +1564,43 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     authErrRateLimit: 'Слишком много попыток. Подождите 60 секунд и повторите.',
     authErrGeneric: 'Произошла непредвиденная ошибка. Попробуйте ещё раз.',
     authInfoOtpSentPrefix: '6-значный код подтверждения отправлен на ',
+    chatArchivistName: 'АРХИВИСТ',
+    chatArchivistTag: 'ИИ ПОДСКАЗКИ',
+    chatStepCounterPrefix: 'ШАГ',
+    chatNewRoundBtn: 'Новый раунд',
+    chatClueTagPrefix: 'ПОДСКАЗКА',
+    chatTypingStatus: 'Архивист печатает...',
+    chatWrongGuessStatus: 'Не совпало — попробуй ещё',
+    chatWrongGuessFinalStatus: 'Не совпало — попытки исчерпаны',
+    chatCorrectGuessStatus: 'Точное совпадение!',
+    chatSkippedNotice: 'Открыта следующая подсказка',
+    chatVerdictWonStamp: 'УГАДАНО',
+    chatVerdictLostStamp: 'РАСКРЫТО',
+    chatVerdictStepsLabel: 'Шагов',
+    chatNextClueShortBtn: 'След. подсказка',
+    chatSendGuessAria: 'Отправить ответ',
+    chatInputPlaceholder: 'Введите название аниме...',
+    chatYourGuessTag: 'ВАША ПОПЫТКА',
+    chatUnrevealedCluesToggle: 'Нераскрытые подсказки',
+    chatErrStart: 'Не удалось начать раунд. Попробуйте ещё раз.',
+    chatErrLangSync: 'Не удалось обновить подсказки на выбранном языке.',
+    chatErrGuess: 'Не удалось отправить ответ.',
+    chatErrSkip: 'Не удалось открыть следующую подсказку.',
+    chatErrGiveUp: 'Не удалось завершить раунд.',
+    imgFrameCounterPrefix: 'КАДР',
+    imgNextFrameBtn: 'Следующий кадр',
+    imgContactSheetLabel: 'КОНТАКТНЫЙ ЛИСТ // 35MM',
+    imgClickToRevealHint: 'Открыть кадр',
+    imgPrevFrameAria: 'Предыдущий кадр',
+    imgNextFrameAria: 'Следующий кадр',
+    imgNewRoundBtn: 'Новый раунд',
+    imgDossierReadyTag: 'ДОСЬЕ ПЕРСОНАЖЕЙ // 04 КАДРА',
+    imgAttemptsLabel: 'Попытки',
+    imgErrStart: 'Не удалось начать раунд. Попробуйте ещё раз.',
+    imgErrNext: 'Не удалось открыть следующий кадр.',
+    imgErrGuess: 'Не удалось отправить ответ.',
+    imgErrSurrender: 'Не удалось завершить раунд.',
+    imgSearchClearAria: 'Очистить поиск',
   },
 };
 

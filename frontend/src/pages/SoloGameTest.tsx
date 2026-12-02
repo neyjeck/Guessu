@@ -1,17 +1,20 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Archive,
   ArrowRight,
   Award,
-  CheckCircle2,
+  Check,
+  ChevronDown,
+  ChevronUp,
   Flag,
-  HelpCircle,
+  Flame,
   Loader2,
-  Play,
+  RotateCcw,
+  SendHorizontal,
   SkipForward,
-  Sparkles,
   TrendingDown,
   TrendingUp,
-  XCircle,
+  X,
 } from 'lucide-react';
 import { apiClient } from '../api/client';
 import {
@@ -70,8 +73,35 @@ export interface SoloGameResponse {
   answer: RevealedAnimeAnswer | null;
 }
 
+type ChatStreamEvent =
+  | { id: string; kind: 'clue'; step: number }
+  | {
+      id: string;
+      kind: 'guess';
+      animeId: string;
+      title: string;
+      coverUrl: string | null;
+      status: 'pending' | 'correct' | 'wrong' | 'wrong-final';
+    }
+  | { id: string; kind: 'skip'; step: number };
+
 interface SoloGameTestProps {
   onStatsUpdate?: (stats: UserGameStats) => void;
+}
+
+function getLocalizedAnimeTitle(
+  item: {
+    titleUk?: string | null;
+    titleRu?: string | null;
+    titleEn?: string | null;
+    titleRomaji?: string | null;
+    titleJa?: string | null;
+  },
+  lang: AppLanguage,
+): string {
+  if (lang === 'uk' && item.titleUk) return item.titleUk;
+  if (lang === 'ru' && item.titleRu) return item.titleRu;
+  return item.titleEn || item.titleRomaji || item.titleUk || item.titleRu || item.titleJa || 'Unknown';
 }
 
 export function SoloGameTest({ onStatsUpdate }: SoloGameTestProps) {
@@ -79,15 +109,31 @@ export function SoloGameTest({ onStatsUpdate }: SoloGameTestProps) {
   const { lang, t } = useLanguage();
 
   const [gameState, setGameState] = useState<SoloGameResponse | null>(null);
+  const [chatEvents, setChatEvents] = useState<ChatStreamEvent[]>([]);
   const [selectedAnime, setSelectedAnime] =
     useState<AnimeSearchResultItem | null>(null);
   const [autocompleteKey, setAutocompleteKey] = useState(0);
   const [isStarting, setIsStarting] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSwitchingLang, setIsSwitchingLang] = useState(false);
+  const [showUnrevealed, setShowUnrevealed] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
   const lastSyncedLangRef = useRef<AppLanguage | null>(null);
   const langRequestSeqRef = useRef(0);
+  const streamEndRef = useRef<HTMLDivElement | null>(null);
+  const eventSeqRef = useRef(0);
+
+  const nextEventId = (prefix: string) => {
+    eventSeqRef.current += 1;
+    return `${prefix}-${eventSeqRef.current}`;
+  };
+
+  const difficultyLabelMap: Record<ClueDifficulty, string> = {
+    HARD: t.mpClueHard,
+    MEDIUM: t.mpClueMedium,
+    EASY: t.mpClueEasy,
+  };
 
   const syncUserStats = useCallback(
     (data: SoloGameResponse) => {
@@ -99,6 +145,11 @@ export function SoloGameTest({ onStatsUpdate }: SoloGameTestProps) {
     [onStatsUpdate, refreshProfile],
   );
 
+  // Smoothly auto-scroll the chat stream whenever messages, typing state, or verdict change
+  useEffect(() => {
+    streamEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [chatEvents.length, isStarting, isSubmitting, gameState?.status, showUnrevealed]);
+
   const handleStartRound = useCallback(
     async (explicitLang?: AppLanguage) => {
       const activeLang: AppLanguage = explicitLang ?? lang;
@@ -106,25 +157,35 @@ export function SoloGameTest({ onStatsUpdate }: SoloGameTestProps) {
       setIsStarting(true);
       setErrorMessage(null);
       setSelectedAnime(null);
+      setShowUnrevealed(false);
+      setChatEvents([]);
       setAutocompleteKey((prev) => prev + 1);
 
       try {
         const response = await apiClient.post<SoloGameResponse>('/game/start', {
           lang: activeLang,
         });
-        setGameState(response.data);
-        lastSyncedLangRef.current = response.data.lang ?? activeLang;
-        syncUserStats(response.data);
+        const data = response.data;
+        setGameState(data);
+        setChatEvents(
+          data.unlockedClues.map((clue) => ({
+            id: nextEventId(`clue-${clue.step}`),
+            kind: 'clue',
+            step: clue.step,
+          })),
+        );
+        lastSyncedLangRef.current = data.lang ?? activeLang;
+        syncUserStats(data);
       } catch (err: unknown) {
         const msg =
-          (err as { response?: { data?: { message?: string } } })?.response
-            ?.data?.message ?? 'Failed to start round. Please try again.';
+          (err as { response?: { data?: { message?: string | string[] } } })
+            ?.response?.data?.message ?? t.chatErrStart;
         setErrorMessage(Array.isArray(msg) ? msg.join(', ') : String(msg));
       } finally {
         setIsStarting(false);
       }
     },
-    [lang, syncUserStats],
+    [lang, syncUserStats, t.chatErrStart],
   );
 
   // Automatically start the first round on mount using the active UI language
@@ -133,7 +194,7 @@ export function SoloGameTest({ onStatsUpdate }: SoloGameTestProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Refresh the current round's clues in the newly selected language without resetting round or streak
+  // Refresh the current round's clues in the newly selected language without resetting chat or streak
   useEffect(() => {
     if (
       !gameState ||
@@ -159,8 +220,8 @@ export function SoloGameTest({ onStatsUpdate }: SoloGameTestProps) {
       .catch((err: unknown) => {
         if (langRequestSeqRef.current !== requestId) return;
         const msg =
-          (err as { response?: { data?: { message?: string } } })?.response
-            ?.data?.message ?? 'Failed to refresh clues in selected language.';
+          (err as { response?: { data?: { message?: string | string[] } } })
+            ?.response?.data?.message ?? t.chatErrLangSync;
         setErrorMessage(Array.isArray(msg) ? msg.join(', ') : String(msg));
       })
       .finally(() => {
@@ -168,25 +229,82 @@ export function SoloGameTest({ onStatsUpdate }: SoloGameTestProps) {
           setIsSwitchingLang(false);
         }
       });
-  }, [lang, gameState, isStarting]);
+  }, [lang, gameState, isStarting, t.chatErrLangSync]);
 
   const handleGuessSubmit = async () => {
-    if (!selectedAnime || isSubmitting) return;
+    if (
+      !selectedAnime ||
+      !gameState ||
+      gameState.status !== 'IN_PROGRESS' ||
+      isSubmitting
+    ) {
+      return;
+    }
+
+    const submittedAnime = selectedAnime;
+    const submittedTitle = getLocalizedAnimeTitle(submittedAnime, lang);
+    const prevUnlockedStep = gameState.unlockedStep;
+    const pendingEventId = nextEventId('guess');
+
     setIsSubmitting(true);
     setErrorMessage(null);
+    setSelectedAnime(null);
+    setAutocompleteKey((prev) => prev + 1);
+
+    setChatEvents((prev) => [
+      ...prev,
+      {
+        id: pendingEventId,
+        kind: 'guess',
+        animeId: String(submittedAnime.id),
+        title: submittedTitle,
+        coverUrl: submittedAnime.coverUrl ?? null,
+        status: 'pending',
+      },
+    ]);
 
     try {
       const response = await apiClient.post<SoloGameResponse>('/game/guess', {
-        animeId: String(selectedAnime.id),
+        animeId: String(submittedAnime.id),
       });
-      setGameState(response.data);
-      setSelectedAnime(null);
-      setAutocompleteKey((prev) => prev + 1);
-      syncUserStats(response.data);
+      const data = response.data;
+      setGameState(data);
+      syncUserStats(data);
+
+      const latestGuess = data.guesses[data.guesses.length - 1];
+      const wasCorrect = latestGuess?.isCorrect === true || data.status === 'WON';
+      const newlyUnlocked = data.unlockedClues.filter(
+        (c) => c.step > prevUnlockedStep,
+      );
+
+      setChatEvents((prev) => {
+        const updated = prev.map((ev) =>
+          ev.id === pendingEventId && ev.kind === 'guess'
+            ? {
+                ...ev,
+                status: wasCorrect
+                  ? ('correct' as const)
+                  : data.status === 'LOST'
+                    ? ('wrong-final' as const)
+                    : ('wrong' as const),
+              }
+            : ev,
+        );
+
+        const appendedClues: ChatStreamEvent[] = newlyUnlocked.map((c) => ({
+          id: nextEventId(`clue-${c.step}`),
+          kind: 'clue',
+          step: c.step,
+        }));
+
+        return [...updated, ...appendedClues];
+      });
     } catch (err: unknown) {
+      // Roll back optimistic bubble on server rejection (e.g. duplicate guess)
+      setChatEvents((prev) => prev.filter((ev) => ev.id !== pendingEventId));
       const msg =
-        (err as { response?: { data?: { message?: string } } })?.response?.data
-          ?.message ?? 'Failed to submit guess.';
+        (err as { response?: { data?: { message?: string | string[] } } })
+          ?.response?.data?.message ?? t.chatErrGuess;
       setErrorMessage(Array.isArray(msg) ? msg.join(', ') : String(msg));
     } finally {
       setIsSubmitting(false);
@@ -194,7 +312,9 @@ export function SoloGameTest({ onStatsUpdate }: SoloGameTestProps) {
   };
 
   const handleSkipClue = async () => {
-    if (isSubmitting) return;
+    if (!gameState || gameState.status !== 'IN_PROGRESS' || isSubmitting) return;
+
+    const prevUnlockedStep = gameState.unlockedStep;
     setIsSubmitting(true);
     setErrorMessage(null);
 
@@ -202,12 +322,33 @@ export function SoloGameTest({ onStatsUpdate }: SoloGameTestProps) {
       const response = await apiClient.post<SoloGameResponse>('/game/guess', {
         skip: true,
       });
-      setGameState(response.data);
-      syncUserStats(response.data);
+      const data = response.data;
+      setGameState(data);
+      syncUserStats(data);
+
+      const newlyUnlocked = data.unlockedClues.filter(
+        (c) => c.step > prevUnlockedStep,
+      );
+
+      if (newlyUnlocked.length > 0) {
+        setChatEvents((prev) => [
+          ...prev,
+          {
+            id: nextEventId('skip'),
+            kind: 'skip',
+            step: newlyUnlocked[0].step,
+          },
+          ...newlyUnlocked.map((c) => ({
+            id: nextEventId(`clue-${c.step}`),
+            kind: 'clue' as const,
+            step: c.step,
+          })),
+        ]);
+      }
     } catch (err: unknown) {
       const msg =
-        (err as { response?: { data?: { message?: string } } })?.response?.data
-          ?.message ?? 'Failed to unlock next clue.';
+        (err as { response?: { data?: { message?: string | string[] } } })
+          ?.response?.data?.message ?? t.chatErrSkip;
       setErrorMessage(Array.isArray(msg) ? msg.join(', ') : String(msg));
     } finally {
       setIsSubmitting(false);
@@ -215,7 +356,7 @@ export function SoloGameTest({ onStatsUpdate }: SoloGameTestProps) {
   };
 
   const handleGiveUp = async () => {
-    if (isSubmitting) return;
+    if (!gameState || gameState.status !== 'IN_PROGRESS' || isSubmitting) return;
     setIsSubmitting(true);
     setErrorMessage(null);
 
@@ -223,333 +364,414 @@ export function SoloGameTest({ onStatsUpdate }: SoloGameTestProps) {
       const response = await apiClient.post<SoloGameResponse>('/game/give-up');
       setGameState(response.data);
       setSelectedAnime(null);
+      setAutocompleteKey((prev) => prev + 1);
       syncUserStats(response.data);
     } catch (err: unknown) {
       const msg =
-        (err as { response?: { data?: { message?: string } } })?.response?.data
-          ?.message ?? 'Failed to end round.';
+        (err as { response?: { data?: { message?: string | string[] } } })
+          ?.response?.data?.message ?? t.chatErrGiveUp;
       setErrorMessage(Array.isArray(msg) ? msg.join(', ') : String(msg));
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const wrongGuesses = (gameState?.guesses ?? []).filter((g) => !g.isCorrect);
-  const remainingUnrevealedClues =
-    gameState && gameState.allClues
-      ? gameState.allClues.filter((c) => c.step > gameState.unlockedStep)
-      : [];
+  const cluesByStep = useMemo(() => {
+    const map = new Map<number, GameClueItem>();
+    for (const clue of gameState?.unlockedClues ?? []) {
+      map.set(clue.step, clue);
+    }
+    return map;
+  }, [gameState?.unlockedClues]);
+
+  const remainingUnrevealedClues = useMemo(() => {
+    if (!gameState?.allClues) return [];
+    return gameState.allClues.filter((c) => c.step > gameState.unlockedStep);
+  }, [gameState?.allClues, gameState?.unlockedStep]);
+
+  const isPlaying = gameState?.status === 'IN_PROGRESS';
+  const maxSteps = gameState?.maxSteps ?? 6;
+  const unlockedStep = gameState?.unlockedStep ?? 0;
+  const remainingSteps = Math.max(0, maxSteps - unlockedStep);
+  const currentStreak = gameState?.userStats?.currentStreak ?? 0;
+  const showTypingIndicator = isStarting || isSubmitting || isSwitchingLang;
 
   return (
-    <div className="solo-test-bench">
-      <div className="game-mode-toolbar">
-        <div className="game-mode-title">
-          <Sparkles size={16} strokeWidth={1.75} />
-          <span>{t.modeAiClues}</span>
+    <section className="archivist-chat-shell" aria-label={t.modeAiClues}>
+      {/* Fixed Compact Chat Header Bar */}
+      <header className="archivist-chat-header">
+        <div className="archivist-identity">
+          <div className="archivist-avatar" aria-hidden="true">
+            <Archive size={16} strokeWidth={1.75} />
+            <span className="archivist-online-dot" />
+          </div>
+          <div className="archivist-identity-meta">
+            <div className="archivist-title-line">
+              <span className="archivist-name">{t.chatArchivistName}</span>
+              <span className="archivist-sep">//</span>
+              <span className="archivist-tag">{t.chatArchivistTag}</span>
+            </div>
+            {isSwitchingLang && (
+              <span className="archivist-sync-note" role="status">
+                <Loader2 size={11} strokeWidth={1.75} className="spin-icon" />
+                <span>{t.switchingClueLang}</span>
+              </span>
+            )}
+          </div>
         </div>
-        {isSwitchingLang && (
-          <span className="lang-sync-indicator" role="status" aria-live="polite">
-            <Loader2 size={14} className="spin-icon" />
-            <span>{t.switchingClueLang}</span>
-          </span>
-        )}
-      </div>
 
+        <div className="archivist-header-controls">
+          <span className="archivist-meta-chip font-mono">
+            {t.chatStepCounterPrefix}{' '}
+            <strong>
+              {unlockedStep}/{maxSteps}
+            </strong>
+          </span>
+
+          <span
+            className={`archivist-meta-chip font-mono ${currentStreak > 0 ? 'streak-active' : ''}`}
+            title={t.streakLabel}
+          >
+            <Flame size={13} strokeWidth={1.75} />
+            <strong>{currentStreak}</strong>
+          </span>
+
+          <button
+            type="button"
+            className="archivist-new-round-btn"
+            disabled={isStarting || isSubmitting}
+            onClick={() => void handleStartRound(lang)}
+          >
+            <RotateCcw size={13} strokeWidth={1.75} />
+            <span>{t.chatNewRoundBtn}</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Inline Error Banner */}
       {errorMessage && (
-        <div className="auth-error-banner" role="alert">
+        <div className="archivist-error-strip" role="alert">
           <span>{errorMessage}</span>
+          <button
+            type="button"
+            className="archivist-error-close"
+            onClick={() => setErrorMessage(null)}
+            aria-label={t.modalCloseBtn}
+          >
+            <X size={14} strokeWidth={1.75} />
+          </button>
         </div>
       )}
 
-      {isStarting ? (
-        <div className="clue-loading-card">
-          <Loader2 size={28} className="spin-icon" />
-          <p>{t.generatingClues}</p>
-        </div>
-      ) : !gameState ? (
-        <div className="clue-loading-card">
-          <button
-            type="button"
-            className="auth-submit-btn"
-            onClick={() => void handleStartRound(lang)}
-          >
-            <Play size={16} /> {t.startRoundBtn}
-          </button>
-        </div>
-      ) : (
-        <div className="deduction-grid">
-          {/* Left Panel: Progressive Unlocked Clues */}
-          <div className="clue-panel">
-            <div className="clue-panel-header">
-              <h2>
-                <Sparkles size={18} /> {t.progressiveCluesTitle}
-              </h2>
-              <span className="step-counter-pill">
-                {isSwitchingLang ? (
-                  <>
-                    <Loader2 size={13} className="spin-icon" />{' '}
-                    {t.switchingClueLang}
-                  </>
-                ) : (
-                  <>
-                    {t.clueStepLabel} {gameState.unlockedStep}/
-                    {gameState.maxSteps}
-                  </>
-                )}
-              </span>
-            </div>
+      {/* Scrollable Chat Message Stream */}
+      <div className="archivist-chat-stream" role="log" aria-live="polite">
+        {chatEvents.map((event) => {
+          if (event.kind === 'clue') {
+            const clue = cluesByStep.get(event.step);
+            if (!clue) return null;
+            const paddedStep = String(clue.step).padStart(2, '0');
 
-            <div className="clues-cards-list">
-              {gameState.unlockedClues.map((clue) => (
-                <div key={clue.step} className="clue-card">
-                  <div className="clue-card-header">
-                    <span className="clue-step-tag">
-                      {t.clueStepLabel} {clue.step}/{gameState.maxSteps}
+            return (
+              <article key={event.id} className="chat-msg-row incoming">
+                <div className="chat-clue-bubble">
+                  <div className="chat-clue-header">
+                    <span className="chat-clue-tag font-mono">
+                      {t.chatClueTagPrefix} {paddedStep}
                     </span>
                     <span
-                      className={`difficulty-badge difficulty-${clue.difficulty.toLowerCase()}`}
+                      className={`chat-diff-tag font-mono diff-${clue.difficulty.toLowerCase()}`}
                     >
-                      {clue.difficulty}
+                      {difficultyLabelMap[clue.difficulty]}
                     </span>
                   </div>
-                  <p className="clue-card-text">{clue.text}</p>
+                  <p className="chat-clue-body">{clue.text}</p>
                 </div>
-              ))}
+              </article>
+            );
+          }
+
+          if (event.kind === 'skip') {
+            return (
+              <div key={event.id} className="chat-system-divider font-mono">
+                <span>{t.chatSkippedNotice}</span>
+              </div>
+            );
+          }
+
+          return (
+            <div key={event.id} className="chat-msg-row outgoing">
+              <div className="chat-outgoing-group">
+                <div
+                  className={`chat-guess-bubble status-${event.status}`}
+                >
+                  {event.coverUrl && (
+                    <img
+                      src={event.coverUrl}
+                      alt={event.title}
+                      className="chat-guess-thumb"
+                    />
+                  )}
+                  <div className="chat-guess-content">
+                    <span className="chat-guess-kicker font-mono">
+                      {t.chatYourGuessTag}
+                    </span>
+                    <strong className="chat-guess-title">{event.title}</strong>
+                  </div>
+                </div>
+
+                {(event.status === 'wrong' ||
+                  event.status === 'wrong-final') && (
+                  <div className="chat-guess-feedback wrong">
+                    <X size={12} strokeWidth={2} />
+                    <span>
+                      {event.status === 'wrong-final'
+                        ? t.chatWrongGuessFinalStatus
+                        : t.chatWrongGuessStatus}
+                    </span>
+                  </div>
+                )}
+
+                {event.status === 'correct' && (
+                  <div className="chat-guess-feedback correct">
+                    <Check size={12} strokeWidth={2} />
+                    <span>{t.chatCorrectGuessStatus}</span>
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })}
+
+        {/* Typing Indicator while starting round, unlocking clue, or syncing language */}
+        {showTypingIndicator && (
+          <div className="chat-msg-row incoming">
+            <div className="chat-typing-bubble" role="status">
+              <span className="chat-typing-dots" aria-hidden="true">
+                <span />
+                <span />
+                <span />
+              </span>
+              <span className="chat-typing-label">
+                {isSwitchingLang ? t.switchingClueLang : t.chatTypingStatus}
+              </span>
             </div>
           </div>
+        )}
 
-          {/* Right Panel: Active Guess Controls OR Round Result Card */}
-          <div className="search-panel">
-            {gameState.status === 'IN_PROGRESS' ? (
-              <div className="guess-controls-stack">
-                <div>
-                  <label htmlFor="anime-search" className="search-label">
-                    {t.searchLabel}
-                  </label>
-                  <AnimeAutocompleteInput
-                    key={autocompleteKey}
-                    disabled={isSubmitting}
-                    onSelect={(anime) => setSelectedAnime(anime)}
-                    onClear={() => setSelectedAnime(null)}
-                  />
+        {/* Inline Round End "Archival Verdict" Card */}
+        {gameState &&
+          (gameState.status === 'WON' || gameState.status === 'LOST') && (
+            <article
+              className={`archival-verdict-card ${
+                gameState.status === 'WON' ? 'verdict-won' : 'verdict-lost'
+              }`}
+            >
+              <div className="verdict-top-bar">
+                <span
+                  className={`verdict-stamp font-mono ${
+                    gameState.status === 'WON' ? 'won' : 'lost'
+                  }`}
+                >
+                  {gameState.status === 'WON'
+                    ? t.chatVerdictWonStamp
+                    : t.chatVerdictLostStamp}
+                </span>
+
+                <div className="verdict-metrics font-mono">
+                  <span className="verdict-step-badge">
+                    {t.chatVerdictStepsLabel}: {gameState.unlockedStep}/
+                    {gameState.maxSteps}
+                  </span>
+
+                  {typeof gameState.ratingDelta === 'number' && (
+                    <span
+                      className={`verdict-delta-badge ${
+                        gameState.ratingDelta > 0
+                          ? 'positive'
+                          : gameState.ratingDelta < 0
+                            ? 'negative'
+                            : 'neutral'
+                      }`}
+                    >
+                      {gameState.ratingDelta >= 0 ? (
+                        <TrendingUp size={13} strokeWidth={1.75} />
+                      ) : (
+                        <TrendingDown size={13} strokeWidth={1.75} />
+                      )}
+                      <span>{formatRatingDelta(gameState.ratingDelta)}</span>
+                    </span>
+                  )}
+
+                  {typeof gameState.newRating === 'number' && (
+                    <span className="verdict-total-badge">
+                      <Award size={12} strokeWidth={1.75} />
+                      <span>{gameState.newRating}</span>
+                    </span>
+                  )}
                 </div>
+              </div>
 
-                {selectedAnime && (
-                  <div className="selected-anime-preview">
-                    {selectedAnime.coverUrl && (
-                      <img
-                        src={selectedAnime.coverUrl}
-                        alt={
-                          selectedAnime.titleEn ??
-                          selectedAnime.titleRomaji ??
-                          'Anime cover'
-                        }
-                        className="selected-anime-cover"
-                      />
-                    )}
-                    <div className="selected-anime-info">
-                      <span className="selected-anime-caption">
-                        {t.selectedAnimeLabel}
-                      </span>
-                      <strong>
-                        {(lang === 'uk' && selectedAnime.titleUk) ||
-                          (lang === 'ru' && selectedAnime.titleRu) ||
-                          selectedAnime.titleEn ||
-                          selectedAnime.titleRomaji ||
-                          'Unknown'}
-                      </strong>
-                      {selectedAnime.titleRomaji && (
-                        <span className="selected-anime-sub">
-                          {selectedAnime.titleRomaji}
+              {gameState.answer && (
+                <div className="verdict-dossier-body">
+                  {gameState.answer.coverUrl && (
+                    <img
+                      src={gameState.answer.coverUrl}
+                      alt={getLocalizedAnimeTitle(gameState.answer, lang)}
+                      className="verdict-poster"
+                    />
+                  )}
+                  <div className="verdict-titles">
+                    <h3 className="verdict-primary-title">
+                      {getLocalizedAnimeTitle(gameState.answer, lang)}
+                    </h3>
+                    <div className="verdict-alt-list">
+                      {gameState.answer.titleRomaji && (
+                        <span>
+                          <strong className="font-mono">ROMAJI</strong>{' '}
+                          {gameState.answer.titleRomaji}
+                        </span>
+                      )}
+                      {gameState.answer.titleEn &&
+                        gameState.answer.titleEn !==
+                          getLocalizedAnimeTitle(gameState.answer, lang) && (
+                          <span>
+                            <strong className="font-mono">EN</strong>{' '}
+                            {gameState.answer.titleEn}
+                          </span>
+                        )}
+                      {gameState.answer.titleUk &&
+                        gameState.answer.titleUk !==
+                          getLocalizedAnimeTitle(gameState.answer, lang) && (
+                          <span>
+                            <strong className="font-mono">UA</strong>{' '}
+                            {gameState.answer.titleUk}
+                          </span>
+                        )}
+                      {gameState.answer.titleRu &&
+                        gameState.answer.titleRu !==
+                          getLocalizedAnimeTitle(gameState.answer, lang) && (
+                          <span>
+                            <strong className="font-mono">RU</strong>{' '}
+                            {gameState.answer.titleRu}
+                          </span>
+                        )}
+                      {gameState.answer.titleJa && (
+                        <span>
+                          <strong className="font-mono">JA</strong>{' '}
+                          {gameState.answer.titleJa}
                         </span>
                       )}
                     </div>
                   </div>
-                )}
-
-                <div className="game-action-buttons">
-                  <button
-                    type="button"
-                    className="game-btn primary"
-                    disabled={!selectedAnime || isSubmitting}
-                    onClick={() => void handleGuessSubmit()}
-                  >
-                    <HelpCircle size={16} />
-                    {t.guessBtn}
-                  </button>
-
-                  <button
-                    type="button"
-                    className="game-btn secondary"
-                    disabled={isSubmitting}
-                    onClick={() => void handleSkipClue()}
-                  >
-                    <SkipForward size={16} />
-                    {t.skipBtn}
-                  </button>
-
-                  <button
-                    type="button"
-                    className="game-btn danger"
-                    disabled={isSubmitting}
-                    onClick={() => void handleGiveUp()}
-                  >
-                    <Flag size={15} />
-                    {t.giveUpBtn}
-                  </button>
                 </div>
+              )}
 
-                {wrongGuesses.length > 0 && (
-                  <div className="wrong-guesses-box">
-                    <h4>{t.wrongGuessesTitle}</h4>
-                    <ul className="wrong-guesses-list">
-                      {wrongGuesses.map((g, idx) => (
-                        <li key={`${g.animeId}-${idx}`}>
-                          <XCircle size={14} className="wrong-guess-icon" />
-                          <span>{g.title}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
-            ) : (
-              /* Round Result Card (WON or LOST) */
-              <div
-                className={`round-result-card ${
-                  gameState.status === 'WON' ? 'result-won' : 'result-lost'
-                }`}
-              >
-                <div className="result-header">
-                  {gameState.status === 'WON' ? (
-                    <CheckCircle2 size={24} className="result-icon-won" />
-                  ) : (
-                    <XCircle size={24} className="result-icon-lost" />
-                  )}
-                  <div>
-                    <h3>
-                      {gameState.status === 'WON' ? t.wonTitle : t.lostTitle}
-                    </h3>
-                    {typeof gameState.ratingDelta === 'number' && (
-                      <div className="rating-delta-row">
-                        <span
-                          className={`rating-delta-badge ${
-                            gameState.ratingDelta > 0
-                              ? 'positive'
-                              : gameState.ratingDelta < 0
-                                ? 'negative'
-                                : 'neutral'
-                          }`}
-                        >
-                          {gameState.ratingDelta >= 0 ? (
-                            <TrendingUp size={14} />
-                          ) : (
-                            <TrendingDown size={14} />
-                          )}
-                          <span>
-                            {t.ratingDeltaLabel}:{' '}
-                            {formatRatingDelta(gameState.ratingDelta)}
-                          </span>
-                        </span>
-                        {typeof gameState.newRating === 'number' && (
-                          <span className="rating-new-total-pill">
-                            <Award size={13} /> {gameState.newRating}
-                          </span>
-                        )}
-                      </div>
+              {remainingUnrevealedClues.length > 0 && (
+                <div className="verdict-unrevealed-wrap">
+                  <button
+                    type="button"
+                    className="verdict-unrevealed-toggle"
+                    onClick={() => setShowUnrevealed((prev) => !prev)}
+                  >
+                    <span className="font-mono">
+                      {t.chatUnrevealedCluesToggle} (
+                      {remainingUnrevealedClues.length})
+                    </span>
+                    {showUnrevealed ? (
+                      <ChevronUp size={14} strokeWidth={1.75} />
+                    ) : (
+                      <ChevronDown size={14} strokeWidth={1.75} />
                     )}
-                  </div>
-                </div>
+                  </button>
 
-                {gameState.answer && (
-                  <div className="revealed-anime-card">
-                    {gameState.answer.coverUrl && (
-                      <img
-                        src={gameState.answer.coverUrl}
-                        alt={
-                          gameState.answer.titleEn ??
-                          gameState.answer.titleRomaji ??
-                          'Anime cover'
-                        }
-                        className="revealed-anime-cover"
-                      />
-                    )}
-                    <div className="revealed-anime-details">
-                      <h4 className="revealed-primary-title">
-                        {(lang === 'uk' && gameState.answer.titleUk) ||
-                          (lang === 'ru' && gameState.answer.titleRu) ||
-                          gameState.answer.titleEn ||
-                          gameState.answer.titleRomaji ||
-                          'Unknown'}
-                      </h4>
-                      <div className="revealed-localized-list">
-                        {gameState.answer.titleRomaji && (
-                          <span>
-                            <strong>Romaji:</strong>{' '}
-                            {gameState.answer.titleRomaji}
-                          </span>
-                        )}
-                        {gameState.answer.titleEn && (
-                          <span>
-                            <strong>EN:</strong> {gameState.answer.titleEn}
-                          </span>
-                        )}
-                        {gameState.answer.titleUk && (
-                          <span>
-                            <strong>UA:</strong> {gameState.answer.titleUk}
-                          </span>
-                        )}
-                        {gameState.answer.titleRu && (
-                          <span>
-                            <strong>RU:</strong> {gameState.answer.titleRu}
-                          </span>
-                        )}
-                        {gameState.answer.titleJa && (
-                          <span>
-                            <strong>JA:</strong> {gameState.answer.titleJa}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {remainingUnrevealedClues.length > 0 && (
-                  <div className="remaining-clues-section">
-                    <h5>{t.remainingCluesTitle}</h5>
-                    <div className="clues-cards-list compact">
+                  {showUnrevealed && (
+                    <div className="verdict-unrevealed-list">
                       {remainingUnrevealedClues.map((clue) => (
-                        <div key={clue.step} className="clue-card unrevealed">
-                          <div className="clue-card-header">
-                            <span className="clue-step-tag">
-                              {t.clueStepLabel} {clue.step}/{gameState.maxSteps}
-                            </span>
-                            <span
-                              className={`difficulty-badge difficulty-${clue.difficulty.toLowerCase()}`}
-                            >
-                              {clue.difficulty}
-                            </span>
-                          </div>
-                          <p className="clue-card-text">{clue.text}</p>
+                        <div
+                          key={clue.step}
+                          className="verdict-unrevealed-item"
+                        >
+                          <span className="verdict-unrevealed-num font-mono">
+                            {String(clue.step).padStart(2, '0')}
+                          </span>
+                          <p>{clue.text}</p>
                         </div>
                       ))}
                     </div>
-                  </div>
-                )}
+                  )}
+                </div>
+              )}
 
+              <div className="verdict-actions">
                 <button
                   type="button"
-                  className="next-anime-btn"
+                  className="verdict-next-btn"
+                  disabled={isStarting}
                   onClick={() => void handleStartRound(lang)}
                 >
-                  <span>{t.nextAnimeBtn}</span>
-                  <ArrowRight size={18} />
+                  <span>{t.imgNextRoundBtn}</span>
+                  <ArrowRight size={16} strokeWidth={1.75} />
                 </button>
               </div>
-            )}
+            </article>
+          )}
+
+        <div ref={streamEndRef} />
+      </div>
+
+      {/* Fixed Bottom Chat Composer Bar */}
+      <footer className="archivist-chat-composer">
+        <div className="composer-input-row">
+          <div className="composer-autocomplete-wrap">
+            <AnimeAutocompleteInput
+              key={autocompleteKey}
+              dropdownDirection="up"
+              placeholder={t.chatInputPlaceholder}
+              disabled={!isPlaying || isStarting || isSubmitting}
+              onSelect={(anime) => setSelectedAnime(anime)}
+              onClear={() => setSelectedAnime(null)}
+              onSubmitSelection={() => void handleGuessSubmit()}
+            />
           </div>
+
+          <button
+            type="button"
+            className="composer-send-btn"
+            disabled={!isPlaying || !selectedAnime || isSubmitting}
+            aria-label={t.chatSendGuessAria}
+            title={t.guessBtn}
+            onClick={() => void handleGuessSubmit()}
+          >
+            <SendHorizontal size={16} strokeWidth={1.75} />
+            <span className="composer-send-label">{t.guessBtn}</span>
+          </button>
         </div>
-      )}
-    </div>
+
+        <div className="composer-secondary-row">
+          <button
+            type="button"
+            className="composer-secondary-btn"
+            disabled={!isPlaying || isSubmitting || isStarting}
+            onClick={() => void handleSkipClue()}
+          >
+            <SkipForward size={14} strokeWidth={1.75} />
+            <span>{t.chatNextClueShortBtn}</span>
+            <span className="composer-step-rem font-mono">
+              {remainingSteps > 0 ? `+${remainingSteps}` : '0'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="composer-secondary-btn danger"
+            disabled={!isPlaying || isSubmitting || isStarting}
+            onClick={() => void handleGiveUp()}
+          >
+            <Flag size={14} strokeWidth={1.75} />
+            <span>{t.giveUpBtn}</span>
+          </button>
+        </div>
+      </footer>
+    </section>
   );
 }

@@ -12,7 +12,7 @@ tags:
 > **Note:** Keep this file strictly under 100 lines. Read at the start of every session and update upon task completion.
 
 ## Current Context
-- **Active Branch:** `dev` (merged `feat/auth`, `feat/auth-tests`, `feat/google-oauth`, `feat/otp-password-reset`, `feat/anime-data-and-ai`, `feat/solo-game-mvp`, `feat/full-catalog-and-gameplay-fixes`, `feat/popularity-progression`, `fix/ai-clue-quality`, `fix/ai-env-and-translation`, `fix/popular-anime-pool`, `fix/db-gaps-and-clean-clues`, `feat/franchise-root-only`, `fix/ai-token-budget-and-models`, `fix/ai-json-resilience`, `feat/profile-and-settings`, `feat/image-guessing-mode`, `feat/image-pools-franchise-search-lang`, `fix/image-quota-fallback-and-autocomplete`, `fix/fandom-403-and-groq-models`, `refactor/remove-locations-and-powers`, `feat/online-multiplayer-and-friends`, `fix/strict-franchise-only-catalog`, `feat/rating-and-top100-leaderboard`, `feat/redesign-phase1-foundation-landing`)
+- **Active Branch:** `dev` (merged `feat/auth`, `feat/auth-tests`, `feat/google-oauth`, `feat/otp-password-reset`, `feat/anime-data-and-ai`, `feat/solo-game-mvp`, `feat/full-catalog-and-gameplay-fixes`, `feat/popularity-progression`, `fix/ai-clue-quality`, `fix/ai-env-and-translation`, `fix/popular-anime-pool`, `fix/db-gaps-and-clean-clues`, `feat/franchise-root-only`, `fix/ai-token-budget-and-models`, `fix/ai-json-resilience`, `feat/profile-and-settings`, `feat/image-guessing-mode`, `feat/image-pools-franchise-search-lang`, `fix/image-quota-fallback-and-autocomplete`, `fix/fandom-403-and-groq-models`, `refactor/remove-locations-and-powers`, `feat/online-multiplayer-and-friends`, `fix/strict-franchise-only-catalog`, `feat/rating-and-top100-leaderboard`, `feat/redesign-phase1-foundation-landing`, `feat/redesign-phase2-game-modes`)
 - **Latest Release Branch:** `main` (initial scaffolding synced)
 - **CI Pipeline:** `.github/workflows/ci.yml` configured for `main`, `dev`, and `feat/**`
 - **Database Status:** Prisma migrations through `add_user_rating` applied (`User.rating` DESC index `User_rating_idx`, `Friendship` model, `AnimeImagePack` `version: 2` tiered pools, `User` profile/favorites/theme/privacy/stats fields, 30,549-row catalog consolidated into 21,444 roots / 9,105 sequels, `pg_trgm` & all 6 GIN indexes active).
@@ -66,8 +66,13 @@ tags:
   - Built unified editorial top navigation bar (`ATERU | 当てろ`) with strictly **one** `UA · EN · RU` language switcher in the entire app (removed all duplicate switchers from Text Mode, Image Mode, Play Together, Lobby, Multiplayer Game, Friends, Leaderboard, UserProfileModal, and Settings).
   - Created `LandingPage.tsx` (asymmetric hero with overlapping archival Clue Dossier + 4-frame Contact Sheet widget, 4-column hairline feature index, minimal footer) and redesigned `AuthView`/`AuthModal` with "Back to Home", `?lobby=CODE` preservation, and 100% `uk`/`en`/`ru` localization.
 
+- [x] Phase 2 UI Redesign — Archivist Chat & 35mm Contact Sheet Dossier (`feat/redesign-phase2-game-modes`):
+  - Upgraded `AnimeAutocompleteInput` with `dropdownDirection="up"` and `onSubmitSelection` support for upward-opening chat/dock menus without layout clipping.
+  - Redesigned `SoloGameTest.tsx` into a centered full-viewport "Archivist Chat" stream with fixed status header (`ARCHIVIST // AI CLUES`, step counter, streak, New Round), left clue bubbles, 3-dot typing indicator, right outgoing guess bubbles with cover thumbnails and inline wrong/correct feedback, inline round-end Archival Verdict card, and fixed bottom composer.
+  - Redesigned `ImageGameTest.tsx` into a single-screen "35mm Contact Sheet / Character Dossier" with segmented category tabs, Focal Inspection Stage (archival frame tag + prev/next frame navigation), 4-frame contact sheet with architectural diagonal hatch & click-to-reveal shortcut + round-end character captions, attempt chips, and inline Verdict Banner — 100% localized in `uk`/`en`/`ru`.
+
 ## Tasks In Progress
-- [ ] Phase 4: Telegram-chat styled game UI polish.
+- [ ] Phase 3 UI Redesign: Multiplayer, Leaderboard, Friends, Profile & Settings editorial pass.
 
 ## Known Issues / Tech Debt
 - Ensure valid `GROQ_API_KEY` (and optional `GEMINI_API_KEY`) are set in `backend/.env` for live LLM clue generation.
