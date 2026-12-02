@@ -20,8 +20,11 @@ export interface AnimeSearchResultItem {
 interface AnimeAutocompleteInputProps {
   onSelect?: (anime: AnimeSearchResultItem) => void;
   onClear?: () => void;
+  onSubmitSelection?: () => void;
   placeholder?: string;
   disabled?: boolean;
+  dropdownDirection?: 'down' | 'up';
+  inputId?: string;
 }
 
 /**
@@ -108,11 +111,16 @@ function resolveDisplayTitles(
 export function AnimeAutocompleteInput({
   onSelect,
   onClear,
+  onSubmitSelection,
   placeholder,
   disabled = false,
+  dropdownDirection = 'down',
+  inputId,
 }: AnimeAutocompleteInputProps) {
   const { lang, t } = useLanguage();
-  const listboxId = useId();
+  const generatedId = useId();
+  const listboxId = `${generatedId}-listbox`;
+  const resolvedInputId = inputId ?? `${generatedId}-input`;
   const containerRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const skipNextSearchRef = useRef(false);
@@ -262,6 +270,9 @@ export function AnimeAutocompleteInput({
         if (target) {
           handleSelect(target);
         }
+      } else if (selectedAnime && onSubmitSelection) {
+        event.preventDefault();
+        onSubmitSelection();
       }
     } else if (event.key === 'Escape') {
       if (isOpen) {
@@ -287,16 +298,19 @@ export function AnimeAutocompleteInput({
   };
 
   return (
-    <div className="autocomplete-container" ref={containerRef}>
+    <div
+      className={`autocomplete-container ${dropdownDirection === 'up' ? 'direction-up' : 'direction-down'}`}
+      ref={containerRef}
+    >
       <div className="search-box">
         {isLoading ? (
-          <Loader2 size={18} className="spin-icon" />
+          <Loader2 size={16} strokeWidth={1.75} className="spin-icon" />
         ) : (
-          <Search size={18} />
+          <Search size={16} strokeWidth={1.75} />
         )}
         <input
           ref={inputRef}
-          id="anime-search"
+          id={resolvedInputId}
           type="text"
           role="combobox"
           aria-expanded={isOpen}
@@ -324,15 +338,17 @@ export function AnimeAutocompleteInput({
             type="button"
             className="autocomplete-clear-btn"
             onClick={clearInput}
-            aria-label="Clear search query"
+            aria-label={t.imgSearchClearAria}
           >
-            <X size={15} />
+            <X size={15} strokeWidth={1.75} />
           </button>
         )}
       </div>
 
       {isOpen && query.trim().length >= 2 && (
-        <div className="autocomplete-dropdown">
+        <div
+          className={`autocomplete-dropdown ${dropdownDirection === 'up' ? 'dropdown-up' : 'dropdown-down'}`}
+        >
           {results.length > 0 ? (
             <>
               <ul
