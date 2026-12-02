@@ -4,7 +4,7 @@ tags:
   - auth
   - security
   - contract
-  - anime-guesser
+  - guessu
 ---
 
 # API Contract — Authentication & Sessions
@@ -13,7 +13,7 @@ tags:
 
 ## 1. Security & Cookie Architecture
 
-Authentication in **Anime Guesser** uses a dual-token **JWT + Redis Session** strategy designed for zero client-side token exposure:
+Authentication in **Guessu** uses a dual-token **JWT + Redis Session** strategy designed for zero client-side token exposure:
 
 - **No Token Leakage in JSON or `localStorage`:** Both `access_token` and `refresh_token` are delivered exclusively via `HttpOnly`, `SameSite=Strict` cookies (`Secure=true` in production).
 - **Short-Lived Access Token (`access_token`):**
@@ -275,7 +275,7 @@ Verifies the 6-digit password reset OTP (`otp:reset:<email>`), hashes `newPasswo
   - `SMTP_SECURE` (`true` for 465, `false` for 587)
   - `SMTP_USER`
   - `SMTP_PASS`
-  - `SMTP_FROM` (e.g. `"Anime Guesser <no-reply@animeguesser.local>"`)
+  - `SMTP_FROM` (e.g. `"Guessu <no-reply@guessu.local>"`)
   - `OTP_HASH_SECRET`
 
 ---

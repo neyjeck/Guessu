@@ -425,6 +425,7 @@ export interface TranslationDictionary {
   profileDossierKicker: string;
   profileRankLabel: string;
   profileRatingShort: string;
+  profileTierLabel: string;
   profileEditIdentityTitle: string;
   settingsKicker: string;
   profileErrNicknameLength: string;
@@ -439,7 +440,7 @@ export interface TranslationDictionary {
 
 const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
   uk: {
-    brandTitle: 'ATERU',
+    brandTitle: 'Guessu',
     navPlay: 'Тексти',
     navImageMode: 'Фото-досьє',
     navProfile: 'Профіль',
@@ -860,6 +861,7 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     profileDossierKicker: 'ДОСЬЄ ГРАВЦЯ',
     profileRankLabel: 'РАНГ',
     profileRatingShort: 'РЕЙТИНГ',
+    profileTierLabel: 'ЛІГА',
     profileEditIdentityTitle: 'ІДЕНТИЧНІСТЬ ТА БІО',
     settingsKicker: 'СИСТЕМА // КОНФІГУРАЦІЯ',
     profileErrNicknameLength: 'Нікнейм має містити від 3 до 24 символів.',
@@ -872,7 +874,7 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     profileSearchCharKicker: 'ANILIST // ПОШУК ПЕРСОНАЖА',
   },
   en: {
-    brandTitle: 'ATERU',
+    brandTitle: 'Guessu',
     navPlay: 'Text Mode',
     navImageMode: 'Image Mode',
     navProfile: 'Profile',
@@ -1295,6 +1297,7 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     profileDossierKicker: 'PLAYER DOSSIER',
     profileRankLabel: 'RANK',
     profileRatingShort: 'RATING',
+    profileTierLabel: 'TIER',
     profileEditIdentityTitle: 'IDENTITY & BIO',
     settingsKicker: 'SYSTEM // PREFERENCES',
     profileErrNicknameLength: 'Nickname must be between 3 and 24 characters.',
@@ -1307,7 +1310,7 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     profileSearchCharKicker: 'ANILIST // CHARACTER SEARCH',
   },
   ru: {
-    brandTitle: 'ATERU',
+    brandTitle: 'Guessu',
     navPlay: 'Тексты',
     navImageMode: 'Фото-досье',
     navProfile: 'Профиль',
@@ -1728,6 +1731,7 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     profileDossierKicker: 'ДОСЬЕ ИГРОКА',
     profileRankLabel: 'РАНГ',
     profileRatingShort: 'РЕЙТИНГ',
+    profileTierLabel: 'ЛИГА',
     profileEditIdentityTitle: 'ПРОФИЛЬ И БИО',
     settingsKicker: 'СИСТЕМА // НАСТРОЙКИ',
     profileErrNicknameLength: 'Никнейм должен содержать от 3 до 24 символов.',

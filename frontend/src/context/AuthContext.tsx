@@ -43,7 +43,6 @@ export interface AuthUser {
   favoriteCharacters: FavoriteCharacterItem[];
   theme: AppTheme;
   profileTheme: string;
-  badgeTitle: string;
   isPublicProfile: boolean;
   showStats: boolean;
   showFavorites: boolean;

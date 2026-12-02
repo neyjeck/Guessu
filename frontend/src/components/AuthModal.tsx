@@ -369,7 +369,11 @@ export function AuthDossierCard({
     <div className="auth-modal">
       <div className="auth-modal-header">
         <div>
-          <div className="auth-dossier-kicker">{kickerText}</div>
+          <div className="auth-brand-wordmark-row">
+            <span className="editorial-brand-mark" aria-hidden="true" />
+            <span className="auth-brand-wordmark">{t.brandTitle}</span>
+            <span className="auth-dossier-kicker">{kickerText}</span>
+          </div>
           <div className="auth-modal-brand">
             <ShieldCheck size={19} strokeWidth={1.75} />
             <h2 id="auth-modal-title">{modalTitle}</h2>
