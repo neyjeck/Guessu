@@ -3,42 +3,15 @@ import {
   Check,
   CheckCircle2,
   Eye,
-  Globe,
   Palette,
   Shield,
 } from 'lucide-react';
 import { AppTheme, useAuth } from '../context/AuthContext';
-import { AppLanguage, useLanguage } from '../context/LanguageContext';
-
-const LANGUAGE_CHOICES: Array<{
-  code: AppLanguage;
-  badge: string;
-  title: string;
-  native: string;
-}> = [
-  {
-    code: 'uk',
-    badge: 'UA',
-    title: 'Українська (UA)',
-    native: 'Інтерфейс та ШІ-підказки українською',
-  },
-  {
-    code: 'en',
-    badge: 'EN',
-    title: 'English (EN)',
-    native: 'Interface & AI clues in English',
-  },
-  {
-    code: 'ru',
-    badge: 'RU',
-    title: 'Русский (RU)',
-    native: 'Интерфейс и ИИ-подсказки на русском',
-  },
-];
+import { useLanguage } from '../context/LanguageContext';
 
 export function SettingsPage() {
   const { user, theme, setTheme, updateProfile } = useAuth();
-  const { lang, setLang, t } = useLanguage();
+  const { t } = useLanguage();
 
   const [isPublicProfile, setIsPublicProfile] = useState(
     user?.isPublicProfile ?? true,
@@ -75,14 +48,6 @@ export function SettingsPage() {
       }
     };
   }, []);
-
-  const handleLanguageSelect = (code: AppLanguage) => {
-    setLang(code);
-    if (user) {
-      void updateProfile({ lang: code }).catch(() => undefined);
-    }
-    triggerToast(t.settingsSavedToast);
-  };
 
   const handleThemeSelect = async (nextTheme: AppTheme) => {
     await setTheme(nextTheme, true);
@@ -124,37 +89,37 @@ export function SettingsPage() {
       id: 'midnight',
       name: t.themeMidnightName,
       desc: t.themeMidnightDesc,
-      bgPreview: '#0b0f19',
-      surfacePreview: '#111827',
-      accentPreview: '#a855f7',
-      textPreview: '#f3f4f6',
+      bgPreview: '#0E0E0D',
+      surfacePreview: '#161614',
+      accentPreview: '#E03E2D',
+      textPreview: '#F2EFE9',
     },
     {
       id: 'obsidian',
       name: t.themeObsidianName,
       desc: t.themeObsidianDesc,
-      bgPreview: '#121316',
-      surfacePreview: '#1a1c20',
-      accentPreview: '#8b5cf6',
-      textPreview: '#eceef2',
+      bgPreview: '#111110',
+      surfacePreview: '#191917',
+      accentPreview: '#E03E2D',
+      textPreview: '#F2EFE9',
     },
     {
       id: 'sakura-dusk',
       name: t.themeSakuraName,
       desc: t.themeSakuraDesc,
-      bgPreview: '#160f1d',
-      surfacePreview: '#21172b',
-      accentPreview: '#d946ef',
-      textPreview: '#f5eefc',
+      bgPreview: '#141110',
+      surfacePreview: '#1C1816',
+      accentPreview: '#E03E2D',
+      textPreview: '#F3EEE8',
     },
     {
       id: 'warm-parchment',
       name: t.themeParchmentName,
       desc: t.themeParchmentDesc,
-      bgPreview: '#E6E1D6',
-      surfacePreview: '#DDD7C9',
-      accentPreview: '#6d28d9',
-      textPreview: '#1f2421',
+      bgPreview: '#ECE7DC',
+      surfacePreview: '#E2DCD0',
+      accentPreview: '#C93222',
+      textPreview: '#1A1917',
     },
   ];
 
@@ -176,47 +141,7 @@ export function SettingsPage() {
         <p>{t.settingsSubtitle}</p>
       </div>
 
-      {/* 1. Language Selector */}
-      <section className="profile-section-card">
-        <div className="profile-section-header">
-          <div>
-            <h3>
-              <Globe size={19} /> {t.settingsLangSectionTitle}
-            </h3>
-            <p className="section-subcaption">{t.settingsLangSectionDesc}</p>
-          </div>
-        </div>
-
-        <div className="settings-lang-grid">
-          {LANGUAGE_CHOICES.map((option) => {
-            const isSelected = lang === option.code;
-            return (
-              <button
-                key={option.code}
-                type="button"
-                className={`settings-choice-card ${isSelected ? 'active' : ''}`}
-                onClick={() => handleLanguageSelect(option.code)}
-                aria-pressed={isSelected}
-              >
-                <div className="settings-choice-top">
-                  <span className="lang-code-pill">{option.badge}</span>
-                  {isSelected && (
-                    <span className="choice-active-check">
-                      <Check size={15} />
-                    </span>
-                  )}
-                </div>
-                <strong className="settings-choice-title">
-                  {option.title}
-                </strong>
-                <span className="settings-choice-desc">{option.native}</span>
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* 2. Appearance / Background Theme */}
+      {/* 1. Appearance / Background Theme */}
       <section className="profile-section-card">
         <div className="profile-section-header">
           <div>

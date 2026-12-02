@@ -14,7 +14,6 @@ import {
   X,
 } from 'lucide-react';
 import { apiClient } from '../api/client';
-import { GameLanguageSwitcher } from './GameLanguageSwitcher';
 import { useLanguage } from '../context/LanguageContext';
 import { useMultiplayer } from '../context/MultiplayerContext';
 
@@ -205,7 +204,6 @@ export function FriendsMenu({
             <h2 id="friends-modal-title">{t.friendsTitle}</h2>
           </div>
           <div className="modal-header-actions">
-            <GameLanguageSwitcher />
             <button
               type="button"
               className="modal-close-btn"

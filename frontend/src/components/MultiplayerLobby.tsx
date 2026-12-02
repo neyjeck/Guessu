@@ -16,7 +16,6 @@ import {
   UserX,
   Users,
 } from 'lucide-react';
-import { GameLanguageSwitcher } from './GameLanguageSwitcher';
 import { mapMultiplayerError } from './PlayTogetherModal';
 import { useAuth } from '../context/AuthContext';
 import { AppLanguage, useLanguage } from '../context/LanguageContext';
@@ -162,8 +161,6 @@ export function MultiplayerLobby({
         </div>
 
         <div className="mp-lobby-header-actions">
-          <GameLanguageSwitcher />
-
           <div className="mp-invite-popover-anchor">
             <button
               type="button"

@@ -16,6 +16,7 @@ Welcome to the Obsidian knowledge base for **Anime Guesser**, a competitive full
 - [[ARCHITECTURE]] — System design, NestJS modular monolith structure, Prisma data model, `pg_trgm` fuzzy search, and zero-leakage anti-cheat design.
 - [[API_CONTRACT]] — Authentication & session endpoints (`/api/auth/*`), `HttpOnly` cookie flow, and Redis token rotation contract.
 - [[BACKLOG]] — Phased development roadmap (Phases 1 through 5).
+- [[DESIGN_SYSTEM]] — Tokyo Editorial / Archival Dossier color tokens, typography, layout geometry, and anti-slop rules.
 - [[GIT_WORKFLOW]] — Git branching model (`main`, `dev`, `feat/*`, `fix/*`), CI pipeline, and Conventional Commits rules.
 
 ## Repository Map

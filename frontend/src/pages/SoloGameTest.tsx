@@ -18,7 +18,6 @@ import {
   AnimeAutocompleteInput,
   AnimeSearchResultItem,
 } from '../components/AnimeAutocompleteInput';
-import { GameLanguageSwitcher } from '../components/GameLanguageSwitcher';
 import { useAuth } from '../context/AuthContext';
 import { AppLanguage, useLanguage } from '../context/LanguageContext';
 import { formatRatingDelta } from '../utils/rating';
@@ -245,13 +244,15 @@ export function SoloGameTest({ onStatsUpdate }: SoloGameTestProps) {
     <div className="solo-test-bench">
       <div className="game-mode-toolbar">
         <div className="game-mode-title">
-          <Sparkles size={17} />
+          <Sparkles size={16} strokeWidth={1.75} />
           <span>{t.modeAiClues}</span>
         </div>
-        <GameLanguageSwitcher
-          disabled={isStarting}
-          isLoading={isSwitchingLang}
-        />
+        {isSwitchingLang && (
+          <span className="lang-sync-indicator" role="status" aria-live="polite">
+            <Loader2 size={14} className="spin-icon" />
+            <span>{t.switchingClueLang}</span>
+          </span>
+        )}
       </div>
 
       {errorMessage && (
