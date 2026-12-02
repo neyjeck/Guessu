@@ -6,6 +6,11 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { FriendshipStatus, Prisma, User } from '@prisma/client';
+import {
+  getRatingTier,
+  RatingService,
+  RatingTier,
+} from '../leaderboard/rating.service';
 import { PresenceService } from '../presence/presence.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
@@ -37,6 +42,9 @@ export interface UserPublicProfileView {
   avatarUrl: string | null;
   bio: string | null;
   badgeTitle: string;
+  rating: number;
+  rank: number;
+  tier: RatingTier;
   createdAt: Date;
   isOnline: boolean;
   friendshipStatus: ProfileFriendshipStatus;
@@ -46,6 +54,8 @@ export interface UserPublicProfileView {
   showFavorites: boolean;
   stats: {
     rating: number;
+    rank: number;
+    tier: RatingTier;
     currentStreak: number;
     maxStreak: number;
     gamesPlayed: number;
@@ -55,11 +65,56 @@ export interface UserPublicProfileView {
   favoriteCharacters: FavoriteCharacterItem[];
 }
 
+const SAFE_ME_SELECT = {
+  id: true,
+  username: true,
+  email: true,
+  isEmailVerified: true,
+  role: true,
+  avatarUrl: true,
+  bio: true,
+  favoriteAnime: true,
+  favoriteCharacters: true,
+  theme: true,
+  profileTheme: true,
+  badgeTitle: true,
+  isPublicProfile: true,
+  showStats: true,
+  showFavorites: true,
+  gamesPlayed: true,
+  gamesWon: true,
+  rating: true,
+  currentStreak: true,
+  maxStreak: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
+
+const SAFE_PUBLIC_PROFILE_SELECT = {
+  id: true,
+  username: true,
+  avatarUrl: true,
+  bio: true,
+  favoriteAnime: true,
+  favoriteCharacters: true,
+  badgeTitle: true,
+  isPublicProfile: true,
+  showStats: true,
+  showFavorites: true,
+  gamesPlayed: true,
+  gamesWon: true,
+  rating: true,
+  currentStreak: true,
+  maxStreak: true,
+  createdAt: true,
+} as const;
+
 @Injectable()
 export class UsersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly presenceService: PresenceService,
+    private readonly ratingService: RatingService,
   ) {}
 
   async findById(id: string): Promise<User> {
@@ -68,6 +123,23 @@ export class UsersService {
       throw new NotFoundException(`User with ID "${id}" not found`);
     }
     return user;
+  }
+
+  async findMeWithRank(id: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id },
+      select: SAFE_ME_SELECT,
+    });
+    if (!user) {
+      throw new NotFoundException(`User with ID "${id}" not found`);
+    }
+    const rank = await this.ratingService.getGlobalRankForRating(user.rating);
+    const tier = getRatingTier(user.rating);
+    return {
+      ...user,
+      rank,
+      tier,
+    };
   }
 
   async findPublicProfileById(id: string, requesterId?: string): Promise<User> {
@@ -96,31 +168,41 @@ export class UsersService {
     targetUserId: string,
     requesterId?: string,
   ): Promise<UserPublicProfileView> {
-    const user = await this.findById(targetUserId);
+    const user = await this.prisma.user.findUnique({
+      where: { id: targetUserId },
+      select: SAFE_PUBLIC_PROFILE_SELECT,
+    });
+    if (!user) {
+      throw new NotFoundException(`User with ID "${targetUserId}" not found`);
+    }
+
     const isSelf = Boolean(requesterId && requesterId === user.id);
+    const [rank, rel] = await Promise.all([
+      this.ratingService.getGlobalRankForRating(user.rating),
+      requesterId && !isSelf
+        ? this.prisma.friendship.findFirst({
+            where: {
+              OR: [
+                { requesterId, addresseeId: user.id },
+                { requesterId: user.id, addresseeId: requesterId },
+              ],
+            },
+          })
+        : Promise.resolve(null),
+    ]);
+    const tier = getRatingTier(user.rating);
 
     let friendshipStatus: ProfileFriendshipStatus = isSelf ? 'SELF' : 'NONE';
     let friendRequestId: string | null = null;
 
-    if (requesterId && !isSelf) {
-      const rel = await this.prisma.friendship.findFirst({
-        where: {
-          OR: [
-            { requesterId, addresseeId: user.id },
-            { requesterId: user.id, addresseeId: requesterId },
-          ],
-        },
-      });
-
-      if (rel) {
-        friendRequestId = rel.id;
-        if (rel.status === FriendshipStatus.ACCEPTED) {
-          friendshipStatus = 'ACCEPTED';
-        } else if (rel.requesterId === requesterId) {
-          friendshipStatus = 'PENDING_OUTGOING';
-        } else {
-          friendshipStatus = 'PENDING_INCOMING';
-        }
+    if (rel) {
+      friendRequestId = rel.id;
+      if (rel.status === FriendshipStatus.ACCEPTED) {
+        friendshipStatus = 'ACCEPTED';
+      } else if (rel.requesterId === requesterId) {
+        friendshipStatus = 'PENDING_OUTGOING';
+      } else {
+        friendshipStatus = 'PENDING_INCOMING';
       }
     }
 
@@ -134,6 +216,9 @@ export class UsersService {
         avatarUrl: user.avatarUrl,
         bio: null,
         badgeTitle: user.badgeTitle,
+        rating: user.rating,
+        rank,
+        tier,
         createdAt: user.createdAt,
         isOnline,
         friendshipStatus,
@@ -200,6 +285,9 @@ export class UsersService {
       avatarUrl: user.avatarUrl,
       bio: user.bio ?? null,
       badgeTitle: user.badgeTitle,
+      rating: user.rating,
+      rank,
+      tier,
       createdAt: user.createdAt,
       isOnline,
       friendshipStatus,
@@ -210,6 +298,8 @@ export class UsersService {
       stats: canViewStats
         ? {
             rating: user.rating,
+            rank,
+            tier,
             currentStreak: user.currentStreak,
             maxStreak: user.maxStreak,
             gamesPlayed: user.gamesPlayed,
@@ -358,18 +448,30 @@ export class UsersService {
       data.badgeTitle = dto.badgeTitle;
     }
 
-    return this.prisma.user.update({
+    const updated = await this.prisma.user.update({
       where: { id },
       data,
     });
+
+    if (
+      data.username !== undefined ||
+      data.avatarUrl !== undefined ||
+      data.badgeTitle !== undefined
+    ) {
+      await this.ratingService.invalidateGlobalLeaderboardCache();
+    }
+
+    return updated;
   }
 
   async updateAvatarUrl(id: string, avatarUrl: string): Promise<User> {
     await this.findById(id);
-    return this.prisma.user.update({
+    const updated = await this.prisma.user.update({
       where: { id },
       data: { avatarUrl },
     });
+    await this.ratingService.invalidateGlobalLeaderboardCache();
+    return updated;
   }
 
   async updateCustomization(
@@ -384,20 +486,7 @@ export class UsersService {
     won: boolean,
     ratingDelta: number,
   ): Promise<User> {
-    const user = await this.findById(id);
-    const nextStreak = won ? user.currentStreak + 1 : 0;
-    const nextMaxStreak = Math.max(user.maxStreak, nextStreak);
-    const nextRating = Math.max(100, user.rating + ratingDelta);
-
-    return this.prisma.user.update({
-      where: { id },
-      data: {
-        rating: nextRating,
-        currentStreak: nextStreak,
-        maxStreak: nextMaxStreak,
-        gamesPlayed: { increment: 1 },
-        ...(won ? { gamesWon: { increment: 1 } } : {}),
-      },
-    });
+    await this.ratingService.applySoloOutcome(id, won, ratingDelta);
+    return this.findById(id);
   }
 }

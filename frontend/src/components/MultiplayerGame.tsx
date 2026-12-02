@@ -12,6 +12,8 @@ import {
   RotateCcw,
   SkipForward,
   Sparkles,
+  TrendingDown,
+  TrendingUp,
   Trophy,
   User as UserIcon,
   XCircle,
@@ -29,6 +31,7 @@ import {
   useMultiplayer,
 } from '../context/MultiplayerContext';
 import type { ImageDifficultyTier } from '../pages/ImageGameTest';
+import { formatRatingDelta } from '../utils/rating';
 
 interface MultiplayerGameProps {
   onViewProfile: (userId: string) => void;
@@ -221,13 +224,43 @@ export function MultiplayerGame({
                     </span>
                   </div>
                 </button>
-                <div className="mp-standing-score">
-                  <strong>{player.score}</strong>
-                  <span>{t.mpPtsShort}</span>
+                <div className="mp-standing-right">
+                  {typeof player.ratingDelta === 'number' &&
+                    sortedPlayers.length >= 2 && (
+                      <span
+                        className={`rating-delta-badge compact ${
+                          player.ratingDelta > 0
+                            ? 'positive'
+                            : player.ratingDelta < 0
+                              ? 'negative'
+                              : 'neutral'
+                        }`}
+                        title={
+                          typeof player.newRating === 'number'
+                            ? `${t.ratingDeltaLabel}: ${player.newRating}`
+                            : undefined
+                        }
+                      >
+                        {player.ratingDelta > 0 ? (
+                          <TrendingUp size={13} />
+                        ) : player.ratingDelta < 0 ? (
+                          <TrendingDown size={13} />
+                        ) : null}
+                        <span>{formatRatingDelta(player.ratingDelta)}</span>
+                      </span>
+                    )}
+                  <div className="mp-standing-score">
+                    <strong>{player.score}</strong>
+                    <span>{t.mpPtsShort}</span>
+                  </div>
                 </div>
               </div>
             ))}
           </div>
+
+          {sortedPlayers.length < 2 && (
+            <p className="mp-solo-rating-note">{t.ratingUnchangedSoloLobby}</p>
+          )}
 
           <div className="mp-podium-actions">
             {isHost ? (

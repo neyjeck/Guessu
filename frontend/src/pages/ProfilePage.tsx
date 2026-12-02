@@ -12,6 +12,7 @@ import {
   Plus,
   Save,
   Search,
+  Shield,
   Sparkles,
   Trash2,
   Trophy,
@@ -28,6 +29,7 @@ import {
   useAuth,
 } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
+import { getRatingTier, getTierLabel } from '../utils/rating';
 
 interface CharacterSearchResultItem {
   id: number;
@@ -198,6 +200,7 @@ export function ProfilePage() {
   const gamesWon = user.gamesWon ?? 0;
   const winRate =
     gamesPlayed > 0 ? Math.round((gamesWon / gamesPlayed) * 100) : 0;
+  const userTier = user.tier ?? getRatingTier(user.rating);
 
   const extractErrorMessage = (err: unknown, fallback: string): string => {
     const raw = (err as { response?: { data?: { message?: string | string[] } } })
@@ -477,10 +480,23 @@ export function ProfilePage() {
               <h2>{t.profileTitle}</h2>
               <p className="profile-subtitle">{t.profileSubtitle}</p>
             </div>
-            <span className="profile-badge-chip">
-              <Sparkles size={14} />
-              {user.badgeTitle}
-            </span>
+            <div className="profile-rank-badges-row">
+              <span
+                className={`rating-tier-badge tier-${userTier.toLowerCase()}`}
+              >
+                <Shield size={13} />
+                {getTierLabel(userTier, t)} • {user.rating}
+              </span>
+              {typeof user.rank === 'number' && (
+                <span className="profile-global-rank-chip">
+                  <Trophy size={13} /> #{user.rank}
+                </span>
+              )}
+              <span className="profile-badge-chip">
+                <Sparkles size={14} />
+                {user.badgeTitle}
+              </span>
+            </div>
           </div>
 
           <div className="form-field">
@@ -550,7 +566,12 @@ export function ProfilePage() {
             </div>
             <div className="stat-metric-body">
               <span className="stat-metric-label">{t.statRating}</span>
-              <strong className="stat-metric-value">{user.rating}</strong>
+              <strong className="stat-metric-value">
+                {user.rating}{' '}
+                {typeof user.rank === 'number' && (
+                  <small className="stat-metric-sub">#{user.rank}</small>
+                )}
+              </strong>
             </div>
           </div>
 

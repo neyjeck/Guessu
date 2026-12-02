@@ -1,12 +1,13 @@
 import { Module } from '@nestjs/common';
 import { AnimeModule } from '../anime/anime.module';
+import { LeaderboardModule } from '../leaderboard/leaderboard.module';
 import { UsersModule } from '../users/users.module';
 import { ImageGameController } from './image-game.controller';
 import { ImageGameService } from './image-game.service';
 import { ImageSourceService } from './image-source.service';
 
 @Module({
-  imports: [UsersModule, AnimeModule],
+  imports: [UsersModule, AnimeModule, LeaderboardModule],
   controllers: [ImageGameController],
   providers: [ImageSourceService, ImageGameService],
   exports: [ImageGameService, ImageSourceService],

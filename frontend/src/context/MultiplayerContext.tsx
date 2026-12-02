@@ -41,6 +41,8 @@ export interface MultiplayerPlayer {
   score: number;
   roundsWon: number;
   connected: boolean;
+  ratingDelta?: number;
+  newRating?: number;
 }
 
 export interface MultiplayerRoundWinner {
@@ -243,7 +245,7 @@ const MultiplayerContext = createContext<MultiplayerContextValue | undefined>(
 );
 
 export function MultiplayerProvider({ children }: { children: ReactNode }) {
-  const { user } = useAuth();
+  const { user, refreshProfile } = useAuth();
   const socketRef = useRef<Socket | null>(null);
   const lastRoundTokenRef = useRef<string | null>(null);
   const refreshedOnceRef = useRef(false);
@@ -386,6 +388,10 @@ export function MultiplayerProvider({ children }: { children: ReactNode }) {
       setWrongGuesses([]);
     });
 
+    socket.on('lobby:game-finished', () => {
+      void refreshProfile();
+    });
+
     socket.on(
       'lobby:next-step-votes',
       (payload: { count: number; required: number; voterIds: string[] }) => {
@@ -470,7 +476,7 @@ export function MultiplayerProvider({ children }: { children: ReactNode }) {
       }
       setIsConnected(false);
     };
-  }, [user, refreshFriends]);
+  }, [user, refreshFriends, refreshProfile]);
 
   const emitWithAck = useCallback(
     (event: string, payload?: unknown): Promise<SocketAckResponse> => {

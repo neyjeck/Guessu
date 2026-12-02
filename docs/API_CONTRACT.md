@@ -429,19 +429,19 @@ Submits an anime guess (`{ "animeId": "1" }`) or skips to the next clue (`{ "ski
     "skip": false
   }
   ```
-- **Scoring & Streak Rules:**
+- **Scoring, Rating & Streak Rules:**
   - **Correct Guess (`guessedAnime.id === targetAnime.id` OR `guessedAnime.rootAnilistId === targetAnime.anilistId` — forgiving franchise matching):**
     - Marks round `'WON'`.
-    - Points by `unlockedStep`: steps `1–2` = `+30`, steps `3–4` = `+20`, steps `5–6` = `+10`.
-    - Increments `currentStreak` (`+1`), updates `maxStreak` if beaten, adds `earnedPoints` to `rating` in PostgreSQL, and reveals `answer` and `allClues`.
+    - Rating delta by `unlockedStep`: Step 1 = `+25`, Step 2 = `+20`, Step 3 = `+16`, Step 4 = `+12`, Step 5 = `+9`, Step 6 = `+6`.
+    - Atomically increments `currentStreak` (`+1`), updates `maxStreak` if beaten, adds `ratingDelta` to `rating` in PostgreSQL (clamped `>= 0`), invalidates Redis `leaderboard:global:top100`, and returns `ratingDelta`, `newRating`, `answer`, and `allClues`.
   - **Wrong Guess or Skip (`unlockedStep < 6`):**
     - Does **not** reset `currentStreak`; increments `unlockedStep` by `1` and returns `unlockedClues` (`1..unlockedStep`) and updated `guesses`.
   - **Wrong Guess or Skip on Final Step (`unlockedStep === 6`):**
-    - Marks round `'LOST'`, resets `currentStreak` to `0` in PostgreSQL, and reveals `answer` and `allClues`.
+    - Marks round `'LOST'`, applies `ratingDelta = -10` (clamped `>= 0`), resets `currentStreak` to `0` in PostgreSQL, invalidates Redis `leaderboard:global:top100`, and returns `ratingDelta`, `newRating`, `answer`, and `allClues`.
 
 ### `POST /api/game/give-up`
 
-Immediately marks the active round as `'LOST'`, increments `gamesPlayed` (`+1`) and resets the user's `currentStreak` to `0` in PostgreSQL, and returns `{ status: 'LOST', userStats, answer, allClues }`.
+Immediately marks the active round as `'LOST'`, atomically applies `ratingDelta = -10` (clamped `>= 0`), increments `gamesPlayed` (`+1`), resets `currentStreak` to `0` in PostgreSQL, invalidates Redis `leaderboard:global:top100`, and returns `{ status: 'LOST', ratingDelta, newRating, userStats, answer, allClues }`.
 
 ### `POST /api/game/language`
 
@@ -453,7 +453,7 @@ Refreshes the active solo round's clues and guess titles in the newly selected l
 
 ### `GET /api/users/me`
 
-Returns the authenticated user's full profile, game statistics (`rating`, `currentStreak`, `maxStreak`, `gamesPlayed`, `gamesWon`), `favoriteAnime` (up to 5 slots), `favoriteCharacters` (up to 5 slots), `theme`, and privacy controls (`isPublicProfile`, `showStats`, `showFavorites`). Protected by `JwtAuthGuard`.
+Returns the authenticated user's full profile (explicit Prisma `select`, never selecting `passwordHash` or `googleId`), live global `rank` and `tier`, game statistics (`rating`, `currentStreak`, `maxStreak`, `gamesPlayed`, `gamesWon`), `favoriteAnime` (up to 5 slots), `favoriteCharacters` (up to 5 slots), `theme`, and privacy controls (`isPublicProfile`, `showStats`, `showFavorites`). Protected by `JwtAuthGuard`.
 
 ### `PATCH /api/users/me`
 
@@ -551,13 +551,13 @@ Protected by `JwtAuthGuard`. Increments `currentStep` (up to `4`) and returns th
 ### `POST /api/image-game/guess`
 
 Protected by `JwtAuthGuard`. Submits `{ "animeId": "1" }` using franchise-forgiving matching (`guessedAnime.id === targetAnime.id || guessedAnime.rootAnilistId === targetAnime.anilistId`).
-- **Correct:** Increments `streak`, awards step-scaled rating points (`+40 / +30 / +20 / +10`), updates PostgreSQL stats via `UsersService.recordGameOutcome`, sets `status = 'WON'`, and reveals `answer` plus all 4 `images` with their `label`s.
+- **Correct:** Increments `streak`, awards step-scaled rating (`Step 1 HARD = +25`, `Step 2 MEDIUM_HARD = +18`, `Step 3 MEDIUM = +12`, `Step 4 EASY = +7`) atomically via `RatingService`, sets `status = 'WON'`, and returns `ratingDelta`, `newRating`, `answer`, and all 4 `images` with their `label`s.
 - **Wrong (Steps 1–3):** Automatically unlocks the next image step (`currentStep + 1`).
-- **Wrong (Step 4):** Marks round `'LOST'`, resets `streak` to `0`, updates PostgreSQL stats, and reveals `answer` plus all 4 image `label`s.
+- **Wrong (Step 4):** Marks round `'LOST'`, applies `ratingDelta = -10` (clamped `>= 0`), resets `streak` to `0`, updates PostgreSQL stats atomically, and returns `ratingDelta`, `newRating`, `answer`, and all 4 image `label`s.
 
 ### `POST /api/image-game/surrender`
 
-Protected by `JwtAuthGuard`. Immediately ends the round as `'LOST'`, resets `streak` to `0`, updates PostgreSQL stats, and reveals `answer` plus all 4 image `label`s.
+Protected by `JwtAuthGuard`. Immediately ends the round as `'LOST'`, applies `ratingDelta = -10` (clamped `>= 0`), resets `streak` to `0`, updates PostgreSQL stats atomically, and returns `ratingDelta`, `newRating`, `answer`, and all 4 image `label`s.
 
 ### `GET /api/image-game/media/:roundToken/:step`
 
@@ -598,10 +598,10 @@ Removes an `ACCEPTED` friendship in either direction and emits `friend:updated` 
 
 ### `GET /api/users/:id/profile`
 
-Protected by `OptionalJwtAuthGuard`. Returns public/friend profile view:
-- Always includes: `id`, `nickname`, `avatarUrl`, `badgeTitle`, `createdAt`, `isOnline`, `friendshipStatus` (`'SELF' | 'NONE' | 'PENDING_OUTGOING' | 'PENDING_INCOMING' | 'ACCEPTED'`), `friendRequestId`, `isPrivate`.
+Protected by `OptionalJwtAuthGuard`. Uses an explicit Prisma `select` (never selecting or leaking `email`, `passwordHash`, or `googleId`). Returns public/friend profile view:
+- Always includes: `id`, `nickname`, `avatarUrl`, `badgeTitle`, `rating`, `rank`, `tier`, `createdAt`, `isOnline`, `friendshipStatus` (`'SELF' | 'NONE' | 'PENDING_OUTGOING' | 'PENDING_INCOMING' | 'ACCEPTED'`), `friendRequestId`, `isPrivate`.
 - Privacy enforcement: if `isPublicProfile === false` and requester is neither `SELF` nor an `ACCEPTED` friend, returns `isPrivate: true` with `bio: null`, `stats: null`, `favoriteAnime: []`, `favoriteCharacters: []`.
-- Otherwise returns `bio`, `stats` (if self, friend, or `showStats`), enriched `favoriteAnime` (`{ id, title, titleUk, titleEn, titleRu, titleRomaji, coverUrl }[]`), and `favoriteCharacters` (if self, friend, or `showFavorites`).
+- Otherwise returns `bio`, `stats` (`rating`, `rank`, `tier`, `currentStreak`, `maxStreak`, `gamesPlayed`, `gamesWon` — if self, friend, or `showStats`), enriched `favoriteAnime` (`{ id, title, titleUk, titleEn, titleRu, titleRomaji, coverUrl }[]`), and `favoriteCharacters` (if self, friend, or `showFavorites`).
 
 ---
 
@@ -635,3 +635,78 @@ Real-time Socket.IO namespace: **`/multiplayer`** (authenticated via `socket.han
 ### `GET /api/multiplayer/media/:code/:roundToken/:step`
 
 Anti-spoiler image proxy for multiplayer image rounds (`@SkipThrottle()`). Validates lobby `code` and `roundToken` in Redis, enforces `step <= roundState.currentStep` while `status === 'PLAYING'` (`403 Forbidden` otherwise), fetches the upstream AniList character portrait server-side, and streams it with `Cross-Origin-Resource-Policy: cross-origin`.
+
+---
+
+## 12. Rating System & Top 100 Leaderboard (`LeaderboardModule`)
+
+### Rating Formula (`RatingService`)
+
+All rating mutations execute atomically in PostgreSQL (`GREATEST(0, rating + delta)` so `rating >= 0` is strictly enforced) and immediately invalidate the Redis global leaderboard cache (`leaderboard:global:top100`).
+
+- **Default Rating:** `1000` (`User.rating`, indexed via `@@index([rating(sort: Desc)])`).
+- **Solo Text Clues (`GameService`):** Win Step 1 = `+25`, Step 2 = `+20`, Step 3 = `+16`, Step 4 = `+12`, Step 5 = `+9`, Step 6 = `+6`; Loss / Give up = `-10`.
+- **Solo Image Mode (`ImageGameService`):** Win Step 1 (`HARD`) = `+25`, Step 2 (`MEDIUM_HARD`) = `+18`, Step 3 (`MEDIUM`) = `+12`, Step 4 (`EASY`) = `+7`; Loss / Surrender = `-10`.
+- **Online Multiplayer (`MultiplayerService` on `FINISHED`):** Applied **only** when the finished lobby has at least **2 players** (`ratingAdjusted: true`). Placement deltas:
+  - 1st place: `+35` (`+5` per extra opponent beyond 1, capped at `+55`)
+  - 2nd place (3+ players): `+15`
+  - 3rd place (4+ players): `+5`
+  - Last place: `-10`
+  - Others: `0`
+  - Each player in `lobby:game-finished` and `lobby:state` receives `ratingDelta` and `newRating`.
+- **Rank Tiers:**
+  - `< 1100`: `BRONZE`
+  - `1100–1299`: `SILVER`
+  - `1300–1499`: `GOLD`
+  - `1500–1799`: `PLATINUM`
+  - `1800–2099`: `DIAMOND`
+  - `2100+`: `MASTER`
+
+### `GET /api/leaderboard?scope=global|friends`
+
+Protected by `OptionalJwtAuthGuard` (`scope=friends` requires authentication and returns `401 Unauthorized` for guests). Strictly capped at **Top 100** (`take: 100`), ordered deterministically by `rating DESC`, `maxStreak DESC`, `gamesWon DESC`, `createdAt ASC`, using an explicit Prisma `select` with zero sensitive fields (`email`, `passwordHash`, `googleId`, or tokens are never selected).
+
+- **Global Scope (`scope=global`):** Cached in Redis under `leaderboard:global:top100` (TTL `30s`) with live Socket.IO `isOnline` status overlaid on each request.
+- **Friends Scope (`scope=friends`, JWT required):** Returns the requesting user plus all `ACCEPTED` friends sorted by rating (up to 100) with relative ranks.
+- **Current User Summary (`currentUser`):** When authenticated, always returns the user's exact global rank (`prisma.user.count({ where: { rating: { gt: me.rating } } }) + 1`), `rating`, `tier`, `isInTop100`, and `pointsToTop100` (`null` when inside Top 100, otherwise exact points needed to enter Top 100).
+
+- **Response (`200 OK` — `LeaderboardResponse`):**
+  ```json
+  {
+    "scope": "global",
+    "totalEntries": 100,
+    "entries": [
+      {
+        "rank": 1,
+        "id": "550e8400-e29b-41d4-a716-446655440000",
+        "username": "otaku_detective",
+        "nickname": "otaku_detective",
+        "avatarUrl": "/uploads/avatars/avatar.webp",
+        "profileTheme": "default",
+        "badgeTitle": "Rookie Guesser",
+        "rating": 1840,
+        "tier": "DIAMOND",
+        "currentStreak": 5,
+        "maxStreak": 14,
+        "gamesPlayed": 48,
+        "gamesWon": 39,
+        "winRate": 81,
+        "isOnline": true
+      }
+    ],
+    "currentUser": {
+      "id": "550e8400-e29b-41d4-a716-446655440001",
+      "nickname": "challenger",
+      "avatarUrl": null,
+      "rating": 1025,
+      "rank": 114,
+      "tier": "BRONZE",
+      "maxStreak": 4,
+      "gamesPlayed": 10,
+      "gamesWon": 6,
+      "winRate": 60,
+      "isInTop100": false,
+      "pointsToTop100": 86
+    }
+  }
+  ```

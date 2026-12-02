@@ -32,6 +32,7 @@ import { useAuth } from './context/AuthContext';
 import { useLanguage } from './context/LanguageContext';
 import { useMultiplayer } from './context/MultiplayerContext';
 import { ImageGameTest } from './pages/ImageGameTest';
+import { LeaderboardPage } from './pages/LeaderboardPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SoloGameTest, UserGameStats } from './pages/SoloGameTest';
@@ -40,6 +41,7 @@ export type NavSection =
   | 'play'
   | 'image-game'
   | 'multiplayer'
+  | 'leaderboard'
   | 'profile'
   | 'settings';
 
@@ -196,6 +198,14 @@ export function App() {
             </button>
             <button
               type="button"
+              className={`nav-tab-btn ${activeSection === 'leaderboard' ? 'active' : ''}`}
+              onClick={() => setActiveSection('leaderboard')}
+            >
+              <Trophy size={16} />
+              <span>{t.navLeaderboard}</span>
+            </button>
+            <button
+              type="button"
               className={`nav-tab-btn ${activeSection === 'profile' ? 'active' : ''}`}
               onClick={() => setActiveSection('profile')}
             >
@@ -223,10 +233,14 @@ export function App() {
             <Award size={16} /> {t.bestStreakLabel}:{' '}
             <strong>{displayMaxStreak}</strong>
           </span>
-          <span className="pill">
+          <button
+            type="button"
+            className="pill clickable"
+            onClick={() => setActiveSection('leaderboard')}
+          >
             <Trophy size={16} /> {t.ratingLabel}:{' '}
             <strong>{displayRating}</strong>
-          </span>
+          </button>
 
           {isLoading ? (
             <span className="pill">{t.loading}</span>
@@ -347,6 +361,14 @@ export function App() {
       <main className="arena">
         {/* Settings is accessible to everyone */}
         {activeSection === 'settings' && <SettingsPage />}
+
+        {/* Leaderboard is accessible to everyone (Global Top 100 public, Friends for signed-in users) */}
+        {activeSection === 'leaderboard' && (
+          <LeaderboardPage
+            onViewProfile={(id) => setViewingProfileUserId(id)}
+            onOpenAuth={(tab) => openAuthModal(tab)}
+          />
+        )}
 
         {/* Multiplayer View */}
         {activeSection === 'multiplayer' && user && lobby && (
