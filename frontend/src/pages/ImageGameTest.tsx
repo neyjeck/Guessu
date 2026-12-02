@@ -11,6 +11,8 @@ import {
   Lock,
   Play,
   SkipForward,
+  TrendingDown,
+  TrendingUp,
   XCircle,
 } from 'lucide-react';
 import { apiClient } from '../api/client';
@@ -21,6 +23,7 @@ import {
 import { GameLanguageSwitcher } from '../components/GameLanguageSwitcher';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
+import { formatRatingDelta } from '../utils/rating';
 import { RevealedAnimeAnswer, UserGameStats } from './SoloGameTest';
 
 export type ImageGameCategory = 'characters' | 'female' | 'male';
@@ -52,6 +55,8 @@ export interface ImageGameResponse {
   newImage?: ClientImageItem;
   guesses: ImageGameGuessEntry[];
   earnedPoints?: number;
+  ratingDelta?: number;
+  newRating?: number;
   userStats: UserGameStats;
   answer: RevealedAnimeAnswer | null;
 }
@@ -450,10 +455,33 @@ export function ImageGameTest({ onStatsUpdate }: ImageGameTestProps) {
                         ? `${t.imgWonPrefix} ${gameState.streak}`
                         : t.lostTitle}
                     </h3>
-                    {gameState.status === 'WON' && (
-                      <span className="earned-points-pill">
-                        <Award size={14} /> +{gameState.earnedPoints ?? 0} MMR
-                      </span>
+                    {typeof gameState.ratingDelta === 'number' && (
+                      <div className="rating-delta-row">
+                        <span
+                          className={`rating-delta-badge ${
+                            gameState.ratingDelta > 0
+                              ? 'positive'
+                              : gameState.ratingDelta < 0
+                                ? 'negative'
+                                : 'neutral'
+                          }`}
+                        >
+                          {gameState.ratingDelta >= 0 ? (
+                            <TrendingUp size={14} />
+                          ) : (
+                            <TrendingDown size={14} />
+                          )}
+                          <span>
+                            {t.ratingDeltaLabel}:{' '}
+                            {formatRatingDelta(gameState.ratingDelta)}
+                          </span>
+                        </span>
+                        {typeof gameState.newRating === 'number' && (
+                          <span className="rating-new-total-pill">
+                            <Award size={13} /> {gameState.newRating}
+                          </span>
+                        )}
+                      </div>
                     )}
                   </div>
                 </div>

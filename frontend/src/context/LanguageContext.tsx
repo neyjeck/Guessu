@@ -245,6 +245,38 @@ export interface TranslationDictionary {
   userProfileNoFavorites: string;
   userProfileNoBio: string;
   userProfileLoadError: string;
+  // Leaderboard & Rating System
+  navLeaderboard: string;
+  leaderboardTitle: string;
+  leaderboardSubtitle: string;
+  leaderboardTabGlobal: string;
+  leaderboardTabFriends: string;
+  leaderboardRefreshBtn: string;
+  leaderboardColRank: string;
+  leaderboardColPlayer: string;
+  leaderboardColRating: string;
+  leaderboardColStreak: string;
+  leaderboardColWinRate: string;
+  leaderboardEmptyGlobal: string;
+  leaderboardEmptyFriends: string;
+  leaderboardFriendsAuthTitle: string;
+  leaderboardFriendsAuthDesc: string;
+  leaderboardLoadError: string;
+  leaderboardRetryBtn: string;
+  leaderboardMyRankLabel: string;
+  leaderboardInTop100Badge: string;
+  leaderboardPointsToTop100Prefix: string;
+  leaderboardPointsShort: string;
+  leaderboardWinsShort: string;
+  leaderboardGlobalRankLabel: string;
+  ratingTierBronze: string;
+  ratingTierSilver: string;
+  ratingTierGold: string;
+  ratingTierPlatinum: string;
+  ratingTierDiamond: string;
+  ratingTierMaster: string;
+  ratingDeltaLabel: string;
+  ratingUnchangedSoloLobby: string;
 }
 
 const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
@@ -486,6 +518,37 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     userProfileNoFavorites: 'Поки що порожньо.',
     userProfileNoBio: 'Гравець ще не додав опис.',
     userProfileLoadError: 'Не вдалося завантажити профіль.',
+    navLeaderboard: 'Рейтинг',
+    leaderboardTitle: 'Топ 100 гравців',
+    leaderboardSubtitle: 'Найкращі знавці аніме за живим рейтингом',
+    leaderboardTabGlobal: 'Глобальний Топ 100',
+    leaderboardTabFriends: 'Друзі',
+    leaderboardRefreshBtn: 'Оновити',
+    leaderboardColRank: 'Місце',
+    leaderboardColPlayer: 'Гравець',
+    leaderboardColRating: 'Рейтинг',
+    leaderboardColStreak: 'Макс. серія',
+    leaderboardColWinRate: 'Перемоги',
+    leaderboardEmptyGlobal: 'Таблиця лідерів поки порожня. Зіграйте перший раунд!',
+    leaderboardEmptyFriends: 'Додайте друзів, щоб змагатися за першість у рейтингу!',
+    leaderboardFriendsAuthTitle: 'Увійдіть, щоб бачити рейтинг друзів',
+    leaderboardFriendsAuthDesc: 'Порівнюйте свій рейтинг, серії та відсоток перемог із друзями.',
+    leaderboardLoadError: 'Не вдалося завантажити таблицю лідерів.',
+    leaderboardRetryBtn: 'Спробувати знову',
+    leaderboardMyRankLabel: 'Ваше місце',
+    leaderboardInTop100Badge: 'У Топ 100',
+    leaderboardPointsToTop100Prefix: 'До Топ 100:',
+    leaderboardPointsShort: 'очок',
+    leaderboardWinsShort: 'перемог',
+    leaderboardGlobalRankLabel: 'Глобальний ранг',
+    ratingTierBronze: 'Бронза',
+    ratingTierSilver: 'Срібло',
+    ratingTierGold: 'Золото',
+    ratingTierPlatinum: 'Платина',
+    ratingTierDiamond: 'Діамант',
+    ratingTierMaster: 'Майстер',
+    ratingDeltaLabel: 'Рейтинг',
+    ratingUnchangedSoloLobby: 'Соло-лобі: рейтинг не змінюється (потрібно 2+ гравці)',
   },
   en: {
     brandTitle: 'Anime Guesser',
@@ -725,6 +788,37 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     userProfileNoFavorites: 'Nothing added yet.',
     userProfileNoBio: 'No bio added yet.',
     userProfileLoadError: 'Failed to load player profile.',
+    navLeaderboard: 'Leaderboard',
+    leaderboardTitle: 'Top 100 Leaderboard',
+    leaderboardSubtitle: 'Top anime guessers ranked by live rating',
+    leaderboardTabGlobal: 'Global Top 100',
+    leaderboardTabFriends: 'Friends',
+    leaderboardRefreshBtn: 'Refresh',
+    leaderboardColRank: 'Rank',
+    leaderboardColPlayer: 'Player',
+    leaderboardColRating: 'Rating',
+    leaderboardColStreak: 'Best Streak',
+    leaderboardColWinRate: 'Win Rate',
+    leaderboardEmptyGlobal: 'The leaderboard is empty so far. Play the first round!',
+    leaderboardEmptyFriends: 'Add friends to compete together on the friends leaderboard!',
+    leaderboardFriendsAuthTitle: 'Sign in to view your Friends Leaderboard',
+    leaderboardFriendsAuthDesc: 'Compare your rating, streaks, and win rate with your friends.',
+    leaderboardLoadError: 'Failed to load the leaderboard.',
+    leaderboardRetryBtn: 'Try Again',
+    leaderboardMyRankLabel: 'Your Rank',
+    leaderboardInTop100Badge: 'In Top 100',
+    leaderboardPointsToTop100Prefix: 'To Top 100:',
+    leaderboardPointsShort: 'pts',
+    leaderboardWinsShort: 'wins',
+    leaderboardGlobalRankLabel: 'Global Rank',
+    ratingTierBronze: 'Bronze',
+    ratingTierSilver: 'Silver',
+    ratingTierGold: 'Gold',
+    ratingTierPlatinum: 'Platinum',
+    ratingTierDiamond: 'Diamond',
+    ratingTierMaster: 'Master',
+    ratingDeltaLabel: 'Rating',
+    ratingUnchangedSoloLobby: 'Solo lobby: rating unchanged (2+ players required)',
   },
   ru: {
     brandTitle: 'Anime Guesser',
@@ -964,6 +1058,37 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     userProfileNoFavorites: 'Пока пусто.',
     userProfileNoBio: 'Игрок ещё не добавил описание.',
     userProfileLoadError: 'Не удалось загрузить профиль.',
+    navLeaderboard: 'Рейтинг',
+    leaderboardTitle: 'Топ 100 игроков',
+    leaderboardSubtitle: 'Лучшие знатоки аниме по живому рейтингу',
+    leaderboardTabGlobal: 'Глобальный Топ 100',
+    leaderboardTabFriends: 'Друзья',
+    leaderboardRefreshBtn: 'Обновить',
+    leaderboardColRank: 'Место',
+    leaderboardColPlayer: 'Игрок',
+    leaderboardColRating: 'Рейтинг',
+    leaderboardColStreak: 'Макс. серия',
+    leaderboardColWinRate: 'Победы',
+    leaderboardEmptyGlobal: 'Таблица лидеров пока пуста. Сыграйте первый раунд!',
+    leaderboardEmptyFriends: 'Добавьте друзей, чтобы соревноваться в рейтинге!',
+    leaderboardFriendsAuthTitle: 'Войдите, чтобы увидеть рейтинг друзей',
+    leaderboardFriendsAuthDesc: 'Сравнивайте свой рейтинг, серии и процент побед с друзьями.',
+    leaderboardLoadError: 'Не удалось загрузить таблицу лидеров.',
+    leaderboardRetryBtn: 'Попробовать снова',
+    leaderboardMyRankLabel: 'Ваше место',
+    leaderboardInTop100Badge: 'В Топ 100',
+    leaderboardPointsToTop100Prefix: 'До Топ 100:',
+    leaderboardPointsShort: 'очк.',
+    leaderboardWinsShort: 'поб.',
+    leaderboardGlobalRankLabel: 'Глобальный ранг',
+    ratingTierBronze: 'Бронза',
+    ratingTierSilver: 'Серебро',
+    ratingTierGold: 'Золото',
+    ratingTierPlatinum: 'Платина',
+    ratingTierDiamond: 'Алмаз',
+    ratingTierMaster: 'Мастер',
+    ratingDeltaLabel: 'Рейтинг',
+    ratingUnchangedSoloLobby: 'Соло-лобби: рейтинг не меняется (нужно 2+ игрока)',
   },
 };
 

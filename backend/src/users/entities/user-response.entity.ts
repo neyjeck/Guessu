@@ -1,5 +1,6 @@
 import { Prisma, Role, User } from '@prisma/client';
 import { Exclude } from 'class-transformer';
+import type { RatingTier } from '../../leaderboard/rating.service';
 
 export interface FavoriteAnimeItem {
   id: string;
@@ -41,6 +42,8 @@ export class UserResponseEntity implements User {
   gamesPlayed!: number;
   gamesWon!: number;
   rating!: number;
+  rank?: number;
+  tier?: RatingTier;
   currentStreak!: number;
   maxStreak!: number;
   createdAt!: Date;

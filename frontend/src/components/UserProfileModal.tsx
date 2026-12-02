@@ -10,6 +10,7 @@ import {
   Loader2,
   Lock,
   Percent,
+  Shield,
   Sparkles,
   Trophy,
   User as UserIcon,
@@ -22,6 +23,7 @@ import { apiClient } from '../api/client';
 import { GameLanguageSwitcher } from './GameLanguageSwitcher';
 import { AppLanguage, useLanguage } from '../context/LanguageContext';
 import { useMultiplayer } from '../context/MultiplayerContext';
+import { getRatingTier, getTierLabel, RatingTier } from '../utils/rating';
 
 interface EnrichedFavoriteAnime {
   id: string;
@@ -46,6 +48,9 @@ interface PublicProfileData {
   avatarUrl: string | null;
   bio: string | null;
   badgeTitle: string;
+  rating: number;
+  rank: number;
+  tier: RatingTier;
   createdAt: string;
   isOnline: boolean;
   friendshipStatus:
@@ -60,6 +65,8 @@ interface PublicProfileData {
   showFavorites: boolean;
   stats: {
     rating: number;
+    rank?: number;
+    tier?: RatingTier;
     currentStreak: number;
     maxStreak: number;
     gamesPlayed: number;
@@ -163,6 +170,9 @@ export function UserProfileModal({ userId, onClose }: UserProfileModalProps) {
       ? Math.round((profile.stats.gamesWon / profile.stats.gamesPlayed) * 100)
       : 0;
 
+  const profileTier: RatingTier =
+    profile?.tier ?? getRatingTier(profile?.rating ?? 1000);
+
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div
@@ -231,6 +241,17 @@ export function UserProfileModal({ userId, onClose }: UserProfileModalProps) {
                 </div>
 
                 <div className="user-profile-meta-row">
+                  <span
+                    className={`rating-tier-badge compact tier-${profileTier.toLowerCase()}`}
+                  >
+                    <Shield size={12} />
+                    {getTierLabel(profileTier, t)} • {profile.rating}
+                  </span>
+                  {typeof profile.rank === 'number' && (
+                    <span className="profile-global-rank-chip compact">
+                      <Trophy size={12} /> #{profile.rank}
+                    </span>
+                  )}
                   <span className="profile-badge-chip compact">
                     <Sparkles size={13} />
                     {profile.badgeTitle}
@@ -321,7 +342,14 @@ export function UserProfileModal({ userId, onClose }: UserProfileModalProps) {
                         <Trophy size={17} />
                         <div>
                           <span className="stat-metric-label">{t.statRating}</span>
-                          <strong>{profile.stats.rating}</strong>
+                          <strong>
+                            {profile.stats.rating}{' '}
+                            {typeof profile.rank === 'number' && (
+                              <small className="stat-metric-sub">
+                                (#{profile.rank})
+                              </small>
+                            )}
+                          </strong>
                         </div>
                       </div>
                       <div className="stat-metric-card compact">

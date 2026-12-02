@@ -12,10 +12,10 @@ tags:
 > **Note:** Keep this file strictly under 100 lines. Read at the start of every session and update upon task completion.
 
 ## Current Context
-- **Active Branch:** `dev` (merged `feat/auth`, `feat/auth-tests`, `feat/google-oauth`, `feat/otp-password-reset`, `feat/anime-data-and-ai`, `feat/solo-game-mvp`, `feat/full-catalog-and-gameplay-fixes`, `feat/popularity-progression`, `fix/ai-clue-quality`, `fix/ai-env-and-translation`, `fix/popular-anime-pool`, `fix/db-gaps-and-clean-clues`, `feat/franchise-root-only`, `fix/ai-token-budget-and-models`, `fix/ai-json-resilience`, `feat/profile-and-settings`, `feat/image-guessing-mode`, `feat/image-pools-franchise-search-lang`, `fix/image-quota-fallback-and-autocomplete`, `fix/fandom-403-and-groq-models`, `refactor/remove-locations-and-powers`, `feat/online-multiplayer-and-friends`, `fix/strict-franchise-only-catalog`)
+- **Active Branch:** `dev` (merged `feat/auth`, `feat/auth-tests`, `feat/google-oauth`, `feat/otp-password-reset`, `feat/anime-data-and-ai`, `feat/solo-game-mvp`, `feat/full-catalog-and-gameplay-fixes`, `feat/popularity-progression`, `fix/ai-clue-quality`, `fix/ai-env-and-translation`, `fix/popular-anime-pool`, `fix/db-gaps-and-clean-clues`, `feat/franchise-root-only`, `fix/ai-token-budget-and-models`, `fix/ai-json-resilience`, `feat/profile-and-settings`, `feat/image-guessing-mode`, `feat/image-pools-franchise-search-lang`, `fix/image-quota-fallback-and-autocomplete`, `fix/fandom-403-and-groq-models`, `refactor/remove-locations-and-powers`, `feat/online-multiplayer-and-friends`, `fix/strict-franchise-only-catalog`, `feat/rating-and-top100-leaderboard`)
 - **Latest Release Branch:** `main` (initial scaffolding synced)
 - **CI Pipeline:** `.github/workflows/ci.yml` configured for `main`, `dev`, and `feat/**`
-- **Database Status:** Prisma migrations through `add_friendships` applied (`Friendship` model + `FriendshipStatus` enum, `AnimeImagePack` `version: 2` tiered image pools, `User` profile/favorites/theme/privacy/gamesPlayed/gamesWon fields, 30,549-row catalog consolidated into 21,444 roots / 9,105 sequels via 3-layer `catalog:mark-sequels`, `pg_trgm` & all 6 GIN indexes active).
+- **Database Status:** Prisma migrations through `add_user_rating` applied (`User.rating` DESC index `User_rating_idx`, `Friendship` model, `AnimeImagePack` `version: 2` tiered pools, `User` profile/favorites/theme/privacy/stats fields, 30,549-row catalog consolidated into 21,444 roots / 9,105 sequels, `pg_trgm` & all 6 GIN indexes active).
 
 ## Completed Milestones
 - [x] Repository architecture, Docker Compose (PostgreSQL 16 `pg_trgm` + Redis 7), and NestJS modular monolith scaffolded.
@@ -57,8 +57,13 @@ tags:
   - Rebuilt `scripts/mark_all_sequels.py` with a 3-layer consolidation pass (Layer A AniList relations graph + `MAX(popularity)` root rollup, Layer B comprehensive sequel/arc/OVA/movie/special/PV regex pass, Layer C prefix & delimiter Union-Find grouping + stale sequel `AnimeImagePack` purge), marking 9,105 sequels across 30,549 rows.
   - Hardened `AnimeService.searchMultilingual` with smart sequel-to-root resolution (`"Shippuden"` -> `Naruto`, `"Mugen Train"` -> `Demon Slayer`), expanded runtime sequel guards, `, season 1` / `(1 сезон)` / `(TV)` cleanup, prefix deduplication, and shared `matchesAnimeFranchise` / root-only target enforcement across Solo Text, Image Mode, and Online Multiplayer.
 
+- [x] Rating System & Top 100 Leaderboard (`feat/rating-and-top100-leaderboard`):
+  - Added `User_rating_idx` descending index (`add_user_rating` migration) and `RatingService` with atomic PostgreSQL updates (clamped `>= 0`), Redis `leaderboard:global:top100` (30s TTL) invalidation, and step/placement formulas across Solo Text (`+25..+6 / -10`), Solo Image (`+25..+7 / -10`), and 2+ player Multiplayer (`+35..+55 / +15 / +5 / -10 / 0`).
+  - Built `GET /api/leaderboard?scope=global|friends` (strict Top 100, explicit safe `select`, live Socket.IO `isOnline`, `Bronze`–`Master` tiers, and `currentUser` exact global rank + `pointsToTop100`) and exposed `rating`/`rank`/`tier` in `GET /api/users/me` and `GET /api/users/:id/profile`.
+  - Built `LeaderboardPage.tsx` (Top 3 Podium, scrollable `#4`–`#100` list with clickable profiles, Global/Friends tabs, sticky "My Rank" bar), animated rating delta badges across all 3 game modes, rank/tier badges in Profile & `UserProfileModal`, and 100% `uk`/`en`/`ru` localization.
+
 ## Tasks In Progress
-- [ ] Phase 4: Telegram-chat styled game UI & Leaderboard view.
+- [ ] Phase 4: Telegram-chat styled game UI polish.
 
 ## Known Issues / Tech Debt
 - Ensure valid `GROQ_API_KEY` (and optional `GEMINI_API_KEY`) are set in `backend/.env` for live LLM clue generation.

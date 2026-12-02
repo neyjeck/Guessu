@@ -29,6 +29,8 @@ export interface MultiplayerPlayer {
   score: number;
   roundsWon: number;
   connected: boolean;
+  ratingDelta?: number;
+  newRating?: number;
 }
 
 export interface MultiplayerRoundWinner {

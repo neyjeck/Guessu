@@ -55,7 +55,7 @@ export class UsersController {
   @Get('me')
   @UseGuards(JwtAuthGuard)
   async getMe(@Req() req: AuthenticatedRequest): Promise<UserResponseEntity> {
-    const user = await this.usersService.findById(req.user.id);
+    const user = await this.usersService.findMeWithRank(req.user.id);
     return new UserResponseEntity(user);
   }
 
@@ -65,7 +65,8 @@ export class UsersController {
     @Req() req: AuthenticatedRequest,
     @Body() dto: UpdateProfileDto,
   ): Promise<UserResponseEntity> {
-    const updated = await this.usersService.updateMyProfile(req.user.id, dto);
+    await this.usersService.updateMyProfile(req.user.id, dto);
+    const updated = await this.usersService.findMeWithRank(req.user.id);
     return new UserResponseEntity(updated);
   }
 
@@ -132,10 +133,8 @@ export class UsersController {
     }
 
     const avatarUrl = `/uploads/avatars/${file.filename}`;
-    const updated = await this.usersService.updateAvatarUrl(
-      req.user.id,
-      avatarUrl,
-    );
+    await this.usersService.updateAvatarUrl(req.user.id, avatarUrl);
+    const updated = await this.usersService.findMeWithRank(req.user.id);
     return new UserResponseEntity(updated);
   }
 

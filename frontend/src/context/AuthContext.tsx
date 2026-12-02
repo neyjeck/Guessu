@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react';
 import { apiClient } from '../api/client';
+import type { RatingTier } from '../utils/rating';
 
 export type UserRole = 'USER' | 'ADMIN';
 export type AppTheme =
@@ -49,6 +50,8 @@ export interface AuthUser {
   gamesPlayed: number;
   gamesWon: number;
   rating: number;
+  rank?: number;
+  tier?: RatingTier;
   currentStreak: number;
   maxStreak: number;
   createdAt: string;

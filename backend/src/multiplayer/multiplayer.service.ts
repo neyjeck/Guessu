@@ -28,6 +28,7 @@ import type {
   TieredImagePool,
 } from '../image-game/dto/image-game.dto';
 import { ImageSourceService, STEP_TIERS } from '../image-game/image-source.service';
+import { RatingService } from '../leaderboard/rating.service';
 import { PresenceService } from '../presence/presence.service';
 import { RedisService } from '../redis/redis.service';
 import {
@@ -93,6 +94,7 @@ export class MultiplayerService implements OnModuleDestroy {
     private readonly aiClueService: AiClueService,
     private readonly imageSourceService: ImageSourceService,
     private readonly presenceService: PresenceService,
+    private readonly ratingService: RatingService,
   ) {}
 
   setServer(server: Server): void {
@@ -729,9 +731,12 @@ export class MultiplayerService implements OnModuleDestroy {
       lobby.usedAnimeIds = [];
       lobby.roundState = null;
       lobby.players = lobby.players.map((p) => ({
-        ...p,
+        userId: p.userId,
+        nickname: p.nickname,
+        avatarUrl: p.avatarUrl,
         score: 0,
         roundsWon: 0,
+        connected: p.connected,
       }));
       await this.saveLobby(lobby);
     });
@@ -799,9 +804,12 @@ export class MultiplayerService implements OnModuleDestroy {
       lobby.usedAnimeIds = [];
       lobby.roundState = null;
       lobby.players = lobby.players.map((p) => ({
-        ...p,
+        userId: p.userId,
+        nickname: p.nickname,
+        avatarUrl: p.avatarUrl,
         score: 0,
         roundsWon: 0,
+        connected: p.connected,
       }));
 
       await this.saveLobby(lobby);
@@ -956,6 +964,39 @@ export class MultiplayerService implements OnModuleDestroy {
         this.clearNextRoundTimer(code);
         lobby.status = 'FINISHED';
         lobby.roundState = null;
+
+        const sortedPlayers = this.buildSortedLeaderboard(lobby.players);
+        const ratingAdjusted = sortedPlayers.length >= 2;
+
+        if (ratingAdjusted) {
+          try {
+            const ratingResults =
+              await this.ratingService.applyMultiplayerMatchResults(
+                sortedPlayers,
+              );
+            lobby.players = lobby.players.map((p) => {
+              const res = ratingResults.get(p.userId);
+              return res
+                ? {
+                    ...p,
+                    ratingDelta: res.ratingDelta,
+                    newRating: res.newRating,
+                  }
+                : { ...p, ratingDelta: 0 };
+            });
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            this.logger.error(
+              `Failed to apply multiplayer rating updates for lobby=${code}: ${msg}`,
+            );
+          }
+        } else {
+          lobby.players = lobby.players.map((p) => ({
+            ...p,
+            ratingDelta: 0,
+          }));
+        }
+
         await this.saveLobby(lobby);
 
         const leaderboard = this.buildSortedLeaderboard(lobby.players);
@@ -963,6 +1004,7 @@ export class MultiplayerService implements OnModuleDestroy {
           code: lobby.code,
           leaderboard,
           roundsCount: lobby.settings.roundsCount,
+          ratingAdjusted,
         });
         await this.broadcastLobbyState(lobby);
         return null;

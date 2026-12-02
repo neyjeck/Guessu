@@ -13,6 +13,7 @@ import {
 } from '../anime/anime-franchise.util';
 import { AnimeService } from '../anime/anime.service';
 import { RevealedAnimeAnswer, UserGameStats } from '../game/game.service';
+import { RatingService } from '../leaderboard/rating.service';
 import { RedisService } from '../redis/redis.service';
 import { UsersService } from '../users/users.service';
 import {
@@ -65,6 +66,8 @@ export interface ImageGameResponse {
   newImage?: ClientImageItem;
   guesses: ImageGameGuessEntry[];
   earnedPoints?: number;
+  ratingDelta?: number;
+  newRating?: number;
   userStats: UserGameStats;
   answer: RevealedAnimeAnswer | null;
 }
@@ -90,6 +93,7 @@ export class ImageGameService {
     private readonly animeService: AnimeService,
     private readonly imageSourceService: ImageSourceService,
     private readonly redisService: RedisService,
+    private readonly ratingService: RatingService,
   ) {}
 
   /**
@@ -297,11 +301,14 @@ export class ImageGameService {
     if (isCorrect) {
       state.status = 'WON';
       state.streak += 1;
-      const earnedPoints = this.calculatePointsForStep(state.currentStep);
-      const updatedUser = await this.usersService.recordGameOutcome(
+      const ratingDelta = this.ratingService.calculateSoloImageDelta(
+        true,
+        state.currentStep,
+      );
+      const outcome = await this.ratingService.applySoloOutcome(
         userId,
         true,
-        earnedPoints,
+        ratingDelta,
       );
       await this.saveSessionState(userId, state);
       const answer = await this.buildRevealedAnswer(state.animeId);
@@ -315,13 +322,15 @@ export class ImageGameService {
         streak: state.streak,
         images: this.buildClientImages(state, true),
         guesses: state.guesses,
-        earnedPoints,
+        earnedPoints: ratingDelta,
+        ratingDelta: outcome.ratingDelta,
+        newRating: outcome.newRating,
         userStats: {
-          currentStreak: updatedUser.currentStreak,
-          maxStreak: updatedUser.maxStreak,
-          rating: updatedUser.rating,
-          gamesPlayed: updatedUser.gamesPlayed,
-          gamesWon: updatedUser.gamesWon,
+          currentStreak: outcome.currentStreak,
+          maxStreak: outcome.maxStreak,
+          rating: outcome.newRating,
+          gamesPlayed: outcome.gamesPlayed,
+          gamesWon: outcome.gamesWon,
         },
         answer,
       };
@@ -359,10 +368,14 @@ export class ImageGameService {
     // Case 3: Wrong guess on final Step 4 -> LOST, reset streak to 0
     state.status = 'LOST';
     state.streak = 0;
-    const updatedUser = await this.usersService.recordGameOutcome(
+    const lossDelta = this.ratingService.calculateSoloImageDelta(
+      false,
+      state.currentStep,
+    );
+    const outcome = await this.ratingService.applySoloOutcome(
       userId,
       false,
-      0,
+      lossDelta,
     );
     await this.saveSessionState(userId, state);
     const answer = await this.buildRevealedAnswer(state.animeId);
@@ -377,12 +390,14 @@ export class ImageGameService {
       images: this.buildClientImages(state, true),
       guesses: state.guesses,
       earnedPoints: 0,
+      ratingDelta: outcome.ratingDelta,
+      newRating: outcome.newRating,
       userStats: {
-        currentStreak: updatedUser.currentStreak,
-        maxStreak: updatedUser.maxStreak,
-        rating: updatedUser.rating,
-        gamesPlayed: updatedUser.gamesPlayed,
-        gamesWon: updatedUser.gamesWon,
+        currentStreak: outcome.currentStreak,
+        maxStreak: outcome.maxStreak,
+        rating: outcome.newRating,
+        gamesPlayed: outcome.gamesPlayed,
+        gamesWon: outcome.gamesWon,
       },
       answer,
     };
@@ -390,7 +405,7 @@ export class ImageGameService {
 
   /**
    * Immediately surrenders the active round, sets status = LOST, resets streak to 0,
-   * and reveals the target anime answer + all 4 image labels.
+   * applies the loss rating penalty, and reveals the target anime answer + all 4 image labels.
    */
   async surrender(userId: string): Promise<ImageGameResponse> {
     const state = await this.getSessionState(userId);
@@ -405,10 +420,14 @@ export class ImageGameService {
 
     state.status = 'LOST';
     state.streak = 0;
-    const updatedUser = await this.usersService.recordGameOutcome(
+    const lossDelta = this.ratingService.calculateSoloImageDelta(
+      false,
+      state.currentStep,
+    );
+    const outcome = await this.ratingService.applySoloOutcome(
       userId,
       false,
-      0,
+      lossDelta,
     );
     await this.saveSessionState(userId, state);
     const answer = await this.buildRevealedAnswer(state.animeId);
@@ -423,12 +442,14 @@ export class ImageGameService {
       images: this.buildClientImages(state, true),
       guesses: state.guesses,
       earnedPoints: 0,
+      ratingDelta: outcome.ratingDelta,
+      newRating: outcome.newRating,
       userStats: {
-        currentStreak: updatedUser.currentStreak,
-        maxStreak: updatedUser.maxStreak,
-        rating: updatedUser.rating,
-        gamesPlayed: updatedUser.gamesPlayed,
-        gamesWon: updatedUser.gamesWon,
+        currentStreak: outcome.currentStreak,
+        maxStreak: outcome.maxStreak,
+        rating: outcome.newRating,
+        gamesPlayed: outcome.gamesPlayed,
+        gamesWon: outcome.gamesWon,
       },
       answer,
     };
@@ -630,13 +651,6 @@ export class ImageGameService {
       url: `/api/image-game/media/${state.roundToken}/${item.step}`,
       ...(revealAllWithLabels ? { label: item.label } : {}),
     }));
-  }
-
-  private calculatePointsForStep(step: number): number {
-    if (step <= 1) return 40;
-    if (step === 2) return 30;
-    if (step === 3) return 20;
-    return 10;
   }
 
   private async evaluateGuessedAnime(

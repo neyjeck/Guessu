@@ -16,6 +16,7 @@ import {
   matchesAnimeFranchise,
 } from '../anime/anime-franchise.util';
 import { AnimeService } from '../anime/anime.service';
+import { RatingService } from '../leaderboard/rating.service';
 import { RedisService } from '../redis/redis.service';
 import { UsersService } from '../users/users.service';
 import { StartGameDto } from './dto/start-game.dto';
@@ -81,6 +82,8 @@ export interface SoloGameResponse {
   allClues?: GameClueItem[];
   guesses: GameGuessEntry[];
   earnedPoints?: number;
+  ratingDelta?: number;
+  newRating?: number;
   userStats: UserGameStats;
   answer: RevealedAnimeAnswer | null;
 }
@@ -106,6 +109,7 @@ export class GameService {
     private readonly animeEnrichmentService: AnimeEnrichmentService,
     private readonly aiClueService: AiClueService,
     private readonly redisService: RedisService,
+    private readonly ratingService: RatingService,
   ) {}
 
   /**
@@ -282,11 +286,14 @@ export class GameService {
     // Case 1: Correct Guess -> WON
     if (isCorrect) {
       state.status = 'WON';
-      const earnedPoints = this.calculatePointsForStep(state.unlockedStep);
-      const updatedUser = await this.usersService.recordGameOutcome(
+      const ratingDelta = this.ratingService.calculateSoloTextDelta(
+        true,
+        state.unlockedStep,
+      );
+      const outcome = await this.ratingService.applySoloOutcome(
         userId,
         true,
-        earnedPoints,
+        ratingDelta,
       );
       await this.saveSoloStateToRedis(userId, state);
       const answer = await this.buildRevealedAnswer(state.targetAnimeId);
@@ -300,11 +307,15 @@ export class GameService {
         unlockedClues: state.clues.slice(0, state.unlockedStep),
         allClues: state.clues,
         guesses: state.guesses,
-        earnedPoints,
+        earnedPoints: ratingDelta,
+        ratingDelta: outcome.ratingDelta,
+        newRating: outcome.newRating,
         userStats: {
-          currentStreak: updatedUser.currentStreak,
-          maxStreak: updatedUser.maxStreak,
-          rating: updatedUser.rating,
+          currentStreak: outcome.currentStreak,
+          maxStreak: outcome.maxStreak,
+          rating: outcome.newRating,
+          gamesPlayed: outcome.gamesPlayed,
+          gamesWon: outcome.gamesWon,
         },
         answer,
       };
@@ -335,10 +346,14 @@ export class GameService {
 
     // Case 3: unlockedStep === 6 and 6th attempt was wrong/skipped -> LOST, reset streak to 0
     state.status = 'LOST';
-    const updatedUser = await this.usersService.recordGameOutcome(
+    const lossDelta = this.ratingService.calculateSoloTextDelta(
+      false,
+      state.unlockedStep,
+    );
+    const outcome = await this.ratingService.applySoloOutcome(
       userId,
       false,
-      0,
+      lossDelta,
     );
     await this.saveSoloStateToRedis(userId, state);
     const answer = await this.buildRevealedAnswer(state.targetAnimeId);
@@ -353,12 +368,14 @@ export class GameService {
       allClues: state.clues,
       guesses: state.guesses,
       earnedPoints: 0,
+      ratingDelta: outcome.ratingDelta,
+      newRating: outcome.newRating,
       userStats: {
-        currentStreak: updatedUser.currentStreak,
-        maxStreak: updatedUser.maxStreak,
-        rating: updatedUser.rating,
-        gamesPlayed: updatedUser.gamesPlayed,
-        gamesWon: updatedUser.gamesWon,
+        currentStreak: outcome.currentStreak,
+        maxStreak: outcome.maxStreak,
+        rating: outcome.newRating,
+        gamesPlayed: outcome.gamesPlayed,
+        gamesWon: outcome.gamesWon,
       },
       answer,
     };
@@ -366,7 +383,7 @@ export class GameService {
 
   /**
    * Immediately marks the active round as LOST, resets currentStreak to 0,
-   * and reveals the target anime answer and all 6 clues.
+   * applies the loss rating penalty, and reveals the target anime answer and all 6 clues.
    */
   async giveUpSoloRound(userId: string): Promise<SoloGameResponse> {
     const state = await this.getSoloStateFromRedis(userId);
@@ -381,10 +398,14 @@ export class GameService {
     }
 
     state.status = 'LOST';
-    const updatedUser = await this.usersService.recordGameOutcome(
+    const lossDelta = this.ratingService.calculateSoloTextDelta(
+      false,
+      state.unlockedStep,
+    );
+    const outcome = await this.ratingService.applySoloOutcome(
       userId,
       false,
-      0,
+      lossDelta,
     );
     await this.saveSoloStateToRedis(userId, state);
     const answer = await this.buildRevealedAnswer(state.targetAnimeId);
@@ -399,12 +420,14 @@ export class GameService {
       allClues: state.clues,
       guesses: state.guesses,
       earnedPoints: 0,
+      ratingDelta: outcome.ratingDelta,
+      newRating: outcome.newRating,
       userStats: {
-        currentStreak: updatedUser.currentStreak,
-        maxStreak: updatedUser.maxStreak,
-        rating: updatedUser.rating,
-        gamesPlayed: updatedUser.gamesPlayed,
-        gamesWon: updatedUser.gamesWon,
+        currentStreak: outcome.currentStreak,
+        maxStreak: outcome.maxStreak,
+        rating: outcome.newRating,
+        gamesPlayed: outcome.gamesPlayed,
+        gamesWon: outcome.gamesWon,
       },
       answer,
     };
@@ -507,12 +530,6 @@ export class GameService {
       },
       answer,
     };
-  }
-
-  private calculatePointsForStep(step: number): number {
-    if (step <= 2) return 30;
-    if (step <= 4) return 20;
-    return 10;
   }
 
   private formatClueItems(generated: GeneratedClueSet): GameClueItem[] {

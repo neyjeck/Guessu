@@ -57,6 +57,8 @@ model User {
   gameSessions           GameSession[]
   sentFriendRequests     Friendship[]  @relation("SentFriendRequests")
   receivedFriendRequests Friendship[]  @relation("ReceivedFriendRequests")
+
+  @@index([rating(sort: Desc)])
 }
 
 model Friendship {
