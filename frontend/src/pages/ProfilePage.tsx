@@ -1,21 +1,15 @@
 import { ChangeEvent, FormEvent, useEffect, useRef, useState } from 'react';
 import {
-  Award,
   Camera,
   CheckCircle2,
-  Flame,
-  Gamepad2,
   Heart,
   Link2,
   Loader2,
-  Percent,
   Plus,
   Save,
   Search,
-  Shield,
   Sparkles,
   Trash2,
-  Trophy,
   Upload,
   User as UserIcon,
   Users,
@@ -58,13 +52,11 @@ export function ProfilePage() {
     message: string;
   } | null>(null);
 
-  // Anime search modal state
   const [animeModalOpen, setAnimeModalOpen] = useState(false);
   const [animeQuery, setAnimeQuery] = useState('');
   const [animeResults, setAnimeResults] = useState<AnimeSearchResultItem[]>([]);
   const [isSearchingAnime, setIsSearchingAnime] = useState(false);
 
-  // Character search modal state
   const [charModalOpen, setCharModalOpen] = useState(false);
   const [charQuery, setCharQuery] = useState('');
   const [charResults, setCharResults] = useState<CharacterSearchResultItem[]>(
@@ -101,7 +93,6 @@ export function ProfilePage() {
     };
   }, []);
 
-  // Debounced anime search for Favorite Anime Modal
   useEffect(() => {
     if (!animeModalOpen) return;
     const trimmed = animeQuery.trim();
@@ -142,7 +133,6 @@ export function ProfilePage() {
     };
   }, [animeQuery, animeModalOpen]);
 
-  // Debounced character search for Favorite Characters Modal
   useEffect(() => {
     if (!charModalOpen) return;
     const trimmed = charQuery.trim();
@@ -214,7 +204,7 @@ export function ProfilePage() {
     e.preventDefault();
     const trimmedNick = nickname.trim();
     if (trimmedNick.length < 3 || trimmedNick.length > 24) {
-      showToast('error', 'Nickname must be between 3 and 24 characters.');
+      showToast('error', t.profileErrNicknameLength);
       return;
     }
 
@@ -226,7 +216,7 @@ export function ProfilePage() {
       });
       showToast('success', t.profileSavedToast);
     } catch (err) {
-      showToast('error', extractErrorMessage(err, 'Failed to update profile.'));
+      showToast('error', extractErrorMessage(err, t.profileErrUpdate));
     } finally {
       setIsSavingProfile(false);
     }
@@ -247,7 +237,7 @@ export function ProfilePage() {
       await uploadAvatar(file);
       showToast('success', t.avatarSavedToast);
     } catch (err) {
-      showToast('error', extractErrorMessage(err, 'Failed to upload avatar.'));
+      showToast('error', extractErrorMessage(err, t.profileErrAvatarUpload));
     } finally {
       setIsUploadingAvatar(false);
     }
@@ -263,7 +253,7 @@ export function ProfilePage() {
       setShowUrlInput(false);
       showToast('success', t.avatarSavedToast);
     } catch (err) {
-      showToast('error', extractErrorMessage(err, 'Invalid avatar URL.'));
+      showToast('error', extractErrorMessage(err, t.profileErrAvatarUrl));
     } finally {
       setIsUploadingAvatar(false);
     }
@@ -272,7 +262,12 @@ export function ProfilePage() {
   const resolveLocalizedAnimeTitle = (item: AnimeSearchResultItem): string => {
     if (lang === 'uk' && item.titleUk) return item.titleUk;
     if (lang === 'ru' && item.titleRu) return item.titleRu;
-    return item.titleEn || item.titleRomaji || item.titleJa || `Anime #${item.id}`;
+    return (
+      item.titleEn ||
+      item.titleRomaji ||
+      item.titleJa ||
+      `Anime #${item.id}`
+    );
   };
 
   const handleAddFavoriteAnime = async (item: AnimeSearchResultItem) => {
@@ -299,10 +294,7 @@ export function ProfilePage() {
       setAnimeResults([]);
       showToast('success', t.profileSavedToast);
     } catch (err) {
-      showToast(
-        'error',
-        extractErrorMessage(err, 'Failed to add favorite anime.'),
-      );
+      showToast('error', extractErrorMessage(err, t.profileErrFavUpdate));
     }
   };
 
@@ -312,10 +304,7 @@ export function ProfilePage() {
       await updateProfile({ favoriteAnime: nextAnime });
       showToast('success', t.profileSavedToast);
     } catch (err) {
-      showToast(
-        'error',
-        extractErrorMessage(err, 'Failed to remove favorite anime.'),
-      );
+      showToast('error', extractErrorMessage(err, t.profileErrFavUpdate));
     }
   };
 
@@ -343,10 +332,7 @@ export function ProfilePage() {
       setCharResults([]);
       showToast('success', t.profileSavedToast);
     } catch (err) {
-      showToast(
-        'error',
-        extractErrorMessage(err, 'Failed to add favorite character.'),
-      );
+      showToast('error', extractErrorMessage(err, t.profileErrFavUpdate));
     }
   };
 
@@ -356,10 +342,7 @@ export function ProfilePage() {
       await updateProfile({ favoriteCharacters: nextChars });
       showToast('success', t.profileSavedToast);
     } catch (err) {
-      showToast(
-        'error',
-        extractErrorMessage(err, 'Failed to remove favorite character.'),
-      );
+      showToast('error', extractErrorMessage(err, t.profileErrFavUpdate));
     }
   };
 
@@ -373,471 +356,479 @@ export function ProfilePage() {
   );
 
   return (
-    <div className="profile-page">
+    <section className="profile-dossier-page" aria-label={t.profileTitle}>
       {toast && (
         <div
-          className={`toast-notification ${toast.type}`}
+          className={`editorial-toast ${toast.type}`}
           role="status"
           aria-live="polite"
         >
-          <CheckCircle2 size={18} />
+          <CheckCircle2 size={15} strokeWidth={1.75} />
           <span>{toast.message}</span>
         </div>
       )}
 
-      {/* Header Card: Avatar, Nickname, Bio */}
-      <section className="profile-header-card">
-        <div className="profile-avatar-column">
-          <div
-            className="avatar-circle-wrapper"
-            onClick={() => fileInputRef.current?.click()}
-            role="button"
-            tabIndex={0}
-            aria-label={t.avatarUploadBtn}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                fileInputRef.current?.click();
-              }
-            }}
-          >
-            {user.avatarUrl ? (
-              <img
-                src={user.avatarUrl}
-                alt={user.nickname ?? user.username}
-                className="avatar-circle-img"
-              />
-            ) : (
-              <div className="avatar-circle-fallback">
-                <UserIcon size={44} />
-              </div>
-            )}
-            <div className="avatar-hover-overlay">
-              {isUploadingAvatar ? (
-                <Loader2 size={24} className="spin-icon" />
-              ) : (
-                <>
-                  <Camera size={22} />
-                  <span>{t.avatarUploadBtn}</span>
-                </>
-              )}
-            </div>
+      {/* Top Player Dossier Banner */}
+      <header className="profile-dossier-banner">
+        <div className="profile-dossier-banner-left">
+          <span className="editorial-kicker font-mono">
+            {t.profileDossierKicker}
+          </span>
+          <h1 className="profile-dossier-title">{t.profileTitle}</h1>
+          <p className="profile-dossier-sub">{t.profileSubtitle}</p>
+        </div>
+
+        <div className="dossier-key-stats font-mono">
+          <div className="dossier-key-block">
+            <span className="dossier-key-label">{t.profileRatingShort}</span>
+            <strong className="dossier-key-val">{user.rating}</strong>
           </div>
-
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            className="sr-only-file-input"
-            onChange={(e) => void handleFileChange(e)}
-          />
-
-          <div className="avatar-action-links">
-            <button
-              type="button"
-              className="avatar-mini-btn"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={isUploadingAvatar}
-            >
-              <Upload size={13} />
-              {t.avatarUploadBtn}
-            </button>
-            <button
-              type="button"
-              className="avatar-mini-btn"
-              onClick={() => setShowUrlInput((prev) => !prev)}
-              disabled={isUploadingAvatar}
-            >
-              <Link2 size={13} />
-              {t.avatarUrlBtn}
-            </button>
-          </div>
-          <span className="avatar-hint-text">{t.avatarHint}</span>
-
-          {showUrlInput && (
-            <div className="avatar-url-popover">
-              <input
-                type="url"
-                value={avatarUrlInput}
-                onChange={(e) => setAvatarUrlInput(e.target.value)}
-                placeholder={t.avatarUrlPlaceholder}
-                className="profile-input compact"
-              />
-              <button
-                type="button"
-                className="game-btn primary compact"
-                disabled={isUploadingAvatar}
-                onClick={() => void handleApplyAvatarUrl()}
-              >
-                {t.avatarApplyBtn}
-              </button>
+          {typeof user.rank === 'number' && (
+            <div className="dossier-key-block">
+              <span className="dossier-key-label">#{t.profileRankLabel}</span>
+              <strong className="dossier-key-val">#{user.rank}</strong>
             </div>
           )}
-        </div>
-
-        <form className="profile-Identity-form" onSubmit={handleSaveProfile}>
-          <div className="profile-title-row">
-            <div>
-              <h2>{t.profileTitle}</h2>
-              <p className="profile-subtitle">{t.profileSubtitle}</p>
-            </div>
-            <div className="profile-rank-badges-row">
-              <span
-                className={`rating-tier-badge tier-${userTier.toLowerCase()}`}
-              >
-                <Shield size={13} />
-                {getTierLabel(userTier, t)} • {user.rating}
-              </span>
-              {typeof user.rank === 'number' && (
-                <span className="profile-global-rank-chip">
-                  <Trophy size={13} /> #{user.rank}
-                </span>
-              )}
-              <span className="profile-badge-chip">
-                <Sparkles size={14} />
-                {user.badgeTitle}
-              </span>
-            </div>
-          </div>
-
-          <div className="form-field">
-            <label htmlFor="profile-nickname">{t.nicknameLabel}</label>
-            <input
-              id="profile-nickname"
-              type="text"
-              minLength={3}
-              maxLength={24}
-              required
-              value={nickname}
-              onChange={(e) => setNickname(e.target.value)}
-              placeholder={t.nicknamePlaceholder}
-              className="profile-input"
-            />
-          </div>
-
-          <div className="form-field">
-            <div className="field-label-row">
-              <label htmlFor="profile-bio">{t.bioLabel}</label>
-              <span className="char-counter">{bio.length}/250</span>
-            </div>
-            <textarea
-              id="profile-bio"
-              rows={3}
-              maxLength={250}
-              value={bio}
-              onChange={(e) => setBio(e.target.value)}
-              placeholder={t.bioPlaceholder}
-              className="profile-textarea"
-            />
-          </div>
-
-          <div className="profile-save-row">
-            <button
-              type="submit"
-              className="game-btn primary save-profile-btn"
-              disabled={isSavingProfile}
+          <div className="dossier-key-block">
+            <span className="dossier-key-label">{user.badgeTitle}</span>
+            <strong
+              className={`dossier-key-tier tier-${userTier.toLowerCase()}`}
             >
-              {isSavingProfile ? (
-                <>
-                  <Loader2 size={16} className="spin-icon" />
-                  {t.savingBtn}
-                </>
-              ) : (
-                <>
-                  <Save size={16} />
-                  {t.saveChangesBtn}
-                </>
-              )}
-            </button>
-          </div>
-        </form>
-      </section>
-
-      {/* Statistics Grid */}
-      <section className="profile-section-card">
-        <div className="profile-section-header">
-          <h3>
-            <Trophy size={19} /> {t.statsSectionTitle}
-          </h3>
-        </div>
-        <div className="stats-cards-grid">
-          <div className="stat-metric-card">
-            <div className="stat-metric-icon rating">
-              <Trophy size={20} />
-            </div>
-            <div className="stat-metric-body">
-              <span className="stat-metric-label">{t.statRating}</span>
-              <strong className="stat-metric-value">
-                {user.rating}{' '}
-                {typeof user.rank === 'number' && (
-                  <small className="stat-metric-sub">#{user.rank}</small>
-                )}
-              </strong>
-            </div>
-          </div>
-
-          <div className="stat-metric-card">
-            <div className="stat-metric-icon best-streak">
-              <Award size={20} />
-            </div>
-            <div className="stat-metric-body">
-              <span className="stat-metric-label">{t.statMaxStreak}</span>
-              <strong className="stat-metric-value">{user.maxStreak}</strong>
-            </div>
-          </div>
-
-          <div className="stat-metric-card">
-            <div className="stat-metric-icon streak">
-              <Flame size={20} />
-            </div>
-            <div className="stat-metric-body">
-              <span className="stat-metric-label">{t.statCurrentStreak}</span>
-              <strong className="stat-metric-value">{user.currentStreak}</strong>
-            </div>
-          </div>
-
-          <div className="stat-metric-card">
-            <div className="stat-metric-icon games">
-              <Gamepad2 size={20} />
-            </div>
-            <div className="stat-metric-body">
-              <span className="stat-metric-label">{t.statGamesPlayed}</span>
-              <strong className="stat-metric-value">{gamesPlayed}</strong>
-            </div>
-          </div>
-
-          <div className="stat-metric-card">
-            <div className="stat-metric-icon winrate">
-              <Percent size={20} />
-            </div>
-            <div className="stat-metric-body">
-              <span className="stat-metric-label">{t.statWinRate}</span>
-              <strong className="stat-metric-value">
-                {winRate}%{' '}
-                <small className="stat-metric-sub">
-                  ({gamesWon} {t.statWinsCount})
-                </small>
-              </strong>
-            </div>
+              {getTierLabel(userTier, t)}
+            </strong>
           </div>
         </div>
-      </section>
+      </header>
 
-      {/* Favorite Anime Showcase (Up to 5 slots) */}
-      <section className="profile-section-card">
-        <div className="profile-section-header">
+      {/* Identity & Bio Panel */}
+      <section className="editorial-panel">
+        <div className="editorial-panel-head">
           <div>
-            <h3>
-              <Heart size={19} /> {t.favAnimeSectionTitle}
-            </h3>
-            <p className="section-subcaption">{t.favAnimeSectionSubtitle}</p>
+            <span className="editorial-kicker font-mono">
+              01 // {t.profileEditIdentityTitle}
+            </span>
           </div>
-          <span className="slot-counter-badge">
+        </div>
+
+        <div className="profile-identity-grid">
+          <div className="profile-avatar-col">
+            <div
+              className="profile-avatar-frame"
+              onClick={() => fileInputRef.current?.click()}
+              role="button"
+              tabIndex={0}
+              aria-label={t.avatarUploadBtn}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  fileInputRef.current?.click();
+                }
+              }}
+            >
+              {user.avatarUrl ? (
+                <img
+                  src={user.avatarUrl}
+                  alt={user.nickname ?? user.username}
+                  className="editorial-avatar-img"
+                />
+              ) : (
+                <div className="profile-avatar-empty">
+                  <UserIcon size={36} strokeWidth={1.75} />
+                </div>
+              )}
+              <div className="profile-avatar-overlay">
+                {isUploadingAvatar ? (
+                  <Loader2 size={20} strokeWidth={1.75} className="spin-icon" />
+                ) : (
+                  <>
+                    <Camera size={18} strokeWidth={1.75} />
+                    <span>{t.avatarUploadBtn}</span>
+                  </>
+                )}
+              </div>
+            </div>
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              className="sr-only-file-input"
+              onChange={(e) => void handleFileChange(e)}
+            />
+
+            <div className="profile-avatar-btns">
+              <button
+                type="button"
+                className="editorial-btn-secondary xs"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={isUploadingAvatar}
+              >
+                <Upload size={12} strokeWidth={1.75} />
+                <span>{t.avatarUploadBtn}</span>
+              </button>
+              <button
+                type="button"
+                className="editorial-btn-secondary xs"
+                onClick={() => setShowUrlInput((prev) => !prev)}
+                disabled={isUploadingAvatar}
+              >
+                <Link2 size={12} strokeWidth={1.75} />
+                <span>{t.avatarUrlBtn}</span>
+              </button>
+            </div>
+            <span className="profile-avatar-hint font-mono">
+              {t.avatarHint}
+            </span>
+
+            {showUrlInput && (
+              <div className="profile-url-box">
+                <input
+                  type="url"
+                  value={avatarUrlInput}
+                  onChange={(e) => setAvatarUrlInput(e.target.value)}
+                  placeholder={t.avatarUrlPlaceholder}
+                  className="editorial-input"
+                />
+                <button
+                  type="button"
+                  className="editorial-btn-primary compact full-width"
+                  disabled={isUploadingAvatar}
+                  onClick={() => void handleApplyAvatarUrl()}
+                >
+                  {t.avatarApplyBtn}
+                </button>
+              </div>
+            )}
+          </div>
+
+          <form
+            className="editorial-form-stack profile-fields-col"
+            onSubmit={handleSaveProfile}
+          >
+            <div className="editorial-field">
+              <label
+                htmlFor="profile-nickname"
+                className="editorial-field-label font-mono"
+              >
+                {t.nicknameLabel}
+              </label>
+              <input
+                id="profile-nickname"
+                type="text"
+                minLength={3}
+                maxLength={24}
+                required
+                value={nickname}
+                onChange={(e) => setNickname(e.target.value)}
+                placeholder={t.nicknamePlaceholder}
+                className="editorial-input"
+              />
+            </div>
+
+            <div className="editorial-field">
+              <div className="editorial-label-with-hint">
+                <label
+                  htmlFor="profile-bio"
+                  className="editorial-field-label font-mono"
+                >
+                  {t.bioLabel}
+                </label>
+                <span className="editorial-field-hint font-mono">
+                  {bio.length}/250
+                </span>
+              </div>
+              <textarea
+                id="profile-bio"
+                rows={3}
+                maxLength={250}
+                value={bio}
+                onChange={(e) => setBio(e.target.value)}
+                placeholder={t.bioPlaceholder}
+                className="editorial-textarea"
+              />
+            </div>
+
+            <div className="profile-save-actions">
+              <button
+                type="submit"
+                className="editorial-btn-primary"
+                disabled={isSavingProfile}
+              >
+                {isSavingProfile ? (
+                  <>
+                    <Loader2 size={15} strokeWidth={1.75} className="spin-icon" />
+                    <span>{t.savingBtn}</span>
+                  </>
+                ) : (
+                  <>
+                    <Save size={15} strokeWidth={1.75} />
+                    <span>{t.saveChangesBtn}</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      {/* Hairline Statistics Strip */}
+      <section className="editorial-panel">
+        <div className="editorial-panel-head">
+          <span className="editorial-kicker font-mono">
+            02 // {t.statsSectionTitle}
+          </span>
+        </div>
+        <div className="dossier-stats-strip five-cols font-mono">
+          <div className="dossier-stat-cell">
+            <span>{t.statRating}</span>
+            <strong>
+              {user.rating}{' '}
+              {typeof user.rank === 'number' && <small>#{user.rank}</small>}
+            </strong>
+          </div>
+          <div className="dossier-stat-cell">
+            <span>{t.statMaxStreak}</span>
+            <strong>{user.maxStreak}</strong>
+          </div>
+          <div className="dossier-stat-cell">
+            <span>{t.statCurrentStreak}</span>
+            <strong>{user.currentStreak}</strong>
+          </div>
+          <div className="dossier-stat-cell">
+            <span>{t.statGamesPlayed}</span>
+            <strong>{gamesPlayed}</strong>
+          </div>
+          <div className="dossier-stat-cell">
+            <span>{t.statWinRate}</span>
+            <strong>
+              {winRate}%{' '}
+              <small>
+                ({gamesWon} {t.statWinsCount})
+              </small>
+            </strong>
+          </div>
+        </div>
+      </section>
+
+      {/* Favorite Anime Poster Shelf */}
+      <section className="editorial-panel">
+        <div className="editorial-panel-head">
+          <div>
+            <span className="editorial-kicker font-mono">
+              03 // {t.favAnimeSectionTitle}
+            </span>
+            <p className="editorial-panel-sub">{t.favAnimeSectionSubtitle}</p>
+          </div>
+          <span className="editorial-count-stamp font-mono">
             {favoriteAnime.length}/{MAX_FAVORITE_SLOTS}
           </span>
         </div>
 
-        <div className="showcase-slots-grid">
-          {favoriteAnime.map((anime) => (
-            <div key={anime.id} className="showcase-poster-card">
-              <div className="showcase-poster-frame">
-                {anime.coverUrl ? (
-                  <img
-                    src={anime.coverUrl}
-                    alt={anime.title}
-                    className="showcase-poster-img"
-                  />
-                ) : (
-                  <div className="showcase-poster-placeholder">
-                    <Sparkles size={24} />
-                  </div>
-                )}
-                <button
-                  type="button"
-                  className="showcase-remove-btn"
-                  title={t.removeSlotTitle}
-                  aria-label={`${t.removeSlotTitle}: ${anime.title}`}
-                  onClick={() => void handleRemoveFavoriteAnime(anime.id)}
-                >
-                  <Trash2 size={14} />
-                </button>
-              </div>
-              <div className="showcase-card-caption">
-                <strong title={anime.title}>{anime.title}</strong>
-              </div>
-            </div>
-          ))}
+        <div className="editorial-panel-body">
+          <div className="dossier-poster-shelf">
+            {favoriteAnime.map((anime) => (
+              <figure key={anime.id} className="dossier-poster-item">
+                <div className="dossier-poster-frame">
+                  {anime.coverUrl ? (
+                    <img
+                      src={anime.coverUrl}
+                      alt={anime.title}
+                      className="dossier-poster-img"
+                    />
+                  ) : (
+                    <div className="dossier-poster-fallback">
+                      <Sparkles size={20} strokeWidth={1.75} />
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    className="dossier-poster-remove"
+                    title={t.removeSlotTitle}
+                    aria-label={`${t.removeSlotTitle}: ${anime.title}`}
+                    onClick={() => void handleRemoveFavoriteAnime(anime.id)}
+                  >
+                    <Trash2 size={13} strokeWidth={1.75} />
+                  </button>
+                </div>
+                <figcaption title={anime.title}>{anime.title}</figcaption>
+              </figure>
+            ))}
 
-          {Array.from({ length: emptyAnimeSlotsCount }).map((_, idx) => (
-            <button
-              key={`empty-anime-${idx}`}
-              type="button"
-              className="showcase-empty-slot"
-              onClick={() => {
-                setAnimeQuery('');
-                setAnimeResults([]);
-                setAnimeModalOpen(true);
-              }}
-            >
-              <div className="empty-slot-plus">
-                <Plus size={24} />
-              </div>
-              <span>+ {t.addAnimeSlotBtn}</span>
-            </button>
-          ))}
+            {Array.from({ length: emptyAnimeSlotsCount }).map((_, idx) => (
+              <button
+                key={`empty-anime-${idx}`}
+                type="button"
+                className="dossier-poster-empty"
+                onClick={() => {
+                  setAnimeQuery('');
+                  setAnimeResults([]);
+                  setAnimeModalOpen(true);
+                }}
+              >
+                <Plus size={18} strokeWidth={1.75} />
+                <span className="font-mono">{t.addAnimeSlotBtn}</span>
+              </button>
+            ))}
+          </div>
         </div>
       </section>
 
-      {/* Favorite Characters Showcase (Up to 5 slots) */}
-      <section className="profile-section-card">
-        <div className="profile-section-header">
+      {/* Favorite Characters Strip */}
+      <section className="editorial-panel">
+        <div className="editorial-panel-head">
           <div>
-            <h3>
-              <Users size={19} /> {t.favCharsSectionTitle}
-            </h3>
-            <p className="section-subcaption">{t.favCharsSectionSubtitle}</p>
+            <span className="editorial-kicker font-mono">
+              04 // {t.favCharsSectionTitle}
+            </span>
+            <p className="editorial-panel-sub">{t.favCharsSectionSubtitle}</p>
           </div>
-          <span className="slot-counter-badge">
+          <span className="editorial-count-stamp font-mono">
             {favoriteCharacters.length}/{MAX_FAVORITE_SLOTS}
           </span>
         </div>
 
-        <div className="showcase-slots-grid">
-          {favoriteCharacters.map((char) => (
-            <div key={char.id} className="showcase-poster-card">
-              <div className="showcase-poster-frame">
-                {char.imageUrl ? (
-                  <img
-                    src={char.imageUrl}
-                    alt={char.name}
-                    className="showcase-poster-img"
-                  />
-                ) : (
-                  <div className="showcase-poster-placeholder">
-                    <UserIcon size={24} />
-                  </div>
-                )}
-                <button
-                  type="button"
-                  className="showcase-remove-btn"
-                  title={t.removeSlotTitle}
-                  aria-label={`${t.removeSlotTitle}: ${char.name}`}
-                  onClick={() => void handleRemoveFavoriteCharacter(char.id)}
-                >
-                  <Trash2 size={14} />
-                </button>
-              </div>
-              <div className="showcase-card-caption">
-                <strong title={char.name}>{char.name}</strong>
-                {char.animeTitle && (
-                  <span
-                    className="showcase-card-sub"
-                    title={char.animeTitle}
+        <div className="editorial-panel-body">
+          <div className="dossier-poster-shelf">
+            {favoriteCharacters.map((char) => (
+              <figure key={char.id} className="dossier-poster-item">
+                <div className="dossier-poster-frame">
+                  {char.imageUrl ? (
+                    <img
+                      src={char.imageUrl}
+                      alt={char.name}
+                      className="dossier-poster-img"
+                    />
+                  ) : (
+                    <div className="dossier-poster-fallback">
+                      <UserIcon size={20} strokeWidth={1.75} />
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    className="dossier-poster-remove"
+                    title={t.removeSlotTitle}
+                    aria-label={`${t.removeSlotTitle}: ${char.name}`}
+                    onClick={() => void handleRemoveFavoriteCharacter(char.id)}
                   >
-                    {char.animeTitle}
-                  </span>
-                )}
-              </div>
-            </div>
-          ))}
+                    <Trash2 size={13} strokeWidth={1.75} />
+                  </button>
+                </div>
+                <figcaption title={char.name}>
+                  <strong>{char.name}</strong>
+                  {char.animeTitle && (
+                    <span title={char.animeTitle}>{char.animeTitle}</span>
+                  )}
+                </figcaption>
+              </figure>
+            ))}
 
-          {Array.from({ length: emptyCharSlotsCount }).map((_, idx) => (
-            <button
-              key={`empty-char-${idx}`}
-              type="button"
-              className="showcase-empty-slot"
-              onClick={() => {
-                setCharQuery('');
-                setCharResults([]);
-                setCharModalOpen(true);
-              }}
-            >
-              <div className="empty-slot-plus">
-                <Plus size={24} />
-              </div>
-              <span>+ {t.addCharSlotBtn}</span>
-            </button>
-          ))}
+            {Array.from({ length: emptyCharSlotsCount }).map((_, idx) => (
+              <button
+                key={`empty-char-${idx}`}
+                type="button"
+                className="dossier-poster-empty"
+                onClick={() => {
+                  setCharQuery('');
+                  setCharResults([]);
+                  setCharModalOpen(true);
+                }}
+              >
+                <Plus size={18} strokeWidth={1.75} />
+                <span className="font-mono">{t.addCharSlotBtn}</span>
+              </button>
+            ))}
+          </div>
         </div>
       </section>
 
       {/* Favorite Anime Search Modal */}
       {animeModalOpen && (
         <div
-          className="modal-backdrop"
+          className="editorial-modal-backdrop"
           onClick={() => setAnimeModalOpen(false)}
         >
           <div
-            className="showcase-search-modal"
+            className="editorial-modal-dialog showcase-picker-dialog"
+            role="dialog"
+            aria-modal="true"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="auth-modal-header">
-              <div className="auth-modal-brand">
-                <Heart size={20} />
-                <h2>{t.modalSearchAnimeTitle}</h2>
+            <div className="editorial-modal-head">
+              <div className="editorial-modal-title-group">
+                <span className="editorial-kicker font-mono">
+                  {t.profileSearchAnimeKicker}
+                </span>
+                <h2 className="editorial-modal-title">
+                  <Heart size={16} strokeWidth={1.75} />
+                  <span>{t.modalSearchAnimeTitle}</span>
+                </h2>
               </div>
               <button
                 type="button"
-                className="modal-close-btn"
+                className="editorial-icon-close"
                 aria-label={t.modalCloseBtn}
                 onClick={() => setAnimeModalOpen(false)}
               >
-                <X size={18} />
+                <X size={17} strokeWidth={1.75} />
               </button>
             </div>
 
-            <div className="search-box">
-              <Search size={18} />
-              <input
-                type="text"
-                autoFocus
-                value={animeQuery}
-                onChange={(e) => setAnimeQuery(e.target.value)}
-                placeholder={t.modalSearchAnimePlaceholder}
-              />
-              {isSearchingAnime && (
-                <Loader2 size={16} className="spin-icon" />
-              )}
-            </div>
-
-            <div className="modal-results-grid">
-              {animeQuery.trim().length >= 2 &&
-                !isSearchingAnime &&
-                animeResults.length === 0 && (
-                  <p className="modal-empty-state">{t.noResults}</p>
+            <div className="editorial-modal-body friends-search-stack">
+              <div className="search-box">
+                <Search size={16} strokeWidth={1.75} />
+                <input
+                  type="text"
+                  autoFocus
+                  value={animeQuery}
+                  onChange={(e) => setAnimeQuery(e.target.value)}
+                  placeholder={t.modalSearchAnimePlaceholder}
+                />
+                {isSearchingAnime && (
+                  <Loader2 size={15} strokeWidth={1.75} className="spin-icon" />
                 )}
+              </div>
 
-              {animeResults.map((item) => {
-                const title = resolveLocalizedAnimeTitle(item);
-                const alreadyAdded = favoriteAnime.some(
-                  (a) => a.id === String(item.id),
-                );
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    disabled={alreadyAdded}
-                    className={`modal-result-item ${alreadyAdded ? 'already-added' : ''}`}
-                    onClick={() => void handleAddFavoriteAnime(item)}
-                  >
-                    {item.coverUrl ? (
-                      <img
-                        src={item.coverUrl}
-                        alt={title}
-                        className="modal-result-thumb"
-                      />
-                    ) : (
-                      <div className="modal-result-thumb placeholder" />
-                    )}
-                    <div className="modal-result-meta">
-                      <strong>{title}</strong>
-                      {item.titleRomaji && item.titleRomaji !== title && (
-                        <span>{item.titleRomaji}</span>
+              <div className="picker-results-list">
+                {animeQuery.trim().length >= 2 &&
+                  !isSearchingAnime &&
+                  animeResults.length === 0 && (
+                    <p className="editorial-muted-note">{t.noResults}</p>
+                  )}
+
+                {animeResults.map((item) => {
+                  const title = resolveLocalizedAnimeTitle(item);
+                  const alreadyAdded = favoriteAnime.some(
+                    (a) => a.id === String(item.id),
+                  );
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      disabled={alreadyAdded}
+                      className={`picker-result-row ${alreadyAdded ? 'disabled' : ''}`}
+                      onClick={() => void handleAddFavoriteAnime(item)}
+                    >
+                      {item.coverUrl ? (
+                        <img
+                          src={item.coverUrl}
+                          alt={title}
+                          className="picker-result-thumb"
+                        />
+                      ) : (
+                        <div className="picker-result-thumb placeholder" />
                       )}
-                      {item.year && <small>{item.year}</small>}
-                    </div>
-                  </button>
-                );
-              })}
+                      <div className="picker-result-meta">
+                        <strong>{title}</strong>
+                        {item.titleRomaji && item.titleRomaji !== title && (
+                          <span>{item.titleRomaji}</span>
+                        )}
+                        {item.year && (
+                          <small className="font-mono">{item.year}</small>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>
@@ -846,77 +837,86 @@ export function ProfilePage() {
       {/* Favorite Character Search Modal */}
       {charModalOpen && (
         <div
-          className="modal-backdrop"
+          className="editorial-modal-backdrop"
           onClick={() => setCharModalOpen(false)}
         >
           <div
-            className="showcase-search-modal"
+            className="editorial-modal-dialog showcase-picker-dialog"
+            role="dialog"
+            aria-modal="true"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="auth-modal-header">
-              <div className="auth-modal-brand">
-                <Users size={20} />
-                <h2>{t.modalSearchCharTitle}</h2>
+            <div className="editorial-modal-head">
+              <div className="editorial-modal-title-group">
+                <span className="editorial-kicker font-mono">
+                  {t.profileSearchCharKicker}
+                </span>
+                <h2 className="editorial-modal-title">
+                  <Users size={16} strokeWidth={1.75} />
+                  <span>{t.modalSearchCharTitle}</span>
+                </h2>
               </div>
               <button
                 type="button"
-                className="modal-close-btn"
+                className="editorial-icon-close"
                 aria-label={t.modalCloseBtn}
                 onClick={() => setCharModalOpen(false)}
               >
-                <X size={18} />
+                <X size={17} strokeWidth={1.75} />
               </button>
             </div>
 
-            <div className="search-box">
-              <Search size={18} />
-              <input
-                type="text"
-                autoFocus
-                value={charQuery}
-                onChange={(e) => setCharQuery(e.target.value)}
-                placeholder={t.modalSearchCharPlaceholder}
-              />
-              {isSearchingChar && (
-                <Loader2 size={16} className="spin-icon" />
-              )}
-            </div>
-
-            <div className="modal-results-grid">
-              {charQuery.trim().length >= 2 &&
-                !isSearchingChar &&
-                charResults.length === 0 && (
-                  <p className="modal-empty-state">{t.noResults}</p>
+            <div className="editorial-modal-body friends-search-stack">
+              <div className="search-box">
+                <Search size={16} strokeWidth={1.75} />
+                <input
+                  type="text"
+                  autoFocus
+                  value={charQuery}
+                  onChange={(e) => setCharQuery(e.target.value)}
+                  placeholder={t.modalSearchCharPlaceholder}
+                />
+                {isSearchingChar && (
+                  <Loader2 size={15} strokeWidth={1.75} className="spin-icon" />
                 )}
+              </div>
 
-              {charResults.map((char) => {
-                const alreadyAdded = favoriteCharacters.some(
-                  (c) => c.id === char.id,
-                );
-                return (
-                  <button
-                    key={char.id}
-                    type="button"
-                    disabled={alreadyAdded}
-                    className={`modal-result-item ${alreadyAdded ? 'already-added' : ''}`}
-                    onClick={() => void handleAddFavoriteCharacter(char)}
-                  >
-                    <img
-                      src={char.imageUrl}
-                      alt={char.name}
-                      className="modal-result-thumb"
-                    />
-                    <div className="modal-result-meta">
-                      <strong>{char.name}</strong>
-                      {char.animeTitle && <span>{char.animeTitle}</span>}
-                    </div>
-                  </button>
-                );
-              })}
+              <div className="picker-results-list">
+                {charQuery.trim().length >= 2 &&
+                  !isSearchingChar &&
+                  charResults.length === 0 && (
+                    <p className="editorial-muted-note">{t.noResults}</p>
+                  )}
+
+                {charResults.map((char) => {
+                  const alreadyAdded = favoriteCharacters.some(
+                    (c) => c.id === char.id,
+                  );
+                  return (
+                    <button
+                      key={char.id}
+                      type="button"
+                      disabled={alreadyAdded}
+                      className={`picker-result-row ${alreadyAdded ? 'disabled' : ''}`}
+                      onClick={() => void handleAddFavoriteCharacter(char)}
+                    >
+                      <img
+                        src={char.imageUrl}
+                        alt={char.name}
+                        className="picker-result-thumb"
+                      />
+                      <div className="picker-result-meta">
+                        <strong>{char.name}</strong>
+                        {char.animeTitle && <span>{char.animeTitle}</span>}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>
       )}
-    </div>
+    </section>
   );
 }

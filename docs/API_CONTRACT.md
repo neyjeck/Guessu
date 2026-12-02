@@ -629,7 +629,8 @@ Real-time Socket.IO namespace: **`/multiplayer`** (authenticated via `socket.han
 - `lobby:play-again` (`{ code? }`) — Host reset during `FINISHED`
 
 ### Server → Client Socket.IO Events (`/multiplayer`)
-- `lobby:state`, `lobby:round-loading`, `lobby:round-started`, `lobby:step-unlocked`, `lobby:next-step-votes`, `lobby:guess-result`, `lobby:round-ended`, `lobby:game-finished`, `lobby:invite-received`, `lobby:kicked`, `lobby:error`
+- `lobby:state`, `lobby:round-loading`, `lobby:round-started`, `lobby:step-unlocked`, `lobby:next-step-votes`, `lobby:guess-result`, `lobby:player-attempted`, `lobby:round-ended`, `lobby:game-finished`, `lobby:invite-received`, `lobby:kicked`, `lobby:error`
+  - `lobby:player-attempted` (`{ userId, nickname, guessedTitle, timestamp }`): Broadcast to the entire lobby room whenever a player submits an incorrect guess in `lobby:guess` (never exposing the target anime), powering the real-time party chat and image activity feed.
 - `friend:request-received`, `friend:request-accepted`, `friend:updated`, `friend:presence`
 
 ### `GET /api/multiplayer/media/:code/:roundToken/:step`

@@ -1,11 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  Check,
-  CheckCircle2,
-  Eye,
-  Palette,
-  Shield,
-} from 'lucide-react';
+import { Check, CheckCircle2, Eye, Palette, Shield } from 'lucide-react';
 import { AppTheme, useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 
@@ -67,7 +61,6 @@ export function SettingsPage() {
         await updateProfile({ [field]: nextValue });
         triggerToast(t.settingsSavedToast);
       } catch {
-        // Revert local state on error
         if (field === 'isPublicProfile')
           setIsPublicProfile(user.isPublicProfile);
         if (field === 'showStats') setShowStats(user.showStats);
@@ -124,171 +117,184 @@ export function SettingsPage() {
   ];
 
   return (
-    <div className="settings-page">
+    <section className="settings-editorial-page" aria-label={t.settingsTitle}>
       {toastMessage && (
         <div
-          className="toast-notification success"
+          className="editorial-toast success"
           role="status"
           aria-live="polite"
         >
-          <CheckCircle2 size={18} />
+          <CheckCircle2 size={15} strokeWidth={1.75} />
           <span>{toastMessage}</span>
         </div>
       )}
 
-      <div className="settings-page-header">
-        <h2>{t.settingsTitle}</h2>
-        <p>{t.settingsSubtitle}</p>
-      </div>
+      <header className="settings-editorial-header">
+        <span className="editorial-kicker font-mono">{t.settingsKicker}</span>
+        <h1 className="profile-dossier-title">{t.settingsTitle}</h1>
+        <p className="profile-dossier-sub">{t.settingsSubtitle}</p>
+      </header>
 
-      {/* 1. Appearance / Background Theme */}
-      <section className="profile-section-card">
-        <div className="profile-section-header">
+      {/* 1. Appearance / Archival Palettes */}
+      <section className="editorial-panel">
+        <div className="editorial-panel-head">
           <div>
-            <h3>
-              <Palette size={19} /> {t.settingsThemeSectionTitle}
+            <span className="editorial-kicker font-mono">
+              01 // {t.settingsThemeSectionTitle}
+            </span>
+            <h3 className="editorial-panel-title">
+              <Palette size={16} strokeWidth={1.75} />
+              <span>{t.settingsThemeSectionTitle}</span>
             </h3>
-            <p className="section-subcaption">{t.settingsThemeSectionDesc}</p>
+            <p className="editorial-panel-sub">{t.settingsThemeSectionDesc}</p>
           </div>
         </div>
 
-        <div className="settings-theme-grid">
-          {themePresets.map((preset) => {
-            const isSelected = theme === preset.id;
-            return (
-              <button
-                key={preset.id}
-                type="button"
-                className={`theme-preset-card ${isSelected ? 'active' : ''}`}
-                onClick={() => void handleThemeSelect(preset.id)}
-                aria-pressed={isSelected}
-              >
-                <div
-                  className="theme-swatch-preview"
-                  style={{
-                    background: preset.bgPreview,
-                    borderColor: preset.accentPreview,
-                  }}
+        <div className="editorial-panel-body">
+          <div className="settings-theme-grid">
+            {themePresets.map((preset) => {
+              const isSelected = theme === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  className={`theme-preset-card ${isSelected ? 'active' : ''}`}
+                  onClick={() => void handleThemeSelect(preset.id)}
+                  aria-pressed={isSelected}
                 >
                   <div
-                    className="theme-swatch-surface"
+                    className="theme-swatch-preview"
                     style={{
-                      background: preset.surfacePreview,
-                      color: preset.textPreview,
+                      background: preset.bgPreview,
+                      borderColor: preset.accentPreview,
                     }}
                   >
-                    <span
-                      className="theme-swatch-dot"
-                      style={{ background: preset.accentPreview }}
-                    />
-                    <span className="theme-swatch-lines">Aa</span>
+                    <div
+                      className="theme-swatch-surface"
+                      style={{
+                        background: preset.surfacePreview,
+                        color: preset.textPreview,
+                      }}
+                    >
+                      <span
+                        className="theme-swatch-dot"
+                        style={{ background: preset.accentPreview }}
+                      />
+                      <span className="theme-swatch-lines">Aa</span>
+                    </div>
                   </div>
-                </div>
-                <div className="theme-preset-info">
-                  <div className="theme-preset-title-row">
-                    <strong>{preset.name}</strong>
-                    {isSelected && (
-                      <span className="choice-active-check">
-                        <Check size={14} />
-                      </span>
-                    )}
+                  <div className="theme-preset-info">
+                    <div className="theme-preset-title-row">
+                      <strong>{preset.name}</strong>
+                      {isSelected && (
+                        <span className="choice-active-check">
+                          <Check size={13} strokeWidth={2} />
+                        </span>
+                      )}
+                    </div>
+                    <p>{preset.desc}</p>
                   </div>
-                  <p>{preset.desc}</p>
-                </div>
-              </button>
-            );
-          })}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </section>
 
-      {/* 3. Privacy Controls */}
-      <section className="profile-section-card">
-        <div className="profile-section-header">
+      {/* 2. Privacy Controls */}
+      <section className="editorial-panel">
+        <div className="editorial-panel-head">
           <div>
-            <h3>
-              <Shield size={19} /> {t.settingsPrivacySectionTitle}
+            <span className="editorial-kicker font-mono">
+              02 // {t.settingsPrivacySectionTitle}
+            </span>
+            <h3 className="editorial-panel-title">
+              <Shield size={16} strokeWidth={1.75} />
+              <span>{t.settingsPrivacySectionTitle}</span>
             </h3>
-            <p className="section-subcaption">
+            <p className="editorial-panel-sub">
               {t.settingsPrivacySectionDesc}
             </p>
           </div>
         </div>
 
-        <div className="privacy-toggles-list">
-          <label className="privacy-toggle-row">
-            <div className="privacy-toggle-info">
-              <div className="privacy-toggle-title">
-                <Eye size={16} />
-                <strong>{t.privacyPublicProfileLabel}</strong>
+        <div className="editorial-panel-body">
+          <div className="privacy-toggles-list">
+            <label className="privacy-toggle-row">
+              <div className="privacy-toggle-info">
+                <div className="privacy-toggle-title">
+                  <Eye size={15} strokeWidth={1.75} />
+                  <strong>{t.privacyPublicProfileLabel}</strong>
+                </div>
+                <p>{t.privacyPublicProfileDesc}</p>
               </div>
-              <p>{t.privacyPublicProfileDesc}</p>
-            </div>
-            <input
-              type="checkbox"
-              className="sr-only-checkbox"
-              checked={isPublicProfile}
-              disabled={!user}
-              onChange={(e) =>
-                void handlePrivacyToggle('isPublicProfile', e.target.checked)
-              }
-            />
-            <span
-              className={`toggle-switch ${isPublicProfile ? 'on' : 'off'}`}
-              aria-hidden="true"
-            >
-              <span className="toggle-knob" />
-            </span>
-          </label>
+              <input
+                type="checkbox"
+                className="sr-only-checkbox"
+                checked={isPublicProfile}
+                disabled={!user}
+                onChange={(e) =>
+                  void handlePrivacyToggle('isPublicProfile', e.target.checked)
+                }
+              />
+              <span
+                className={`toggle-switch ${isPublicProfile ? 'on' : 'off'}`}
+                aria-hidden="true"
+              >
+                <span className="toggle-knob" />
+              </span>
+            </label>
 
-          <label className="privacy-toggle-row">
-            <div className="privacy-toggle-info">
-              <div className="privacy-toggle-title">
-                <strong>{t.privacyShowStatsLabel}</strong>
+            <label className="privacy-toggle-row">
+              <div className="privacy-toggle-info">
+                <div className="privacy-toggle-title">
+                  <strong>{t.privacyShowStatsLabel}</strong>
+                </div>
+                <p>{t.privacyShowStatsDesc}</p>
               </div>
-              <p>{t.privacyShowStatsDesc}</p>
-            </div>
-            <input
-              type="checkbox"
-              className="sr-only-checkbox"
-              checked={showStats}
-              disabled={!user}
-              onChange={(e) =>
-                void handlePrivacyToggle('showStats', e.target.checked)
-              }
-            />
-            <span
-              className={`toggle-switch ${showStats ? 'on' : 'off'}`}
-              aria-hidden="true"
-            >
-              <span className="toggle-knob" />
-            </span>
-          </label>
+              <input
+                type="checkbox"
+                className="sr-only-checkbox"
+                checked={showStats}
+                disabled={!user}
+                onChange={(e) =>
+                  void handlePrivacyToggle('showStats', e.target.checked)
+                }
+              />
+              <span
+                className={`toggle-switch ${showStats ? 'on' : 'off'}`}
+                aria-hidden="true"
+              >
+                <span className="toggle-knob" />
+              </span>
+            </label>
 
-          <label className="privacy-toggle-row">
-            <div className="privacy-toggle-info">
-              <div className="privacy-toggle-title">
-                <strong>{t.privacyShowFavoritesLabel}</strong>
+            <label className="privacy-toggle-row">
+              <div className="privacy-toggle-info">
+                <div className="privacy-toggle-title">
+                  <strong>{t.privacyShowFavoritesLabel}</strong>
+                </div>
+                <p>{t.privacyShowFavoritesDesc}</p>
               </div>
-              <p>{t.privacyShowFavoritesDesc}</p>
-            </div>
-            <input
-              type="checkbox"
-              className="sr-only-checkbox"
-              checked={showFavorites}
-              disabled={!user}
-              onChange={(e) =>
-                void handlePrivacyToggle('showFavorites', e.target.checked)
-              }
-            />
-            <span
-              className={`toggle-switch ${showFavorites ? 'on' : 'off'}`}
-              aria-hidden="true"
-            >
-              <span className="toggle-knob" />
-            </span>
-          </label>
+              <input
+                type="checkbox"
+                className="sr-only-checkbox"
+                checked={showFavorites}
+                disabled={!user}
+                onChange={(e) =>
+                  void handlePrivacyToggle('showFavorites', e.target.checked)
+                }
+              />
+              <span
+                className={`toggle-switch ${showFavorites ? 'on' : 'off'}`}
+                aria-hidden="true"
+              >
+                <span className="toggle-knob" />
+              </span>
+            </label>
+          </div>
         </div>
       </section>
-    </div>
+    </section>
   );
 }

@@ -40,6 +40,7 @@ import {
   MultiplayerLobbySettings,
   MultiplayerMode,
   MultiplayerPlayer,
+  MultiplayerPlayerAttemptedPayload,
   MultiplayerRoundState,
   MultiplayerRoundWinner,
   UpdateLobbySettingsPayload,
@@ -869,6 +870,16 @@ export class MultiplayerService implements OnModuleDestroy {
       );
 
       if (!matchesFranchise) {
+        const attemptPayload: MultiplayerPlayerAttemptedPayload = {
+          userId: player.userId,
+          nickname: player.nickname,
+          guessedTitle: displayTitle,
+          timestamp: Date.now(),
+        };
+        this.server
+          ?.to(this.roomName(code))
+          .emit('lobby:player-attempted', attemptPayload);
+
         return {
           correct: false,
           animeId: trimmedAnimeId,

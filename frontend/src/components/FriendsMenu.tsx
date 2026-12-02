@@ -190,153 +190,168 @@ export function FriendsMenu({
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="editorial-modal-backdrop" onClick={onClose}>
       <div
-        className="friends-modal-card"
+        className="editorial-modal-dialog friends-editorial-dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby="friends-modal-title"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="auth-modal-header">
-          <div className="auth-modal-brand">
-            <Users size={20} />
-            <h2 id="friends-modal-title">{t.friendsTitle}</h2>
+        <div className="editorial-modal-head">
+          <div className="editorial-modal-title-group">
+            <span className="editorial-kicker font-mono">{t.friendsKicker}</span>
+            <h2 id="friends-modal-title" className="editorial-modal-title">
+              <Users size={18} strokeWidth={1.75} />
+              <span>{t.friendsTitle}</span>
+            </h2>
           </div>
-          <div className="modal-header-actions">
-            <button
-              type="button"
-              className="modal-close-btn"
-              aria-label={t.modalCloseBtn}
-              onClick={onClose}
-            >
-              <X size={18} />
-            </button>
-          </div>
+          <button
+            type="button"
+            className="editorial-icon-close"
+            aria-label={t.modalCloseBtn}
+            onClick={onClose}
+          >
+            <X size={17} strokeWidth={1.75} />
+          </button>
         </div>
 
-        <div className="mp-modal-tabs three-cols">
+        <div className="editorial-tab-bar three-cols" role="tablist">
           <button
             type="button"
-            className={`mp-modal-tab ${activeTab === 'friends' ? 'active' : ''}`}
+            role="tab"
+            aria-selected={activeTab === 'friends'}
+            className={`editorial-tab-btn ${activeTab === 'friends' ? 'active' : ''}`}
             onClick={() => setActiveTab('friends')}
           >
-            <Users size={15} />
-            <span>
-              {t.friendsTabList} ({friends.length})
+            <Users size={14} strokeWidth={1.75} />
+            <span>{t.friendsTabList}</span>
+            <span className="editorial-tab-count font-mono">
+              {friends.length}
             </span>
           </button>
+
           <button
             type="button"
-            className={`mp-modal-tab ${activeTab === 'requests' ? 'active' : ''}`}
+            role="tab"
+            aria-selected={activeTab === 'requests'}
+            className={`editorial-tab-btn ${activeTab === 'requests' ? 'active' : ''}`}
             onClick={() => setActiveTab('requests')}
           >
-            <Clock size={15} />
+            <Clock size={14} strokeWidth={1.75} />
             <span>{t.friendsTabRequests}</span>
-            {incomingRequests.length > 0 && (
-              <span className="nav-badge-count">{incomingRequests.length}</span>
-            )}
-            {incomingRequests.length === 0 && totalRequests > 0 && (
-              <span className="friends-subcount">({totalRequests})</span>
-            )}
+            {incomingRequests.length > 0 ? (
+              <span className="editorial-nav-dot">{incomingRequests.length}</span>
+            ) : totalRequests > 0 ? (
+              <span className="editorial-tab-count font-mono">
+                {totalRequests}
+              </span>
+            ) : null}
           </button>
+
           <button
             type="button"
-            className={`mp-modal-tab ${activeTab === 'search' ? 'active' : ''}`}
+            role="tab"
+            aria-selected={activeTab === 'search'}
+            className={`editorial-tab-btn ${activeTab === 'search' ? 'active' : ''}`}
             onClick={() => setActiveTab('search')}
           >
-            <Search size={15} />
+            <Search size={14} strokeWidth={1.75} />
             <span>{t.friendsTabSearch}</span>
           </button>
         </div>
 
         {feedback && (
-          <div className="mp-status-banner success">
-            <CheckCircle2 size={15} />
+          <div className="editorial-notice-row success mx-dialog">
+            <CheckCircle2 size={14} strokeWidth={1.75} />
             <span>{feedback}</span>
           </div>
         )}
 
-        <div className="friends-modal-body">
+        <div className="editorial-modal-body friends-scroll-body">
           {activeTab === 'friends' && (
             <>
               {isLoadingFriends && friends.length === 0 ? (
-                <div className="friends-empty-state">
-                  <Loader2 size={22} className="spin-icon" />
-                  <span>{t.loading}</span>
+                <div className="editorial-inline-empty">
+                  <Loader2 size={20} strokeWidth={1.75} className="spin-icon" />
+                  <span className="font-mono">{t.loading}</span>
                 </div>
               ) : friends.length === 0 ? (
-                <div className="friends-empty-state">
-                  <Users size={28} />
+                <div className="editorial-inline-empty">
+                  <Users size={24} strokeWidth={1.75} />
                   <p>{t.friendsEmptyList}</p>
                 </div>
               ) : (
-                <div className="friends-list">
+                <div className="friends-editorial-list">
                   {friends.map((friend) => (
-                    <div key={friend.id} className="friend-row-card">
+                    <div key={friend.id} className="friends-editorial-row">
                       <button
                         type="button"
-                        className="friend-identity-btn"
+                        className="friends-row-identity"
                         onClick={() => onViewProfile(friend.id)}
                       >
-                        <div className="friend-avatar-wrap">
-                          {friend.avatarUrl ? (
-                            <img
-                              src={friend.avatarUrl}
-                              alt={friend.nickname}
-                              className="friend-avatar-img"
-                            />
-                          ) : (
-                            <div className="friend-avatar-fallback">
-                              <UserIcon size={18} />
-                            </div>
-                          )}
+                        <span className="editorial-avatar-wrap">
+                          <span className="editorial-avatar-box sm">
+                            {friend.avatarUrl ? (
+                              <img
+                                src={friend.avatarUrl}
+                                alt={friend.nickname}
+                                className="editorial-avatar-img"
+                              />
+                            ) : (
+                              <UserIcon size={15} strokeWidth={1.75} />
+                            )}
+                          </span>
                           <span
-                            className={`presence-dot ${friend.isOnline ? 'online' : 'offline'}`}
+                            className={`editorial-status-dot ${
+                              friend.isOnline ? 'online' : 'offline'
+                            }`}
                             title={
                               friend.isOnline
                                 ? t.mpOnlineLabel
                                 : t.mpOfflineLabel
                             }
                           />
-                        </div>
-                        <div className="friend-meta">
+                        </span>
+                        <span className="friends-row-meta">
                           <strong>{friend.nickname}</strong>
                           <span
-                            className={`friend-status-text ${friend.isOnline ? 'online' : ''}`}
+                            className={`friends-row-status font-mono ${
+                              friend.isOnline ? 'online' : ''
+                            }`}
                           >
                             {friend.isOnline
                               ? t.mpOnlineLabel
                               : t.mpOfflineLabel}
                           </span>
-                        </div>
+                        </span>
                       </button>
 
-                      <div className="friend-row-actions">
+                      <div className="friends-row-actions">
                         <button
                           type="button"
-                          className="friend-mini-btn"
+                          className="editorial-btn-secondary xs"
                           onClick={() => onViewProfile(friend.id)}
                         >
-                          <UserIcon size={14} />
+                          <UserIcon size={13} strokeWidth={1.75} />
                           <span>{t.friendsViewProfileBtn}</span>
                         </button>
 
                         {lobby && (
                           <button
                             type="button"
-                            className="friend-mini-btn primary"
+                            className="editorial-btn-primary xs"
                             disabled={Boolean(invitedIds[friend.id])}
                             onClick={() => void handleInviteToLobby(friend.id)}
                           >
                             {invitedIds[friend.id] ? (
                               <>
-                                <Check size={14} />
+                                <Check size={13} strokeWidth={1.75} />
                                 <span>{t.mpInvitedBtn}</span>
                               </>
                             ) : (
                               <>
-                                <Send size={14} />
+                                <Send size={13} strokeWidth={1.75} />
                                 <span>{t.friendsInviteLobbyBtn}</span>
                               </>
                             )}
@@ -345,12 +360,13 @@ export function FriendsMenu({
 
                         <button
                           type="button"
-                          className="friend-mini-btn danger"
+                          className="editorial-btn-danger xs icon-only"
                           disabled={busyId === friend.id}
                           title={t.friendsRemoveBtn}
+                          aria-label={t.friendsRemoveBtn}
                           onClick={() => void handleRemoveFriend(friend.id)}
                         >
-                          <UserMinus size={14} />
+                          <UserMinus size={13} strokeWidth={1.75} />
                         </button>
                       </div>
                     </div>
@@ -361,67 +377,74 @@ export function FriendsMenu({
           )}
 
           {activeTab === 'requests' && (
-            <div className="friends-requests-sections">
-              <div className="friends-subsection">
-                <h4>
-                  {t.friendsIncomingTitle} ({incomingRequests.length})
-                </h4>
+            <div className="friends-requests-stack">
+              <div className="friends-subblock">
+                <div className="friends-subhead font-mono">
+                  <span>{t.friendsIncomingTitle}</span>
+                  <span>{incomingRequests.length}</span>
+                </div>
                 {incomingRequests.length === 0 ? (
-                  <p className="friends-muted-note">{t.friendsNoIncoming}</p>
+                  <p className="editorial-muted-note">{t.friendsNoIncoming}</p>
                 ) : (
-                  <div className="friends-list">
+                  <div className="friends-editorial-list">
                     {incomingRequests.map((req) => (
-                      <div key={req.id} className="friend-row-card">
+                      <div key={req.id} className="friends-editorial-row">
                         <button
                           type="button"
-                          className="friend-identity-btn"
+                          className="friends-row-identity"
                           onClick={() => onViewProfile(req.user.id)}
                         >
-                          <div className="friend-avatar-wrap">
-                            {req.user.avatarUrl ? (
-                              <img
-                                src={req.user.avatarUrl}
-                                alt={req.user.nickname}
-                                className="friend-avatar-img"
-                              />
-                            ) : (
-                              <div className="friend-avatar-fallback">
-                                <UserIcon size={18} />
-                              </div>
-                            )}
+                          <span className="editorial-avatar-wrap">
+                            <span className="editorial-avatar-box sm">
+                              {req.user.avatarUrl ? (
+                                <img
+                                  src={req.user.avatarUrl}
+                                  alt={req.user.nickname}
+                                  className="editorial-avatar-img"
+                                />
+                              ) : (
+                                <UserIcon size={15} strokeWidth={1.75} />
+                              )}
+                            </span>
                             <span
-                              className={`presence-dot ${req.user.isOnline ? 'online' : 'offline'}`}
+                              className={`editorial-status-dot ${
+                                req.user.isOnline ? 'online' : 'offline'
+                              }`}
                             />
-                          </div>
-                          <div className="friend-meta">
+                          </span>
+                          <span className="friends-row-meta">
                             <strong>{req.user.nickname}</strong>
-                            <span className="friend-status-text">
+                            <span
+                              className={`friends-row-status font-mono ${
+                                req.user.isOnline ? 'online' : ''
+                              }`}
+                            >
                               {req.user.isOnline
                                 ? t.mpOnlineLabel
                                 : t.mpOfflineLabel}
                             </span>
-                          </div>
+                          </span>
                         </button>
 
-                        <div className="friend-row-actions">
+                        <div className="friends-row-actions">
                           <button
                             type="button"
-                            className="friend-mini-btn primary"
+                            className="editorial-btn-primary xs"
                             disabled={busyId === req.id}
                             onClick={() =>
                               void handleAccept(req.id, req.user.id)
                             }
                           >
-                            <Check size={14} />
+                            <Check size={13} strokeWidth={1.75} />
                             <span>{t.friendsAcceptBtn}</span>
                           </button>
                           <button
                             type="button"
-                            className="friend-mini-btn danger"
+                            className="editorial-btn-danger xs"
                             disabled={busyId === req.id}
                             onClick={() => void handleDeclineOrCancel(req.id)}
                           >
-                            <X size={14} />
+                            <X size={13} strokeWidth={1.75} />
                             <span>{t.friendsDeclineBtn}</span>
                           </button>
                         </div>
@@ -431,53 +454,56 @@ export function FriendsMenu({
                 )}
               </div>
 
-              <div className="friends-subsection">
-                <h4>
-                  {t.friendsOutgoingTitle} ({outgoingRequests.length})
-                </h4>
+              <div className="friends-subblock">
+                <div className="friends-subhead font-mono">
+                  <span>{t.friendsOutgoingTitle}</span>
+                  <span>{outgoingRequests.length}</span>
+                </div>
                 {outgoingRequests.length === 0 ? (
-                  <p className="friends-muted-note">{t.friendsNoOutgoing}</p>
+                  <p className="editorial-muted-note">{t.friendsNoOutgoing}</p>
                 ) : (
-                  <div className="friends-list">
+                  <div className="friends-editorial-list">
                     {outgoingRequests.map((req) => (
-                      <div key={req.id} className="friend-row-card">
+                      <div key={req.id} className="friends-editorial-row">
                         <button
                           type="button"
-                          className="friend-identity-btn"
+                          className="friends-row-identity"
                           onClick={() => onViewProfile(req.user.id)}
                         >
-                          <div className="friend-avatar-wrap">
-                            {req.user.avatarUrl ? (
-                              <img
-                                src={req.user.avatarUrl}
-                                alt={req.user.nickname}
-                                className="friend-avatar-img"
-                              />
-                            ) : (
-                              <div className="friend-avatar-fallback">
-                                <UserIcon size={18} />
-                              </div>
-                            )}
+                          <span className="editorial-avatar-wrap">
+                            <span className="editorial-avatar-box sm">
+                              {req.user.avatarUrl ? (
+                                <img
+                                  src={req.user.avatarUrl}
+                                  alt={req.user.nickname}
+                                  className="editorial-avatar-img"
+                                />
+                              ) : (
+                                <UserIcon size={15} strokeWidth={1.75} />
+                              )}
+                            </span>
                             <span
-                              className={`presence-dot ${req.user.isOnline ? 'online' : 'offline'}`}
+                              className={`editorial-status-dot ${
+                                req.user.isOnline ? 'online' : 'offline'
+                              }`}
                             />
-                          </div>
-                          <div className="friend-meta">
+                          </span>
+                          <span className="friends-row-meta">
                             <strong>{req.user.nickname}</strong>
-                            <span className="friend-status-text">
+                            <span className="friends-row-status font-mono">
                               {t.friendsPendingBadge}
                             </span>
-                          </div>
+                          </span>
                         </button>
 
-                        <div className="friend-row-actions">
+                        <div className="friends-row-actions">
                           <button
                             type="button"
-                            className="friend-mini-btn"
+                            className="editorial-btn-secondary xs"
                             disabled={busyId === req.id}
                             onClick={() => void handleDeclineOrCancel(req.id)}
                           >
-                            <X size={14} />
+                            <X size={13} strokeWidth={1.75} />
                             <span>{t.friendsCancelBtn}</span>
                           </button>
                         </div>
@@ -490,9 +516,9 @@ export function FriendsMenu({
           )}
 
           {activeTab === 'search' && (
-            <div className="friends-search-pane">
+            <div className="friends-search-stack">
               <div className="search-box">
-                <Search size={18} />
+                <Search size={16} strokeWidth={1.75} />
                 <input
                   type="text"
                   autoFocus
@@ -500,89 +526,97 @@ export function FriendsMenu({
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder={t.friendsSearchPlaceholder}
                 />
-                {isSearching && <Loader2 size={16} className="spin-icon" />}
+                {isSearching && (
+                  <Loader2 size={15} strokeWidth={1.75} className="spin-icon" />
+                )}
               </div>
 
               {searchQuery.trim().length < 2 ? (
-                <p className="friends-muted-note">{t.friendsSearchHint}</p>
+                <p className="editorial-muted-note">{t.friendsSearchHint}</p>
               ) : !isSearching && searchResults.length === 0 ? (
-                <p className="friends-muted-note">{t.friendsSearchEmpty}</p>
+                <p className="editorial-muted-note">{t.friendsSearchEmpty}</p>
               ) : (
-                <div className="friends-list">
+                <div className="friends-editorial-list">
                   {searchResults.map((user) => (
-                    <div key={user.id} className="friend-row-card">
+                    <div key={user.id} className="friends-editorial-row">
                       <button
                         type="button"
-                        className="friend-identity-btn"
+                        className="friends-row-identity"
                         onClick={() => onViewProfile(user.id)}
                       >
-                        <div className="friend-avatar-wrap">
-                          {user.avatarUrl ? (
-                            <img
-                              src={user.avatarUrl}
-                              alt={user.nickname}
-                              className="friend-avatar-img"
-                            />
-                          ) : (
-                            <div className="friend-avatar-fallback">
-                              <UserIcon size={18} />
-                            </div>
-                          )}
+                        <span className="editorial-avatar-wrap">
+                          <span className="editorial-avatar-box sm">
+                            {user.avatarUrl ? (
+                              <img
+                                src={user.avatarUrl}
+                                alt={user.nickname}
+                                className="editorial-avatar-img"
+                              />
+                            ) : (
+                              <UserIcon size={15} strokeWidth={1.75} />
+                            )}
+                          </span>
                           <span
-                            className={`presence-dot ${user.isOnline ? 'online' : 'offline'}`}
+                            className={`editorial-status-dot ${
+                              user.isOnline ? 'online' : 'offline'
+                            }`}
                           />
-                        </div>
-                        <div className="friend-meta">
+                        </span>
+                        <span className="friends-row-meta">
                           <strong>{user.nickname}</strong>
                           <span
-                            className={`friend-status-text ${user.isOnline ? 'online' : ''}`}
+                            className={`friends-row-status font-mono ${
+                              user.isOnline ? 'online' : ''
+                            }`}
                           >
-                            {user.isOnline ? t.mpOnlineLabel : t.mpOfflineLabel}
+                            {user.isOnline
+                              ? t.mpOnlineLabel
+                              : t.mpOfflineLabel}
                           </span>
-                        </div>
+                        </span>
                       </button>
 
-                      <div className="friend-row-actions">
+                      <div className="friends-row-actions">
                         <button
                           type="button"
-                          className="friend-mini-btn"
+                          className="editorial-btn-secondary xs"
                           onClick={() => onViewProfile(user.id)}
                         >
-                          <UserIcon size={14} />
+                          <UserIcon size={13} strokeWidth={1.75} />
                           <span>{t.friendsViewProfileBtn}</span>
                         </button>
 
                         {user.friendshipStatus === 'ACCEPTED' ? (
-                          <span className="friend-status-pill accepted">
-                            <UserCheck size={14} />
-                            {t.friendsAlreadyBadge}
+                          <span className="friends-state-stamp accepted font-mono">
+                            <UserCheck size={12} strokeWidth={1.75} />
+                            <span>{t.friendsAlreadyBadge}</span>
                           </span>
                         ) : user.friendshipStatus === 'PENDING_OUTGOING' ? (
-                          <span className="friend-status-pill pending">
-                            <Clock size={14} />
-                            {t.friendsPendingBadge}
+                          <span className="friends-state-stamp pending font-mono">
+                            <Clock size={12} strokeWidth={1.75} />
+                            <span>{t.friendsPendingBadge}</span>
                           </span>
                         ) : user.friendshipStatus === 'PENDING_INCOMING' &&
                           user.requestId ? (
                           <button
                             type="button"
-                            className="friend-mini-btn primary"
+                            className="editorial-btn-primary xs"
                             disabled={busyId === user.requestId}
                             onClick={() =>
                               void handleAccept(user.requestId!, user.id)
                             }
                           >
-                            <Check size={14} />
+                            <Check size={13} strokeWidth={1.75} />
                             <span>{t.friendsAcceptBtn}</span>
                           </button>
                         ) : (
                           <button
                             type="button"
-                            className="friend-mini-btn primary"
+                            className="editorial-btn-primary xs"
                             disabled={busyId === user.id}
                             onClick={() => void handleSendRequest(user.id)}
                           >
-                            <UserPlus size={14} />
+                            <UserPlus size={13} strokeWidth={1.75} />
                             <span>{t.friendsAddBtn}</span>
                           </button>
                         )}
