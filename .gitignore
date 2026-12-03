@@ -12,10 +12,17 @@ backend/uploads/
 # Environment variables
 .env
 .env.*
-!.env.example
+.env.prod
 **/.env
 **/.env.*
+!.env.example
+!.env.prod.example
 !**/.env.example
+!**/.env.prod.example
+
+# Certificates & database dumps
+*.pem
+*.dump
 
 # Logs
 logs

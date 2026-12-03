@@ -3,14 +3,19 @@ import * as path from 'path';
 import { ClassSerializerInterceptor, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory, Reflector } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import * as cookieParser from 'cookie-parser';
 import * as express from 'express';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
+import { createCorsOriginChecker } from './common/cors.util';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
   const configService = app.get(ConfigService);
+
+  // Trust the first reverse proxy hop (Caddy) so client IPs and secure cookies work properly
+  app.set('trust proxy', 1);
 
   app.use(
     helmet({
@@ -28,7 +33,10 @@ async function bootstrap(): Promise<void> {
 
   app.setGlobalPrefix('api');
   app.enableCors({
-    origin: configService.get<string>('CORS_ORIGIN', 'http://localhost:5173'),
+    origin: createCorsOriginChecker(
+      configService.get<string>('CORS_ORIGIN'),
+      configService.get<string>('NODE_ENV'),
+    ),
     credentials: true,
   });
 

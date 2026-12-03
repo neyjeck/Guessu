@@ -5,6 +5,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  ForbiddenException,
   Get,
   Param,
   Patch,
@@ -148,18 +149,26 @@ export class UsersController {
   }
 
   @Get(':id')
-  async getProfile(@Param('id') id: string): Promise<UserResponseEntity> {
-    const user = await this.usersService.findPublicProfileById(id);
-    return new UserResponseEntity(user);
+  @UseGuards(OptionalJwtAuthGuard)
+  async getProfile(
+    @Param('id') id: string,
+    @Req() req: OptionalAuthRequest,
+  ): Promise<UserPublicProfileView> {
+    return this.usersService.getPublicOrFriendProfile(id, req.user?.id);
   }
 
   @Patch(':id/customization')
   @UseGuards(JwtAuthGuard)
   async updateCustomization(
     @Param('id') id: string,
+    @Req() req: AuthenticatedRequest,
     @Body() dto: UpdateProfileDto,
   ): Promise<UserResponseEntity> {
-    const user = await this.usersService.updateCustomization(id, dto);
-    return new UserResponseEntity(user);
+    if (req.user.id !== id) {
+      throw new ForbiddenException('You can only update your own profile.');
+    }
+    await this.usersService.updateCustomization(id, dto);
+    const updated = await this.usersService.findMeWithRank(id);
+    return new UserResponseEntity(updated);
   }
 }

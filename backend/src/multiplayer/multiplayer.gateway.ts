@@ -14,6 +14,7 @@ import {
 import type { Server, Socket } from 'socket.io';
 import { ACCESS_TOKEN_COOKIE } from '../auth/auth.constants';
 import type { AccessTokenPayload } from '../auth/strategies/jwt.strategy';
+import { createCorsOriginChecker } from '../common/cors.util';
 import { FriendsService } from '../friends/friends.service';
 import { PresenceService } from '../presence/presence.service';
 import { UsersService } from '../users/users.service';
@@ -53,8 +54,17 @@ function parseCookieHeader(cookieHeader?: string): Record<string, string> {
 
 @WebSocketGateway({
   namespace: '/multiplayer',
+  transports: ['websocket', 'polling'],
   cors: {
-    origin: process.env.CORS_ORIGIN || 'http://localhost:5173',
+    origin: (
+      origin: string | undefined,
+      callback: (err: Error | null, allow?: boolean) => void,
+    ) => {
+      createCorsOriginChecker(process.env.CORS_ORIGIN, process.env.NODE_ENV)(
+        origin,
+        callback,
+      );
+    },
     credentials: true,
   },
 })

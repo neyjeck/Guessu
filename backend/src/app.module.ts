@@ -8,6 +8,7 @@ import { AnimeModule } from './anime/anime.module';
 import { AuthModule } from './auth/auth.module';
 import { FriendsModule } from './friends/friends.module';
 import { GameModule } from './game/game.module';
+import { HealthController } from './health/health.controller';
 import { ImageGameModule } from './image-game/image-game.module';
 import { LeaderboardModule } from './leaderboard/leaderboard.module';
 import { MultiplayerModule } from './multiplayer/multiplayer.module';
@@ -54,6 +55,7 @@ import { UsersModule } from './users/users.module';
     MultiplayerModule,
     LeaderboardModule,
   ],
+  controllers: [HealthController],
   providers: [
     {
       provide: APP_GUARD,

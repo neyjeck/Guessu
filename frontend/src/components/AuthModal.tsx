@@ -15,6 +15,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { resolveBackendUrl } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { TranslationDictionary, useLanguage } from '../context/LanguageContext';
 
@@ -340,9 +341,7 @@ export function AuthDossierCard({
   };
 
   const handleGoogleAuth = () => {
-    const apiBase = (import.meta.env.VITE_API_URL as string | undefined) ?? '';
-    const normalizedBase = apiBase.replace(/\/+$/, '');
-    window.location.href = `${normalizedBase}/api/auth/google`;
+    window.location.href = resolveBackendUrl('/api/auth/google');
   };
 
   const kickerText =

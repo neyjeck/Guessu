@@ -142,8 +142,14 @@ export class UsersService {
     };
   }
 
-  async findPublicProfileById(id: string, requesterId?: string): Promise<User> {
-    const user = await this.findById(id);
+  async findPublicProfileById(id: string, requesterId?: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id },
+      select: SAFE_PUBLIC_PROFILE_SELECT,
+    });
+    if (!user) {
+      throw new NotFoundException(`User with ID "${id}" not found`);
+    }
     if (requesterId && requesterId === user.id) {
       return user;
     }
