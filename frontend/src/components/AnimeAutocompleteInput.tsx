@@ -147,9 +147,9 @@ export function AnimeAutocompleteInput({
     }
   };
 
-  // Close dropdown when clicking outside
+  // Close dropdown when clicking or tapping outside
   useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
+    const handlePointerDownOutside = (event: PointerEvent) => {
       if (
         containerRef.current &&
         !containerRef.current.contains(event.target as Node)
@@ -158,8 +158,9 @@ export function AnimeAutocompleteInput({
         setActiveIndex(-1);
       }
     };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('pointerdown', handlePointerDownOutside);
+    return () =>
+      document.removeEventListener('pointerdown', handlePointerDownOutside);
   }, []);
 
   // Debounced (200ms) search calling GET /api/anime/search?q=...

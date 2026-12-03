@@ -5,9 +5,11 @@ import {
   Heart,
   Link2,
   Loader2,
+  LogOut,
   Plus,
   Save,
   Search,
+  Settings,
   Sparkles,
   Trash2,
   Upload,
@@ -34,7 +36,12 @@ interface CharacterSearchResultItem {
 
 const MAX_FAVORITE_SLOTS = 5;
 
-export function ProfilePage() {
+interface ProfilePageProps {
+  onOpenSettings?: () => void;
+  onLogout?: () => void;
+}
+
+export function ProfilePage({ onOpenSettings, onLogout }: ProfilePageProps) {
   const { user, updateProfile, uploadAvatar } = useAuth();
   const { lang, t } = useLanguage();
 
@@ -400,6 +407,31 @@ export function ProfilePage() {
         </div>
       </header>
 
+      {(onOpenSettings || onLogout) && (
+        <div className="profile-mobile-account-bar">
+          {onOpenSettings && (
+            <button
+              type="button"
+              className="editorial-btn-secondary"
+              onClick={onOpenSettings}
+            >
+              <Settings size={15} strokeWidth={1.75} />
+              <span>{t.navSettings}</span>
+            </button>
+          )}
+          {onLogout && (
+            <button
+              type="button"
+              className="editorial-btn-danger"
+              onClick={onLogout}
+            >
+              <LogOut size={15} strokeWidth={1.75} />
+              <span>{t.signOut}</span>
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Identity & Bio Panel */}
       <section className="editorial-panel">
         <div className="editorial-panel-head">
@@ -743,7 +775,7 @@ export function ProfilePage() {
       {/* Favorite Anime Search Modal */}
       {animeModalOpen && (
         <div
-          className="editorial-modal-backdrop"
+          className="editorial-modal-backdrop drawer-mobile"
           onClick={() => setAnimeModalOpen(false)}
         >
           <div
@@ -837,7 +869,7 @@ export function ProfilePage() {
       {/* Favorite Character Search Modal */}
       {charModalOpen && (
         <div
-          className="editorial-modal-backdrop"
+          className="editorial-modal-backdrop drawer-mobile"
           onClick={() => setCharModalOpen(false)}
         >
           <div

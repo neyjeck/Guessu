@@ -8,6 +8,11 @@ export interface TranslationDictionary {
   navImageMode: string;
   navProfile: string;
   navSettings: string;
+  navShortText: string;
+  navShortImages: string;
+  navShortParty: string;
+  navShortTop100: string;
+  navShortFriends: string;
   switchingClueLang: string;
   imgCategoryCharacters: string;
   imgCategoryFemale: string;
@@ -445,6 +450,11 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     navImageMode: 'Фото-досьє',
     navProfile: 'Профіль',
     navSettings: 'Налаштування',
+    navShortText: 'Текст',
+    navShortImages: 'Фото',
+    navShortParty: 'Паті',
+    navShortTop100: 'Топ 100',
+    navShortFriends: 'Друзі',
     switchingClueLang: 'Оновлення підказок українською...',
     imgCategoryCharacters: 'Персонажі',
     imgCategoryFemale: 'Жіночі',
@@ -879,6 +889,11 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     navImageMode: 'Image Mode',
     navProfile: 'Profile',
     navSettings: 'Settings',
+    navShortText: 'Text',
+    navShortImages: 'Images',
+    navShortParty: 'Party',
+    navShortTop100: 'Top 100',
+    navShortFriends: 'Friends',
     switchingClueLang: 'Refreshing clues in English...',
     imgCategoryCharacters: 'Characters',
     imgCategoryFemale: 'Female',
@@ -1315,6 +1330,11 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     navImageMode: 'Фото-досье',
     navProfile: 'Профиль',
     navSettings: 'Настройки',
+    navShortText: 'Текст',
+    navShortImages: 'Фото',
+    navShortParty: 'Пати',
+    navShortTop100: 'Топ 100',
+    navShortFriends: 'Друзья',
     switchingClueLang: 'Обновляем подсказки на русском...',
     imgCategoryCharacters: 'Персонажи',
     imgCategoryFemale: 'Женские',

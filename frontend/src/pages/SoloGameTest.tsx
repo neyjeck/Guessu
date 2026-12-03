@@ -422,7 +422,9 @@ export function SoloGameTest({ onStatsUpdate }: SoloGameTestProps) {
 
         <div className="archivist-header-controls">
           <span className="archivist-meta-chip font-mono">
-            {t.chatStepCounterPrefix}{' '}
+            <span className="archivist-chip-prefix">
+              {t.chatStepCounterPrefix}{' '}
+            </span>
             <strong>
               {unlockedStep}/{maxSteps}
             </strong>

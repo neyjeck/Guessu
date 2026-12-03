@@ -317,7 +317,9 @@ export function ImageGameTest({ onStatsUpdate }: ImageGameTestProps) {
 
         <div className="dossier-strip-right">
           <span className="dossier-meta-chip font-mono">
-            {t.imgFrameCounterPrefix}{' '}
+            <span className="dossier-chip-prefix">
+              {t.imgFrameCounterPrefix}{' '}
+            </span>
             <strong>
               {currentStepDisplay}/{totalSteps}
             </strong>
@@ -656,29 +658,33 @@ export function ImageGameTest({ onStatsUpdate }: ImageGameTestProps) {
           </div>
         ) : (
           <div className="dossier-dock-controls">
-            <div className="dossier-dock-search">
-              <AnimeAutocompleteInput
-                key={autocompleteKey}
-                dropdownDirection="up"
-                placeholder={t.chatInputPlaceholder}
-                disabled={!isPlaying || isStarting || isSubmitting}
-                onSelect={(anime) => setSelectedAnime(anime)}
-                onClear={() => setSelectedAnime(null)}
-                onSubmitSelection={() => void handleGuessSubmit()}
-              />
-            </div>
+            <div className="dossier-dock-primary">
+              <div className="dossier-dock-search">
+                <AnimeAutocompleteInput
+                  key={autocompleteKey}
+                  dropdownDirection="up"
+                  placeholder={t.chatInputPlaceholder}
+                  disabled={!isPlaying || isStarting || isSubmitting}
+                  onSelect={(anime) => setSelectedAnime(anime)}
+                  onClear={() => setSelectedAnime(null)}
+                  onSubmitSelection={() => void handleGuessSubmit()}
+                />
+              </div>
 
-            <div className="dossier-dock-actions">
               <button
                 type="button"
                 className="dossier-guess-btn"
                 disabled={!isPlaying || !selectedAnime || isSubmitting}
+                aria-label={t.chatSendGuessAria}
+                title={t.guessBtn}
                 onClick={() => void handleGuessSubmit()}
               >
                 <SendHorizontal size={15} strokeWidth={1.75} />
-                <span>{t.guessBtn}</span>
+                <span className="dossier-guess-label">{t.guessBtn}</span>
               </button>
+            </div>
 
+            <div className="dossier-dock-actions dossier-dock-secondary">
               <button
                 type="button"
                 className="dossier-secondary-btn"

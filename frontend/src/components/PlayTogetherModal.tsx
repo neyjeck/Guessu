@@ -141,7 +141,7 @@ export function PlayTogetherModal({
   };
 
   return (
-    <div className="editorial-modal-backdrop" onClick={onClose}>
+    <div className="editorial-modal-backdrop sheet-mobile" onClick={onClose}>
       <div
         className="editorial-modal-dialog mp-play-dialog"
         role="dialog"

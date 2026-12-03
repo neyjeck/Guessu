@@ -184,7 +184,7 @@ export function UserProfileModal({ userId, onClose }: UserProfileModalProps) {
     profile?.tier ?? getRatingTier(profile?.rating ?? 1000);
 
   return (
-    <div className="editorial-modal-backdrop" onClick={onClose}>
+    <div className="editorial-modal-backdrop drawer-mobile" onClick={onClose}>
       <div
         className="editorial-modal-dialog dossier-profile-dialog"
         role="dialog"

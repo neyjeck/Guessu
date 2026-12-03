@@ -401,12 +401,23 @@ export function LeaderboardPage({
                                 }
                               />
                             </span>
-                            <span className="lb-row-nick">{entry.nickname}</span>
-                            {isMe && (
-                              <span className="editorial-you-stamp font-mono">
-                                {t.mpYouBadge}
+                            <span className="lb-row-player-text">
+                              <span className="lb-row-nick-line">
+                                <span className="lb-row-nick">
+                                  {entry.nickname}
+                                </span>
+                                {isMe && (
+                                  <span className="editorial-you-stamp font-mono">
+                                    {t.mpYouBadge}
+                                  </span>
+                                )}
                               </span>
-                            )}
+                              <span
+                                className={`editorial-tier-tag sm lb-mobile-tier-tag font-mono ${tierClass}`}
+                              >
+                                {getTierLabel(entry.tier, t)}
+                              </span>
+                            </span>
                           </button>
                         </div>
 
@@ -414,8 +425,18 @@ export function LeaderboardPage({
                           <strong className="lb-td-rating-num">
                             {entry.rating}
                           </strong>
-                          <span className={`editorial-tier-tag sm ${tierClass}`}>
+                          <span
+                            className={`editorial-tier-tag sm lb-desktop-tier-tag ${tierClass}`}
+                          >
                             {getTierLabel(entry.tier, t)}
+                          </span>
+                          <span className="lb-mobile-meta-sub">
+                            <span>{entry.winRate}%</span>
+                            <span aria-hidden="true">·</span>
+                            <span className="lb-mobile-streak-inline">
+                              <Flame size={11} strokeWidth={1.75} />
+                              {entry.maxStreak}
+                            </span>
                           </span>
                         </div>
 
