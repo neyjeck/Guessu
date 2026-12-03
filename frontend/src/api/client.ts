@@ -4,8 +4,54 @@ interface RetryableAxiosRequestConfig extends InternalAxiosRequestConfig {
   _retry?: boolean;
 }
 
+function getConfiguredApiOrigin(): string {
+  const raw = (
+    import.meta.env.VITE_API_URL ||
+    import.meta.env.VITE_API_BASE_URL ||
+    ''
+  ).trim();
+
+  if (!raw || !/^https?:\/\//i.test(raw)) {
+    return '';
+  }
+
+  return raw.replace(/\/api\/?$/, '').replace(/\/+$/, '');
+}
+
+export function resolveApiBaseUrl(): string {
+  const origin = getConfiguredApiOrigin();
+  if (origin) {
+    return `${origin}/api`;
+  }
+
+  const rawBase = (import.meta.env.VITE_API_BASE_URL || '').trim();
+  if (rawBase && rawBase.startsWith('/')) {
+    return rawBase.replace(/\/+$/, '') || '/api';
+  }
+
+  return '/api';
+}
+
+export function resolveBackendUrl(path: string): string {
+  if (/^https?:\/\//i.test(path)) {
+    return path;
+  }
+
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  const origin = getConfiguredApiOrigin();
+  return origin ? `${origin}${normalizedPath}` : normalizedPath;
+}
+
+export function resolveSocketOrigin(): string {
+  const origin = getConfiguredApiOrigin();
+  if (origin) {
+    return origin;
+  }
+  return typeof window !== 'undefined' ? window.location.origin : '';
+}
+
 export const apiClient = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL ?? '/api',
+  baseURL: resolveApiBaseUrl(),
   timeout: 10000,
   withCredentials: true,
   headers: {

@@ -9,7 +9,7 @@ import {
   useState,
 } from 'react';
 import { io, Socket } from 'socket.io-client';
-import { apiClient } from '../api/client';
+import { apiClient, resolveSocketOrigin } from '../api/client';
 import { useAuth } from './AuthContext';
 import type { AppLanguage } from './LanguageContext';
 import type {
@@ -267,11 +267,7 @@ function cleanInviteCodeFromUrl(): void {
 }
 
 function resolveSocketBaseUrl(): string {
-  const base = import.meta.env.VITE_API_BASE_URL as string | undefined;
-  if (base && /^https?:\/\//i.test(base)) {
-    return base.replace(/\/api\/?$/, '').replace(/\/+$/, '');
-  }
-  return '';
+  return resolveSocketOrigin();
 }
 
 const MultiplayerContext = createContext<MultiplayerContextValue | undefined>(
