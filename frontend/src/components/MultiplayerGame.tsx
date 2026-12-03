@@ -492,9 +492,11 @@ export function MultiplayerGame({
             </div>
             <div className="archivist-identity-meta">
               <div className="archivist-title-line">
-                <span className="archivist-name">{t.chatArchivistName}</span>
-                <span className="archivist-sep">//</span>
-                <span className="archivist-tag font-mono">
+                <span className="archivist-name mp-round-mobile-hide">
+                  {t.chatArchivistName}
+                </span>
+                <span className="archivist-sep mp-round-mobile-hide">//</span>
+                <span className="archivist-tag mp-round-badge font-mono">
                   {t.mpRoundLabel.toUpperCase()} {lobby.currentRound}/
                   {lobby.settings.roundsCount}
                 </span>
@@ -505,7 +507,9 @@ export function MultiplayerGame({
           <div className="archivist-header-controls">
             {rs && (
               <span className="archivist-meta-chip font-mono">
-                {t.chatStepCounterPrefix}{' '}
+                <span className="archivist-chip-prefix">
+                  {t.chatStepCounterPrefix}{' '}
+                </span>
                 <strong>
                   {rs.currentStep}/{rs.totalSteps}
                 </strong>
@@ -530,9 +534,10 @@ export function MultiplayerGame({
               className="mp-leave-icon-btn"
               onClick={() => void handleLeave()}
               title={t.mpLeaveLobbyBtn}
+              aria-label={t.mpLeaveLobbyBtn}
             >
               <LogOut size={13} strokeWidth={1.75} />
-              <span>{t.mpLeaveLobbyBtn}</span>
+              <span className="mp-leave-label">{t.mpLeaveLobbyBtn}</span>
             </button>
           </div>
         </header>
@@ -881,7 +886,9 @@ export function MultiplayerGame({
           </span>
           {rs && (
             <span className="dossier-meta-chip font-mono">
-              {t.imgFrameCounterPrefix}{' '}
+              <span className="dossier-chip-prefix">
+                {t.imgFrameCounterPrefix}{' '}
+              </span>
               <strong>
                 {rs.currentStep}/{rs.totalSteps}
               </strong>
@@ -904,10 +911,12 @@ export function MultiplayerGame({
           <button
             type="button"
             className="mp-leave-icon-btn"
+            title={t.mpLeaveLobbyBtn}
+            aria-label={t.mpLeaveLobbyBtn}
             onClick={() => void handleLeave()}
           >
             <LogOut size={13} strokeWidth={1.75} />
-            <span>{t.mpLeaveLobbyBtn}</span>
+            <span className="mp-leave-label">{t.mpLeaveLobbyBtn}</span>
           </button>
         </div>
       </header>
@@ -1224,30 +1233,34 @@ export function MultiplayerGame({
           )}
         </div>
 
-        <div className="dossier-dock-controls">
-          <div className="dossier-dock-search">
-            <AnimeAutocompleteInput
-              key={autocompleteKey}
-              dropdownDirection="up"
-              placeholder={t.chatInputPlaceholder}
-              disabled={!isPlaying || isGuessing || isRoundLoading}
-              onSelect={(anime) => setSelectedAnime(anime)}
-              onClear={() => setSelectedAnime(null)}
-              onSubmitSelection={() => void handleSubmitGuess()}
-            />
-          </div>
+        <div className="dossier-dock-controls mp-image-dock-controls">
+          <div className="dossier-dock-primary">
+            <div className="dossier-dock-search">
+              <AnimeAutocompleteInput
+                key={autocompleteKey}
+                dropdownDirection="up"
+                placeholder={t.chatInputPlaceholder}
+                disabled={!isPlaying || isGuessing || isRoundLoading}
+                onSelect={(anime) => setSelectedAnime(anime)}
+                onClear={() => setSelectedAnime(null)}
+                onSubmitSelection={() => void handleSubmitGuess()}
+              />
+            </div>
 
-          <div className="dossier-dock-actions">
             <button
               type="button"
               className="dossier-guess-btn"
               disabled={!isPlaying || !selectedAnime || isGuessing}
+              aria-label={t.chatSendGuessAria}
+              title={t.guessBtn}
               onClick={() => void handleSubmitGuess()}
             >
               <SendHorizontal size={15} strokeWidth={1.75} />
-              <span>{t.guessBtn}</span>
+              <span className="dossier-guess-label">{t.guessBtn}</span>
             </button>
+          </div>
 
+          <div className="dossier-dock-actions dossier-dock-secondary single-action">
             <button
               type="button"
               className={`dossier-secondary-btn ${hasUserVoted ? 'voted' : ''}`}

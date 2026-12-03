@@ -190,7 +190,7 @@ export function FriendsMenu({
   };
 
   return (
-    <div className="editorial-modal-backdrop" onClick={onClose}>
+    <div className="editorial-modal-backdrop drawer-mobile" onClick={onClose}>
       <div
         className="editorial-modal-dialog friends-editorial-dialog"
         role="dialog"
