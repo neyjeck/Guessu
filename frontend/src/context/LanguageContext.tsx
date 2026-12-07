@@ -449,6 +449,52 @@ export interface TranslationDictionary {
   mpModalKicker: string;
   profileSearchAnimeKicker: string;
   profileSearchCharKicker: string;
+  // Opening Guessing Mode
+  navOpenings: string;
+  navShortOpenings: string;
+  opKicker: string;
+  opDeckTag: string;
+  opReadyTag: string;
+  opEmptyPrompt: string;
+  opStartBtn: string;
+  opNextRoundBtn: string;
+  opNewRoundBtn: string;
+  opUnlockNextBtn: string;
+  opSurrenderBtn: string;
+  opPlayBtn: string;
+  opPauseBtn: string;
+  opReplayUnlockedBtn: string;
+  opReplaySegmentBtn: string;
+  opFullTrackUnlocked: string;
+  opAutoplayBlockedCta: string;
+  opBufferingLabel: string;
+  opPreloadingLabel: string;
+  opAudioErrorLabel: string;
+  opVolumeLabel: string;
+  opMuteAria: string;
+  opUnmuteAria: string;
+  opSegmentLocked: string;
+  opSegmentActive: string;
+  opSegmentUnlocked: string;
+  opSongLabel: string;
+  opArtistLabel: string;
+  opUnknownArtist: string;
+  opTierShort1: string;
+  opTierShort2: string;
+  opTierShort3: string;
+  opTierShort4: string;
+  opErrStart: string;
+  opErrNext: string;
+  opErrGuess: string;
+  opErrSurrender: string;
+  mpModeOpening: string;
+  mpModeOpeningHint: string;
+  mpOpeningPreloadTitle: string;
+  mpOpeningPreloadSub: string;
+  mpVoteNextTierBtn: string;
+  mpVoteNextTierDividerPrefix: string;
+  landingFeature5Title: string;
+  landingFeature5Desc: string;
 }
 
 const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
@@ -900,6 +946,54 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     mpModalKicker: 'ПАТІ-ЛОБІ // ОНЛАЙН',
     profileSearchAnimeKicker: 'АРХІВ // ПОШУК АНІМЕ',
     profileSearchCharKicker: 'ANILIST // ПОШУК ПЕРСОНАЖА',
+    // Opening Guessing Mode (UA)
+    navOpenings: 'Опенінги',
+    navShortOpenings: 'Опенінги',
+    opKicker: 'АРХІВ // ОПЕНІНГИ',
+    opDeckTag: 'TAPE DECK // АУДІО-АРХІВ',
+    opReadyTag: 'КАСЕТА // 04 СЕГМЕНТИ (0–15С)',
+    opEmptyPrompt:
+      'Вгадай аніме-франшизу за уривками опенінга: 0–2с, 2–5с, 5–10с та 10–15с. Чим швидше — тим вищий рейтинг.',
+    opStartBtn: 'Почати раунд',
+    opNextRoundBtn: 'Наступний опенінг',
+    opNewRoundBtn: 'Новий раунд',
+    opUnlockNextBtn: 'Відкрити наступний уривок',
+    opSurrenderBtn: 'Здатися',
+    opPlayBtn: 'Слухати',
+    opPauseBtn: 'Пауза',
+    opReplayUnlockedBtn: 'Спочатку (0–{end}с)',
+    opReplaySegmentBtn: 'Уривок ({start}–{end}с)',
+    opFullTrackUnlocked: 'ПОВНИЙ ТРЕК РОЗБЛОКОВАНО',
+    opAutoplayBlockedCta: 'Увімкнути звук / Play',
+    opBufferingLabel: 'БУФЕРИЗАЦІЯ АУДІО...',
+    opPreloadingLabel: 'ЗАВАНТАЖЕННЯ ТРЕКУ...',
+    opAudioErrorLabel: 'Не вдалося завантажити аудіо. Спробуйте ще раз.',
+    opVolumeLabel: 'Гучність',
+    opMuteAria: 'Вимкнути звук',
+    opUnmuteAria: 'Увімкнути звук',
+    opSegmentLocked: 'ЗАКРИТО',
+    opSegmentActive: 'АКТИВНО',
+    opSegmentUnlocked: 'ВІДКРИТО',
+    opSongLabel: 'Трек',
+    opArtistLabel: 'Виконавець',
+    opUnknownArtist: 'Невідомий виконавець',
+    opTierShort1: '0–2с',
+    opTierShort2: '2–5с',
+    opTierShort3: '5–10с',
+    opTierShort4: '10–15с',
+    opErrStart: 'Не вдалося почати аудіо-раунд. Спробуйте ще раз.',
+    opErrNext: 'Не вдалося відкрити наступний сегмент.',
+    opErrGuess: 'Не вдалося перевірити відповідь.',
+    opErrSurrender: 'Не вдалося завершити раунд.',
+    mpModeOpening: 'Опенінги',
+    mpModeOpeningHint: '4 уривки • 0–15с',
+    mpOpeningPreloadTitle: 'СИНХРОНІЗАЦІЯ АУДІО',
+    mpOpeningPreloadSub: 'Буферизуємо опенінг перед стартом таймера...',
+    mpVoteNextTierBtn: 'Наступний уривок',
+    mpVoteNextTierDividerPrefix: 'Голос за наступний уривок:',
+    landingFeature5Title: 'Опенінги (Аудіо)',
+    landingFeature5Desc:
+      'Впізнавай культові опенінги за 2, 5, 10 або 15 секунд у соло або синхронно з друзями.',
   },
   en: {
     brandTitle: 'Guessu',
@@ -1351,6 +1445,54 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     mpModalKicker: 'PARTY LOBBY // LIVE',
     profileSearchAnimeKicker: 'ARCHIVE // ANIME SEARCH',
     profileSearchCharKicker: 'ANILIST // CHARACTER SEARCH',
+    // Opening Guessing Mode (EN)
+    navOpenings: 'Openings',
+    navShortOpenings: 'Openings',
+    opKicker: 'ARCHIVE // OPENINGS',
+    opDeckTag: 'TAPE DECK // AUDIO ARCHIVE',
+    opReadyTag: 'REEL // 04 TIERS (0–15S)',
+    opEmptyPrompt:
+      'Identify the anime franchise from progressive opening clips: 0–2s, 2–5s, 5–10s, and 10–15s. Earlier solves earn higher MMR.',
+    opStartBtn: 'Start Round',
+    opNextRoundBtn: 'Next Opening',
+    opNewRoundBtn: 'New Round',
+    opUnlockNextBtn: 'Unlock Next Segment',
+    opSurrenderBtn: 'Give Up',
+    opPlayBtn: 'Play',
+    opPauseBtn: 'Pause',
+    opReplayUnlockedBtn: 'From Start (0–{end}s)',
+    opReplaySegmentBtn: 'Segment ({start}–{end}s)',
+    opFullTrackUnlocked: 'FULL PREVIEW UNLOCKED',
+    opAutoplayBlockedCta: 'Enable Sound / Play',
+    opBufferingLabel: 'BUFFERING AUDIO...',
+    opPreloadingLabel: 'PRELOADING TRACK...',
+    opAudioErrorLabel: 'Unable to load opening audio. Please retry.',
+    opVolumeLabel: 'Volume',
+    opMuteAria: 'Mute audio',
+    opUnmuteAria: 'Unmute audio',
+    opSegmentLocked: 'LOCKED',
+    opSegmentActive: 'ACTIVE',
+    opSegmentUnlocked: 'OPEN',
+    opSongLabel: 'Track',
+    opArtistLabel: 'Artist',
+    opUnknownArtist: 'Unknown Artist',
+    opTierShort1: '0–2s',
+    opTierShort2: '2–5s',
+    opTierShort3: '5–10s',
+    opTierShort4: '10–15s',
+    opErrStart: 'Failed to start opening round. Please try again.',
+    opErrNext: 'Failed to unlock the next audio segment.',
+    opErrGuess: 'Failed to submit guess.',
+    opErrSurrender: 'Failed to surrender round.',
+    mpModeOpening: 'Openings',
+    mpModeOpeningHint: '4 tiers • 0–15s',
+    mpOpeningPreloadTitle: 'SYNCING AUDIO',
+    mpOpeningPreloadSub: 'Preloading opening track before timer starts...',
+    mpVoteNextTierBtn: 'Next Audio Tier',
+    mpVoteNextTierDividerPrefix: 'Vote for next audio tier:',
+    landingFeature5Title: 'Openings (Audio)',
+    landingFeature5Desc:
+      'Guess iconic anime openings in 2, 5, 10, or 15 seconds solo or synced live with friends.',
   },
   ru: {
     brandTitle: 'Guessu',
@@ -1800,6 +1942,54 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     mpModalKicker: 'ПАТИ-ЛОББИ // ОНЛАЙН',
     profileSearchAnimeKicker: 'АРХИВ // ПОИСК АНИМЕ',
     profileSearchCharKicker: 'ANILIST // ПОИСК ПЕРСОНАЖА',
+    // Opening Guessing Mode (RU)
+    navOpenings: 'Опенинги',
+    navShortOpenings: 'Опенинги',
+    opKicker: 'АРХИВ // ОПЕНИНГИ',
+    opDeckTag: 'TAPE DECK // АУДИО-АРХИВ',
+    opReadyTag: 'КАССЕТА // 04 СЕГМЕНТА (0–15С)',
+    opEmptyPrompt:
+      'Угадай аниме-франшизу по отрывкам опенинга: 0–2с, 2–5с, 5–10с и 10–15с. Чем быстрее — тем выше рейтинг.',
+    opStartBtn: 'Начать раунд',
+    opNextRoundBtn: 'Следующий опенинг',
+    opNewRoundBtn: 'Новый раунд',
+    opUnlockNextBtn: 'Открыть следующий отрывок',
+    opSurrenderBtn: 'Сдаться',
+    opPlayBtn: 'Слушать',
+    opPauseBtn: 'Пауза',
+    opReplayUnlockedBtn: 'Сначала (0–{end}с)',
+    opReplaySegmentBtn: 'Отрывок ({start}–{end}с)',
+    opFullTrackUnlocked: 'ПОЛНЫЙ ТРЕК РАЗБЛОКИРОВАН',
+    opAutoplayBlockedCta: 'Включить звук / Play',
+    opBufferingLabel: 'БУФЕРИЗАЦИЯ АУДИО...',
+    opPreloadingLabel: 'ЗАГРУЗКА ТРЕКА...',
+    opAudioErrorLabel: 'Не удалось загрузить аудио. Попробуйте ещё раз.',
+    opVolumeLabel: 'Громкость',
+    opMuteAria: 'Выключить звук',
+    opUnmuteAria: 'Включить звук',
+    opSegmentLocked: 'ЗАКРЫТО',
+    opSegmentActive: 'АКТИВНО',
+    opSegmentUnlocked: 'ОТКРЫТО',
+    opSongLabel: 'Трек',
+    opArtistLabel: 'Исполнитель',
+    opUnknownArtist: 'Неизвестный исполнитель',
+    opTierShort1: '0–2с',
+    opTierShort2: '2–5с',
+    opTierShort3: '5–10с',
+    opTierShort4: '10–15с',
+    opErrStart: 'Не удалось начать аудио-раунд. Попробуйте ещё раз.',
+    opErrNext: 'Не удалось открыть следующий сегмент.',
+    opErrGuess: 'Не удалось проверить ответ.',
+    opErrSurrender: 'Не удалось завершить раунд.',
+    mpModeOpening: 'Опенинги',
+    mpModeOpeningHint: '4 отрывка • 0–15с',
+    mpOpeningPreloadTitle: 'СИНХРОНИЗАЦИЯ АУДИО',
+    mpOpeningPreloadSub: 'Буферизуем опенинг перед стартом таймера...',
+    mpVoteNextTierBtn: 'Следующий отрывок',
+    mpVoteNextTierDividerPrefix: 'Голос за следующий отрывок:',
+    landingFeature5Title: 'Опенинги (Аудио)',
+    landingFeature5Desc:
+      'Узнавай культовые опенинги за 2, 5, 10 или 15 секунд в соло или синхронно с друзьями.',
   },
 };
 

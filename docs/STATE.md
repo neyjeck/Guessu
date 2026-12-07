@@ -12,10 +12,10 @@ tags:
 > **Note:** Keep this file strictly under 100 lines. Read at the start of every session and update upon task completion.
 
 ## Current Context
-- **Active Branch:** `staging` (merged `fix/online-clues-verdict-and-votes` on top of `fix/perf-typeahead-and-anti-abuse` / `chore/production-docker-deploy` milestones)
+- **Active Branch:** `staging` (merged `feat/opening-guessing-mode` on top of `fix/online-clues-verdict-and-votes` / `fix/perf-typeahead-and-anti-abuse` milestones)
 - **Latest Release Branch:** `main` (initial scaffolding synced)
 - **CI Pipeline:** `.github/workflows/ci.yml` configured for `main`, `dev`, and `feat/**`
-- **Database Status:** Prisma migrations through `add_user_rating` applied (`User.rating` DESC index `User_rating_idx`, `Friendship` model, `AnimeImagePack` `version: 2` tiered pools, `User` profile/favorites/theme/privacy/stats fields, 30,549-row catalog consolidated into 21,444 roots / 9,105 sequels, `pg_trgm` & all 6 GIN indexes active).
+- **Database Status:** Prisma migrations through `add_anime_openings` applied (`AnimeOpening` model with 664 active openings across 152 popular franchises, `GameMode.OPENING`, `User.rating` DESC index, `Friendship`, `AnimeImagePack` v2, 30,549-row catalog / 21,444 roots / 9,105 sequels, `pg_trgm` & GIN indexes).
 
 ## Completed Milestones
 - [x] Repository architecture, Docker Compose (PostgreSQL 16 `pg_trgm` + Redis 7), and NestJS modular monolith scaffolded.
@@ -79,10 +79,11 @@ tags:
 - [x] Full Mobile (`360px–639px`) & Tablet (`640px–1023px`) Responsive Frontend (`feat/responsive-mobile-tablet-ui`): `viewport-fit=cover`, `100dvh` containers, safe-area insets, single-row tablet header, mobile bottom nav, and strictly **one** `UA · EN · RU` switcher.
 - [x] Production Docker Compose + Caddy HTTPS Deployment & Security Hardening (`chore/production-docker-deploy`): relative same-origin API/Socket.IO resolution, multi-stage `frontend`/`backend` Dockerfiles, `GET /api/health`, `trust proxy`, strict `CORS_ORIGIN`, `docker-compose.prod.yml`, `Caddyfile`, and `docs/DEPLOY.md`.
 - [x] Performance, Global Type-to-Search & Solo Anti-Abuse (`fix/perf-typeahead-and-anti-abuse`): compact in-memory anime search index (`< 15ms` search & O(1) franchise guess validation), upgraded `AnimeAutocompleteInput` (`90ms` debounce + LRU cache), `useGlobalTypeToSearch`, server-side active round persistence (`GET /api/game/active`, `GET /api/image-game/active`), and `-10 MMR` forfeit enforcement on `forceNew: true`.
-- [x] Text Clues Verdict Card, Online Clue Language Sync & Unanimous Skip Votes (`fix/online-clues-verdict-and-votes`):
-  - Fixed CSS Flexbox height collapse on `.archival-verdict-card` (`flex-shrink: 0; min-height: fit-content; overflow: visible;`), added `referrerPolicy="no-referrer"` + fallback tiles and `requestAnimationFrame` auto-scroll in `SoloGameTest` & `MultiplayerGame`, and persisted full `targetAnime`/`answer` across `lobby:round-ended`, `lobby:guess-result`, and reconnect `lobby:state`.
-  - Enforced authoritative room `clueLang` (`lobby.settings.language` / `roundState.clueLang`), guarded concurrent round starts (`generatingLobbies`), hardened `AiClueService` Cyrillic/English validation + Redis backup eviction, and eliminated English leaks from `uk`/`ru` offline fallback clues.
-  - Replaced hardcoded 2-vote skip cap with unanimous active unguessed player threshold (`votesCount`/`votesRequired` in all vote/state payloads, duplicate-vote guard, and live disconnect/leave/kick recalculation with immediate auto-advance); added Jest suites for `MultiplayerService` and `AiClueService`.
+- [x] Text Clues Verdict Card, Online Clue Language Sync & Unanimous Skip Votes (`fix/online-clues-verdict-and-votes`): fixed `.archival-verdict-card` height collapse + `no-referrer` poster fallback, authoritative room `clueLang` + `generatingLobbies` lock, Cyrillic/English AI clue guards, and unanimous active-unguessed skip votes (`votesCount`/`votesRequired`).
+- [x] Anime Opening Guessing Mode — Solo & Online Multiplayer (`feat/opening-guessing-mode`):
+  - Added `AnimeOpening` model + `GameMode.OPENING` (`add_anime_openings` migration) and idempotent `backend/scripts/sync-openings.ts` (`npm run openings:sync`) via AnimeThemes GraphQL/REST API, seeding 664 openings across 152 popular franchises normalized to franchise roots.
+  - Built `OpeningGameModule` (`/api/opening-game/active|start|next|guess|surrender`, spoiler-free HTTP `Range` streaming proxy `/api/opening-game/audio/:token` stripping upstream filenames), 4-tier audio limits (`0–2s`, `2–5s`, `5–10s`, `10–15s`), Solo MMR (`+25/+18/+12/+7/-10`), anti-abuse forfeit enforcement, and strict canonical root-franchise guess matching across all seasons.
+  - Integrated `'opening'` mode into `MultiplayerService` (3s audio preload intermission emitting `lobby:audio-preload`, `1000/750/500/300 + speed bonus` scoring, unanimous tier skip votes) and built Tokyo Editorial `OpeningAudioDeck` + `OpeningGamePage` (strict `rAF` clamping, autoplay-blocked one-tap CTA, `localStorage` volume/mute, verdict track metadata, full `uk`/`en`/`ru` i18n, desktop/tablet/mobile responsive).
 
 ## Tasks In Progress
 - [ ] Ready for production deployment (`docs/DEPLOY.md`) and release cut (`dev` -> `main` upon user approval).

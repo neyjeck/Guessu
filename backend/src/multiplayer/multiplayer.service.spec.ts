@@ -325,4 +325,59 @@ describe('MultiplayerService (unanimous skip votes, verdict payload, clueLang sy
       });
     },
   );
+
+  it('hides openingMeta while PLAYING, scores opening mode with tier base + speed bonus, and reveals openingMeta on round end', async () => {
+    const lobby = createPlayingLobby(2);
+    lobby.settings.mode = 'opening';
+    lobby.settings.stepTimeSec = 12;
+    lobby.roundState = {
+      roundToken: 'openingtok123456',
+      targetAnimeId: '101',
+      targetAnilistId: 16498,
+      targetRootAnilistId: 16498,
+      clueLang: 'uk',
+      currentStep: 2,
+      totalSteps: 4,
+      stepStartedAt: Date.now() - 2_000,
+      stepEndsAt: Date.now() + 10_000,
+      nextStepVotes: [],
+      solvedUserIds: [],
+      winnerUserId: null,
+      winner: null,
+      opening: {
+        audioToken: 'deadbeef1234567890abcdef12345678',
+        audioUrl: '/api/opening-game/audio/deadbeef1234567890abcdef12345678',
+        slug: 'OP1',
+        songTitle: 'Guren no Yumiya',
+        artistName: 'Linked Horizon',
+        sourceAnilistId: 16498,
+      },
+    };
+    seedLobby(lobby);
+
+    // While PLAYING, openingMeta is strictly null and unlockedEndSec = 5 (Step 2: 2-5s)
+    const playingView = await service.sanitizeLobbyForClient(lobby);
+    expect(playingView.roundState?.openingAudioUrl).toBe(
+      '/api/opening-game/audio/deadbeef1234567890abcdef12345678',
+    );
+    expect(playingView.roundState?.unlockedEndSec).toBe(5);
+    expect(playingView.roundState?.openingMeta).toBeNull();
+
+    // Correct guess awards Step 2 base (750) + speed bonus (> 0, <= 250)
+    const res = await service.submitGuess('u1', '101', 'ROOM55');
+    expect(res.correct).toBe(true);
+    if (res.correct) {
+      expect(res.winner.pointsAwarded).toBeGreaterThanOrEqual(750);
+      expect(res.winner.pointsAwarded).toBeLessThanOrEqual(1000);
+    }
+
+    const roundEnded = emittedEvents.find((e) => e.event === 'lobby:round-ended');
+    expect(roundEnded?.payload).toMatchObject({
+      openingMeta: {
+        slug: 'OP1',
+        songTitle: 'Guren no Yumiya',
+        artistName: 'Linked Horizon',
+      },
+    });
+  });
 });

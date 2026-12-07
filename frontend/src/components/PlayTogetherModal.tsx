@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react';
 import {
+  Disc3,
   FileText,
   Image as ImageIcon,
   Loader2,
@@ -90,7 +91,7 @@ export function PlayTogetherModal({
 
   const handleModeChange = (nextMode: MultiplayerMode) => {
     setMode(nextMode);
-    setStepTimeSec(nextMode === 'image' ? 10 : 15);
+    setStepTimeSec(nextMode === 'image' ? 10 : nextMode === 'opening' ? 12 : 15);
   };
 
   const handleCreate = async (e: FormEvent) => {
@@ -225,7 +226,7 @@ export function PlayTogetherModal({
                 <label className="editorial-field-label font-mono">
                   {t.mpModeLabel}
                 </label>
-                <div className="editorial-mode-grid">
+                <div className="editorial-mode-grid three-cols">
                   <button
                     type="button"
                     className={`editorial-mode-option ${mode === 'text' ? 'active' : ''}`}
@@ -247,6 +248,17 @@ export function PlayTogetherModal({
                       <strong>{t.mpModeImage}</strong>
                     </div>
                     <span className="font-mono">{t.mpModeImageHint}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`editorial-mode-option ${mode === 'opening' ? 'active' : ''}`}
+                    onClick={() => handleModeChange('opening')}
+                  >
+                    <div className="editorial-mode-head">
+                      <Disc3 size={16} strokeWidth={1.75} />
+                      <strong>{t.mpModeOpening}</strong>
+                    </div>
+                    <span className="font-mono">{t.mpModeOpeningHint}</span>
                   </button>
                 </div>
               </div>
