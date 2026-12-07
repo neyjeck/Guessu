@@ -80,6 +80,7 @@ interface ActiveOpeningGameResponse {
 function getLocalizedAnswerTitle(
   answer: RevealedAnimeAnswer,
   lang: AppLanguage,
+  unknownFallback: string,
 ): string {
   if (lang === 'uk' && answer.titleUk) return answer.titleUk;
   if (lang === 'ru' && answer.titleRu) return answer.titleRu;
@@ -89,8 +90,37 @@ function getLocalizedAnswerTitle(
     answer.titleUk ||
     answer.titleRu ||
     answer.titleJa ||
-    'Unknown'
+    unknownFallback
   );
+}
+
+type OpeningErrorCode =
+  | 'start'
+  | 'next'
+  | 'guess'
+  | 'surrender'
+  | 'already_guessed'
+  | 'no_active_session'
+  | 'round_ended'
+  | 'all_segments_unlocked'
+  | 'no_openings_available';
+
+function classifyOpeningError(
+  err: unknown,
+  fallback: 'start' | 'next' | 'guess' | 'surrender',
+): OpeningErrorCode {
+  const raw = (
+    err as { response?: { data?: { message?: string | string[] } } }
+  )?.response?.data?.message;
+  const msg = (Array.isArray(raw) ? raw.join(' ') : raw || '').toLowerCase();
+  if (msg.includes('already guessed')) return 'already_guessed';
+  if (msg.includes('no active opening')) return 'no_active_session';
+  if (msg.includes('already ended') || msg.includes('already concluded')) {
+    return 'round_ended';
+  }
+  if (msg.includes('already unlocked')) return 'all_segments_unlocked';
+  if (msg.includes('no active anime openings')) return 'no_openings_available';
+  return fallback;
 }
 
 interface OpeningGamePageProps {
@@ -116,8 +146,8 @@ export function OpeningGamePage({
   const [isStarting, setIsStarting] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmingForfeit, setConfirmingForfeit] = useState(false);
-  const [forfeitNotice, setForfeitNotice] = useState<string | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [showForfeitNotice, setShowForfeitNotice] = useState(false);
+  const [errorCode, setErrorCode] = useState<OpeningErrorCode | null>(null);
   const [failedCoverUrl, setFailedCoverUrl] = useState<string | null>(null);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -137,14 +167,31 @@ export function OpeningGamePage({
     [onStatsUpdate, refreshProfile],
   );
 
-  const extractErrorMessage = (err: unknown, fallback: string): string => {
-    const msg = (
-      err as { response?: { data?: { message?: string | string[] } } }
-    )?.response?.data?.message;
-    if (Array.isArray(msg)) return msg.join(', ');
-    if (typeof msg === 'string' && msg.trim()) return msg;
-    return fallback;
+  const resolveOpeningError = (code: OpeningErrorCode | null): string | null => {
+    switch (code) {
+      case 'already_guessed':
+        return t.opErrAlreadyGuessed;
+      case 'no_active_session':
+        return t.opErrNoActiveSession;
+      case 'round_ended':
+        return t.opErrRoundEnded;
+      case 'all_segments_unlocked':
+        return t.opErrAllSegmentsUnlocked;
+      case 'no_openings_available':
+        return t.opErrNoOpeningsAvailable;
+      case 'start':
+        return t.opErrStart;
+      case 'next':
+        return t.opErrNext;
+      case 'guess':
+        return t.opErrGuess;
+      case 'surrender':
+        return t.opErrSurrender;
+      default:
+        return null;
+    }
   };
+  const errorMessage = resolveOpeningError(errorCode);
 
   // Restore active unsolved opening round on mount (F5 protection)
   useEffect(() => {
@@ -190,8 +237,8 @@ export function OpeningGamePage({
     async (forceNew = false) => {
       setIsStarting(true);
       setConfirmingForfeit(false);
-      setForfeitNotice(null);
-      setErrorMessage(null);
+      setShowForfeitNotice(false);
+      setErrorCode(null);
       setSelectedAnime(null);
       setPendingGuess(null);
       setFailedCoverUrl(null);
@@ -205,16 +252,16 @@ export function OpeningGamePage({
         );
         setGameState(response.data);
         if (response.data.forfeitedPrevious) {
-          setForfeitNotice(t.newRoundForfeitedNotice);
+          setShowForfeitNotice(true);
         }
         syncUserStats(response.data);
       } catch (err: unknown) {
-        setErrorMessage(extractErrorMessage(err, t.opErrStart));
+        setErrorCode(classifyOpeningError(err, 'start'));
       } finally {
         setIsStarting(false);
       }
     },
-    [syncUserStats, t.opErrStart, t.newRoundForfeitedNotice],
+    [syncUserStats],
   );
 
   const handleUnlockNext = async () => {
@@ -222,7 +269,7 @@ export function OpeningGamePage({
     if (gameState.currentStep >= gameState.totalSteps) return;
     setIsSubmitting(true);
     setConfirmingForfeit(false);
-    setErrorMessage(null);
+    setErrorCode(null);
 
     try {
       const response = await apiClient.post<OpeningGameResponse>(
@@ -231,7 +278,7 @@ export function OpeningGamePage({
       setGameState(response.data);
       syncUserStats(response.data);
     } catch (err: unknown) {
-      setErrorMessage(extractErrorMessage(err, t.opErrNext));
+      setErrorCode(classifyOpeningError(err, 'next'));
     } finally {
       setIsSubmitting(false);
     }
@@ -254,13 +301,13 @@ export function OpeningGamePage({
       (lang === 'ru' && submittedAnime.titleRu) ||
       submittedAnime.titleEn ||
       submittedAnime.titleRomaji ||
-      `Anime #${submittedAnime.id}`;
+      `${t.opAnimeFallbackPrefix} #${submittedAnime.id}`;
 
     submittingRef.current = true;
     setIsSubmitting(true);
     setConfirmingForfeit(false);
-    setForfeitNotice(null);
-    setErrorMessage(null);
+    setShowForfeitNotice(false);
+    setErrorCode(null);
     setSelectedAnime(null);
     setAutocompleteKey((prev) => prev + 1);
     setPendingGuess({
@@ -276,7 +323,7 @@ export function OpeningGamePage({
       setGameState(response.data);
       syncUserStats(response.data);
     } catch (err: unknown) {
-      setErrorMessage(extractErrorMessage(err, t.opErrGuess));
+      setErrorCode(classifyOpeningError(err, 'guess'));
     } finally {
       setPendingGuess(null);
       submittingRef.current = false;
@@ -288,7 +335,7 @@ export function OpeningGamePage({
     if (!gameState || gameState.status !== 'PLAYING' || isSubmitting) return;
     setIsSubmitting(true);
     setConfirmingForfeit(false);
-    setErrorMessage(null);
+    setErrorCode(null);
 
     try {
       const response = await apiClient.post<OpeningGameResponse>(
@@ -299,7 +346,7 @@ export function OpeningGamePage({
       setAutocompleteKey((prev) => prev + 1);
       syncUserStats(response.data);
     } catch (err: unknown) {
-      setErrorMessage(extractErrorMessage(err, t.opErrSurrender));
+      setErrorCode(classifyOpeningError(err, 'surrender'));
     } finally {
       setIsSubmitting(false);
     }
@@ -399,13 +446,13 @@ export function OpeningGamePage({
         </div>
       )}
 
-      {forfeitNotice && !confirmingForfeit && (
+      {showForfeitNotice && !confirmingForfeit && (
         <div className="forfeit-notice-strip font-mono" role="status">
-          <span>{forfeitNotice}</span>
+          <span>{t.newRoundForfeitedNotice}</span>
           <button
             type="button"
             className="archivist-error-close"
-            onClick={() => setForfeitNotice(null)}
+            onClick={() => setShowForfeitNotice(false)}
             aria-label={t.modalCloseBtn}
           >
             <X size={13} strokeWidth={1.75} />
@@ -419,7 +466,7 @@ export function OpeningGamePage({
           <button
             type="button"
             className="archivist-error-close"
-            onClick={() => setErrorMessage(null)}
+            onClick={() => setErrorCode(null)}
             aria-label={t.modalCloseBtn}
           >
             <X size={14} strokeWidth={1.75} />
@@ -517,7 +564,11 @@ export function OpeningGamePage({
                   failedCoverUrl !== gameState.answer.coverUrl ? (
                     <img
                       src={gameState.answer.coverUrl}
-                      alt={getLocalizedAnswerTitle(gameState.answer, lang)}
+                      alt={getLocalizedAnswerTitle(
+                        gameState.answer,
+                        lang,
+                        t.opUnknownTitle,
+                      )}
                       referrerPolicy="no-referrer"
                       onError={() =>
                         setFailedCoverUrl(gameState.answer?.coverUrl ?? null)
@@ -532,11 +583,19 @@ export function OpeningGamePage({
 
                   <div className="verdict-meta">
                     <h3 className="verdict-title">
-                      {getLocalizedAnswerTitle(gameState.answer, lang)}
+                      {getLocalizedAnswerTitle(
+                        gameState.answer,
+                        lang,
+                        t.opUnknownTitle,
+                      )}
                     </h3>
                     {gameState.answer.titleRomaji &&
                       gameState.answer.titleRomaji !==
-                        getLocalizedAnswerTitle(gameState.answer, lang) && (
+                        getLocalizedAnswerTitle(
+                          gameState.answer,
+                          lang,
+                          t.opUnknownTitle,
+                        ) && (
                         <p className="verdict-subtitle">
                           {gameState.answer.titleRomaji}
                         </p>

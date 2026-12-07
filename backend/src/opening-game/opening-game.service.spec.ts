@@ -1,3 +1,5 @@
+import { EventEmitter } from 'events';
+import { Writable } from 'stream';
 import { RatingService } from '../leaderboard/rating.service';
 import { getOpeningTierForStep, OPENING_AUDIO_TIERS } from './dto/opening-game.dto';
 import { OpeningGameService } from './opening-game.service';
@@ -28,6 +30,7 @@ describe('OpeningGameService', () => {
     gameSession: {
       create: jest.fn().mockResolvedValue({}),
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      findMany: jest.fn().mockResolvedValue([]),
     },
   };
 
@@ -37,6 +40,7 @@ describe('OpeningGameService', () => {
 
   const mockAnimeService = {
     resolveRootAnilistIdByAnilistId: jest.fn((id: number) => id),
+    resolveFranchiseRootAnilistId: jest.fn(() => null as number | null),
     getPopularityPoolLimit: jest.fn(() => 100),
     evaluateGuessFast: jest.fn(),
     findPublicById: jest.fn(),
@@ -219,5 +223,196 @@ describe('OpeningGameService', () => {
     expect(lost.status).toBe('LOST');
     expect(lost.ratingDelta).toBe(-10);
     expect(lost.openingMeta?.songTitle).toBe('Guren no Yumiya');
+  });
+
+  it('uses 2-step uniform franchise selection (20-OP anime has same weight as 1-OP anime) and prefers unplayed openings', async () => {
+    const longRunningOps = Array.from({ length: 20 }, (_, i) => ({
+      id: `op-long-${i + 1}`,
+      animeId: 1000,
+      rootAnilistId: 20,
+      sourceAnilistId: 20,
+      slug: `OP${i + 1}`,
+      songTitle: `Long Song ${i + 1}`,
+      artistName: 'Band A',
+      audioUrl: `https://a.animethemes.moe/Long-OP${i + 1}.ogg`,
+      videoUrl: null,
+      anime: { popularity: 900000, tags: ['Action'] },
+    }));
+    const singleOpAnime = {
+      id: 'op-single-1',
+      animeId: 2000,
+      rootAnilistId: 99,
+      sourceAnilistId: 99,
+      slug: 'OP1',
+      songTitle: 'Single Song',
+      artistName: 'Band B',
+      audioUrl: 'https://a.animethemes.moe/Single-OP1.ogg',
+      videoUrl: null,
+      anime: { popularity: 800000, tags: ['Action'] },
+    };
+
+    mockPrisma.animeOpening.findMany.mockResolvedValue([
+      ...longRunningOps,
+      singleOpAnime,
+    ]);
+
+    let singleCount = 0;
+    const trials = 400;
+    for (let i = 0; i < trials; i++) {
+      const picked = await service.pickRandomOpening([], [], 0);
+      if (picked.rootAnilistId === 99) {
+        singleCount += 1;
+      }
+    }
+    // Under uniform 2-step selection (expected 50% = 200/400), single-OP anime should be
+    // comfortably between 35% and 65% (whereas raw row selection would give ~4.7% = 19/400)
+    expect(singleCount).toBeGreaterThan(140);
+    expect(singleCount).toBeLessThan(260);
+
+    // Step 2 preference: when 19 of 20 openings are in excludeOpeningIds and franchise 99 is excluded,
+    // it must pick the sole unplayed opening `op-long-20`
+    const played19 = longRunningOps.slice(0, 19).map((o) => o.id);
+    const preferred = await service.pickRandomOpeningWithMeta({
+      excludeRootAnilistIds: [99],
+      excludeOpeningIds: played19,
+      currentStreak: 0,
+    });
+    expect(preferred.opening.id).toBe('op-long-20');
+  });
+
+  it('tracks Solo anti-repetition up to 80 franchises with DB fallback and resets cleanly while keeping last 5 rounds', async () => {
+    const tenFranchises = Array.from({ length: 10 }, (_, idx) => ({
+      id: `op-f-${idx + 1}`,
+      animeId: 500 + idx + 1,
+      rootAnilistId: 5000 + idx + 1,
+      sourceAnilistId: 5000 + idx + 1,
+      slug: 'OP1',
+      songTitle: `Song ${idx + 1}`,
+      artistName: `Artist ${idx + 1}`,
+      audioUrl: `https://a.animethemes.moe/F${idx + 1}-OP1.ogg`,
+      videoUrl: null,
+      anime: { popularity: 500000 - idx * 1000, tags: ['Action'] },
+    }));
+    mockPrisma.animeOpening.findMany.mockResolvedValue(tenFranchises);
+
+    // Simulate cold Redis + DB fallback containing all 10 franchises (most recent first in DB query)
+    // DB order DESC: [5010 (newest), 5009, 5008, 5007, 5006, 5005, 5004, 5003, 5002, 5001 (oldest)]
+    mockPrisma.gameSession.findMany.mockResolvedValueOnce(
+      [...tenFranchises].reverse().map((row) => ({
+        targetAnimeId: row.animeId,
+        targetAnime: {
+          rootAnilistId: row.rootAnilistId,
+          anilistId: row.rootAnilistId,
+        },
+      })),
+    );
+
+    const started = await service.startRound('user-1');
+    const lastFiveRoots = new Set([5006, 5007, 5008, 5009, 5010]);
+    const sessionRaw = redisStore.get('opening_game:session:user-1');
+    expect(sessionRaw).toBeDefined();
+    const session = JSON.parse(sessionRaw!) as {
+      rootAnilistId: number;
+      recentRootAnilistIds: number[];
+    };
+
+    // Pool was exhausted (10/10 played), so it must reset while STILL excluding the last 5 rounds!
+    expect(lastFiveRoots.has(session.rootAnilistId)).toBe(false);
+    expect([5001, 5002, 5003, 5004, 5005]).toContain(session.rootAnilistId);
+    // Stored exclusion window was cleanly reset to the 5 kept + newly selected (6 total)
+    expect(session.recentRootAnilistIds.length).toBe(6);
+    expect(session.recentRootAnilistIds[session.recentRootAnilistIds.length - 1]).toBe(
+      session.rootAnilistId,
+    );
+    expect(started.status).toBe('PLAYING');
+  });
+
+  it('streams 206 Partial Content from O(1) RAM cache without PostgreSQL queries and aborts upstream on disconnect', async () => {
+    const { token } = await service.registerAudioToken(
+      'https://a.animethemes.moe/SecretSpoilerTitle-OP1.ogg',
+      null,
+      3600,
+    );
+
+    mockRedisClient.get.mockClear();
+    mockPrisma.animeOpening.findMany.mockClear();
+
+    const chunkBytes = Buffer.from('OggS-test-partial-audio-stream');
+    const originalFetch = global.fetch;
+    let capturedAbortSignal: AbortSignal | undefined;
+
+    global.fetch = jest.fn(async (_url: unknown, init?: RequestInit) => {
+      capturedAbortSignal = init?.signal ?? undefined;
+      expect((init?.headers as Record<string, string>)?.Range).toBe('bytes=0-29');
+
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new Uint8Array(chunkBytes));
+          controller.close();
+        },
+      });
+
+      return new Response(body, {
+        status: 206,
+        headers: {
+          'content-type': 'audio/ogg; codecs=opus',
+          'content-length': String(chunkBytes.length),
+          'content-range': `bytes 0-${chunkBytes.length - 1}/100000`,
+          'accept-ranges': 'bytes',
+          'content-disposition': 'attachment; filename="SpoilerAnime-OP1.ogg"',
+        },
+      });
+    }) as typeof fetch;
+
+    try {
+      const req = Object.assign(new EventEmitter(), {
+        method: 'GET',
+        headers: { range: 'bytes=0-29' },
+      });
+
+      const responseHeaders: Record<string, string> = {};
+      const chunks: Buffer[] = [];
+      let statusCode = 200;
+
+      const res = new Writable({
+        write(chunk, _encoding, cb) {
+          chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+          cb();
+        },
+      }) as Writable & {
+        status: (code: number) => typeof res;
+        setHeader: (name: string, value: string) => void;
+        headersSent: boolean;
+      };
+      res.headersSent = false;
+      res.status = (code: number) => {
+        statusCode = code;
+        return res;
+      };
+      res.setHeader = (name: string, value: string) => {
+        responseHeaders[name.toLowerCase()] = value;
+      };
+
+      await service.streamProxiedAudio(token, req as never, res as never);
+
+      // O(1) RAM cache hit: zero Redis reads and zero Prisma queries
+      expect(mockRedisClient.get).not.toHaveBeenCalled();
+      expect(mockPrisma.animeOpening.findMany).not.toHaveBeenCalled();
+
+      // Proper 206 Partial Content headers forwarded and spoiler filename stripped
+      expect(statusCode).toBe(206);
+      expect(responseHeaders['content-type']).toBe('audio/ogg');
+      expect(responseHeaders['accept-ranges']).toBe('bytes');
+      expect(responseHeaders['content-length']).toBe(String(chunkBytes.length));
+      expect(responseHeaders['content-range']).toBe(
+        `bytes 0-${chunkBytes.length - 1}/100000`,
+      );
+      expect(responseHeaders['content-disposition']).toBe('inline');
+      expect(responseHeaders['x-accel-buffering']).toBe('no');
+      expect(Buffer.concat(chunks).toString()).toBe(chunkBytes.toString());
+      expect(capturedAbortSignal).toBeDefined();
+    } finally {
+      global.fetch = originalFetch;
+    }
   });
 });

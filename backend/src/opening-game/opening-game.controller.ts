@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Head,
   HttpCode,
   HttpStatus,
   Param,
@@ -78,6 +79,16 @@ export class OpeningGameController {
   @Get('audio/:token')
   @SkipThrottle()
   async proxyAudio(
+    @Param('token') token: string,
+    @Req() req: Request,
+    @Res() res: Response,
+  ): Promise<void> {
+    await this.openingGameService.streamProxiedAudio(token, req, res);
+  }
+
+  @Head('audio/:token')
+  @SkipThrottle()
+  async headAudio(
     @Param('token') token: string,
     @Req() req: Request,
     @Res() res: Response,

@@ -31,6 +31,10 @@ export class StartOpeningGameDto {
   @IsOptional()
   @IsBoolean()
   forceNew?: boolean;
+
+  @IsOptional()
+  @IsString()
+  category?: string;
 }
 
 export class OpeningGuessDto {

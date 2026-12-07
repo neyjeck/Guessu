@@ -5,6 +5,7 @@ import { AnimeEnrichmentService } from '../anime/anime-enrichment.service';
 import { AnimeService } from '../anime/anime.service';
 import { ImageSourceService } from '../image-game/image-source.service';
 import { RatingService } from '../leaderboard/rating.service';
+import { OpeningGameService } from '../opening-game/opening-game.service';
 import { PresenceService } from '../presence/presence.service';
 import { RedisService } from '../redis/redis.service';
 import { MultiplayerService } from './multiplayer.service';
@@ -18,6 +19,12 @@ describe('MultiplayerService (unanimous skip votes, verdict payload, clueLang sy
     findPublicById: jest.Mock;
     evaluateGuessFast: jest.Mock;
     getRandomAnime: jest.Mock;
+    resolveFranchiseRootAnilistId: jest.Mock;
+    resolveRootAnilistIdByAnilistId: jest.Mock;
+  };
+  let openingGameService: {
+    pickRandomOpeningWithMeta: jest.Mock;
+    registerAudioToken: jest.Mock;
   };
   let aiClueService: { generateClues: jest.Mock };
   let animeEnrichmentService: { ensureEnriched: jest.Mock };
@@ -123,6 +130,16 @@ describe('MultiplayerService (unanimous skip votes, verdict payload, clueLang sy
         matchesFranchise: guessedId === targetId,
       })),
       getRandomAnime: jest.fn(async () => sampleAnime),
+      resolveFranchiseRootAnilistId: jest.fn(() => null),
+      resolveRootAnilistIdByAnilistId: jest.fn((id: number) => id),
+    };
+
+    openingGameService = {
+      pickRandomOpeningWithMeta: jest.fn(),
+      registerAudioToken: jest.fn(async () => ({
+        token: 'aabbccdd11223344556677889900aabb',
+        proxyUrl: '/api/opening-game/audio/aabbccdd11223344556677889900aabb',
+      })),
     };
 
     animeEnrichmentService = {
@@ -155,6 +172,7 @@ describe('MultiplayerService (unanimous skip votes, verdict payload, clueLang sy
       imageSourceService,
       presenceService,
       ratingService,
+      openingGameService as unknown as OpeningGameService,
     );
 
     const mockServer = {
@@ -379,5 +397,26 @@ describe('MultiplayerService (unanimous skip votes, verdict payload, clueLang sy
         artistName: 'Linked Horizon',
       },
     });
+  });
+
+  it('retains up to 30 recentFranchiseIds across playAgain rematches while clearing per-match usedFranchiseIds', async () => {
+    const lobby = createPlayingLobby(2, {
+      status: 'FINISHED',
+      usedFranchiseIds: [1001, 1002, 1003],
+      recentFranchiseIds: Array.from({ length: 35 }, (_, i) => 2000 + i),
+      usedOpeningIds: ['op-1', 'op-2'],
+    });
+    seedLobby(lobby);
+
+    await service.playAgain('u1', 'ROOM55');
+
+    const stored = JSON.parse(redisStore.get('lobby:ROOM55')!) as MultiplayerLobby;
+    expect(stored.status).toBe('WAITING');
+    expect(stored.usedFranchiseIds).toEqual([]);
+    // Last 30 franchises retained across rematches in the same room
+    expect(stored.recentFranchiseIds?.length).toBe(30);
+    expect(stored.recentFranchiseIds?.[0]).toBe(2005);
+    expect(stored.recentFranchiseIds?.[29]).toBe(2034);
+    expect(stored.usedOpeningIds).toEqual(['op-1', 'op-2']);
   });
 });

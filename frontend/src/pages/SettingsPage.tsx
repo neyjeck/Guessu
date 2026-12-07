@@ -1,11 +1,33 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, CheckCircle2, Eye, Palette, Shield } from 'lucide-react';
+import {
+  Check,
+  CheckCircle2,
+  Eye,
+  Info,
+  Palette,
+  Shield,
+  Volume1,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import { AppTheme, useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
+import { useAudioSettings } from '../hooks/useAudioSettings';
 
 export function SettingsPage() {
   const { user, theme, setTheme, updateProfile } = useAuth();
   const { t } = useLanguage();
+  const {
+    volume,
+    muted,
+    effectiveVolumePercent,
+    isHardwareVolumeOnly,
+    setVolumePercent,
+    toggleMuted,
+  } = useAudioSettings();
+
+  const AudioVolumeIcon =
+    muted || volume <= 0 ? VolumeX : volume < 0.5 ? Volume1 : Volume2;
 
   const [isPublicProfile, setIsPublicProfile] = useState(
     user?.isPublicProfile ?? true,
@@ -14,7 +36,7 @@ export function SettingsPage() {
   const [showFavorites, setShowFavorites] = useState(
     user?.showFavorites ?? true,
   );
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [showSavedToast, setShowSavedToast] = useState(false);
   const toastTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -25,13 +47,13 @@ export function SettingsPage() {
     }
   }, [user]);
 
-  const triggerToast = (msg: string) => {
+  const triggerSavedToast = () => {
     if (toastTimerRef.current) {
       window.clearTimeout(toastTimerRef.current);
     }
-    setToastMessage(msg);
+    setShowSavedToast(true);
     toastTimerRef.current = window.setTimeout(() => {
-      setToastMessage(null);
+      setShowSavedToast(false);
     }, 2800);
   };
 
@@ -45,7 +67,7 @@ export function SettingsPage() {
 
   const handleThemeSelect = async (nextTheme: AppTheme) => {
     await setTheme(nextTheme, true);
-    triggerToast(t.settingsSavedToast);
+    triggerSavedToast();
   };
 
   const handlePrivacyToggle = async (
@@ -59,7 +81,7 @@ export function SettingsPage() {
     if (user) {
       try {
         await updateProfile({ [field]: nextValue });
-        triggerToast(t.settingsSavedToast);
+        triggerSavedToast();
       } catch {
         if (field === 'isPublicProfile')
           setIsPublicProfile(user.isPublicProfile);
@@ -118,14 +140,14 @@ export function SettingsPage() {
 
   return (
     <section className="settings-editorial-page" aria-label={t.settingsTitle}>
-      {toastMessage && (
+      {showSavedToast && (
         <div
           className="editorial-toast success"
           role="status"
           aria-live="polite"
         >
           <CheckCircle2 size={15} strokeWidth={1.75} />
-          <span>{toastMessage}</span>
+          <span>{t.settingsSavedToast}</span>
         </div>
       )}
 
@@ -201,12 +223,118 @@ export function SettingsPage() {
         </div>
       </section>
 
-      {/* 2. Privacy Controls */}
+      {/* 2. Audio / Sound Controls (Synced globally with Opening Audio Deck) */}
       <section className="editorial-panel">
         <div className="editorial-panel-head">
           <div>
             <span className="editorial-kicker font-mono">
-              02 // {t.settingsPrivacySectionTitle}
+              02 // {t.settingsAudioSectionTitle}
+            </span>
+            <h3 className="editorial-panel-title">
+              <Volume2 size={16} strokeWidth={1.75} />
+              <span>{t.settingsAudioSectionTitle}</span>
+            </h3>
+            <p className="editorial-panel-sub">
+              {t.settingsAudioSectionDesc}
+            </p>
+          </div>
+        </div>
+
+        <div className="editorial-panel-body">
+          <div className="settings-audio-card">
+            <div className="settings-audio-head">
+              <label
+                htmlFor="settings-master-volume"
+                className="settings-audio-label"
+              >
+                <AudioVolumeIcon size={15} strokeWidth={1.75} />
+                <span>{t.settingsAudioVolumeLabel}</span>
+              </label>
+
+              <div className="settings-audio-readout-wrap">
+                {muted && (
+                  <span className="settings-audio-muted-stamp font-mono">
+                    {t.settingsAudioMutedTag}
+                  </span>
+                )}
+                <span
+                  className="settings-audio-readout font-mono"
+                  aria-live="polite"
+                >
+                  {effectiveVolumePercent}%
+                </span>
+              </div>
+            </div>
+
+            <div className="settings-audio-controls-row">
+              <button
+                type="button"
+                className={`editorial-btn-secondary compact settings-audio-mute-btn ${
+                  muted ? 'is-muted' : ''
+                }`}
+                aria-pressed={muted}
+                aria-label={
+                  muted ? t.settingsAudioUnmuteBtn : t.settingsAudioMuteBtn
+                }
+                onClick={toggleMuted}
+              >
+                <AudioVolumeIcon size={15} strokeWidth={1.75} />
+                <span>
+                  {muted ? t.settingsAudioUnmuteBtn : t.settingsAudioMuteBtn}
+                </span>
+              </button>
+
+              <div className="settings-audio-slider-wrap">
+                <input
+                  id="settings-master-volume"
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={effectiveVolumePercent}
+                  aria-label={t.settingsAudioVolumeLabel}
+                  aria-valuetext={`${effectiveVolumePercent}%`}
+                  className="settings-audio-slider"
+                  onChange={(e) => {
+                    const nextPct = Number.parseInt(e.target.value, 10);
+                    if (Number.isFinite(nextPct)) {
+                      setVolumePercent(nextPct);
+                    }
+                  }}
+                />
+                <div className="settings-audio-ticks font-mono">
+                  {[0, 25, 50, 75, 100].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      className={`settings-audio-tick-btn ${
+                        effectiveVolumePercent === preset ? 'active' : ''
+                      }`}
+                      onClick={() => setVolumePercent(preset)}
+                    >
+                      {preset}%
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {isHardwareVolumeOnly && (
+              <p className="settings-audio-ios-note" role="note">
+                <Info size={14} strokeWidth={1.75} />
+                <span>{t.settingsAudioIosHint}</span>
+              </p>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* 3. Privacy Controls */}
+      <section className="editorial-panel">
+        <div className="editorial-panel-head">
+          <div>
+            <span className="editorial-kicker font-mono">
+              03 // {t.settingsPrivacySectionTitle}
             </span>
             <h3 className="editorial-panel-title">
               <Shield size={16} strokeWidth={1.75} />

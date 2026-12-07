@@ -12,7 +12,7 @@ tags:
 > **Note:** Keep this file strictly under 100 lines. Read at the start of every session and update upon task completion.
 
 ## Current Context
-- **Active Branch:** `staging` (merged `feat/opening-guessing-mode` on top of `fix/online-clues-verdict-and-votes` / `fix/perf-typeahead-and-anti-abuse` milestones)
+- **Active Branch:** `staging` (merged `fix/opening-polish-and-streaming` on top of `feat/opening-guessing-mode` milestone)
 - **Latest Release Branch:** `main` (initial scaffolding synced)
 - **CI Pipeline:** `.github/workflows/ci.yml` configured for `main`, `dev`, and `feat/**`
 - **Database Status:** Prisma migrations through `add_anime_openings` applied (`AnimeOpening` model with 664 active openings across 152 popular franchises, `GameMode.OPENING`, `User.rating` DESC index, `Friendship`, `AnimeImagePack` v2, 30,549-row catalog / 21,444 roots / 9,105 sequels, `pg_trgm` & GIN indexes).
@@ -80,10 +80,12 @@ tags:
 - [x] Production Docker Compose + Caddy HTTPS Deployment & Security Hardening (`chore/production-docker-deploy`): relative same-origin API/Socket.IO resolution, multi-stage `frontend`/`backend` Dockerfiles, `GET /api/health`, `trust proxy`, strict `CORS_ORIGIN`, `docker-compose.prod.yml`, `Caddyfile`, and `docs/DEPLOY.md`.
 - [x] Performance, Global Type-to-Search & Solo Anti-Abuse (`fix/perf-typeahead-and-anti-abuse`): compact in-memory anime search index (`< 15ms` search & O(1) franchise guess validation), upgraded `AnimeAutocompleteInput` (`90ms` debounce + LRU cache), `useGlobalTypeToSearch`, server-side active round persistence (`GET /api/game/active`, `GET /api/image-game/active`), and `-10 MMR` forfeit enforcement on `forceNew: true`.
 - [x] Text Clues Verdict Card, Online Clue Language Sync & Unanimous Skip Votes (`fix/online-clues-verdict-and-votes`): fixed `.archival-verdict-card` height collapse + `no-referrer` poster fallback, authoritative room `clueLang` + `generatingLobbies` lock, Cyrillic/English AI clue guards, and unanimous active-unguessed skip votes (`votesCount`/`votesRequired`).
-- [x] Anime Opening Guessing Mode — Solo & Online Multiplayer (`feat/opening-guessing-mode`):
-  - Added `AnimeOpening` model + `GameMode.OPENING` (`add_anime_openings` migration) and idempotent `backend/scripts/sync-openings.ts` (`npm run openings:sync`) via AnimeThemes GraphQL/REST API, seeding 664 openings across 152 popular franchises normalized to franchise roots.
-  - Built `OpeningGameModule` (`/api/opening-game/active|start|next|guess|surrender`, spoiler-free HTTP `Range` streaming proxy `/api/opening-game/audio/:token` stripping upstream filenames), 4-tier audio limits (`0–2s`, `2–5s`, `5–10s`, `10–15s`), Solo MMR (`+25/+18/+12/+7/-10`), anti-abuse forfeit enforcement, and strict canonical root-franchise guess matching across all seasons.
-  - Integrated `'opening'` mode into `MultiplayerService` (3s audio preload intermission emitting `lobby:audio-preload`, `1000/750/500/300 + speed bonus` scoring, unanimous tier skip votes) and built Tokyo Editorial `OpeningAudioDeck` + `OpeningGamePage` (strict `rAF` clamping, autoplay-blocked one-tap CTA, `localStorage` volume/mute, verdict track metadata, full `uk`/`en`/`ru` i18n, desktop/tablet/mobile responsive).
+- [x] Anime Opening Guessing Mode — Solo & Online Multiplayer (`feat/opening-guessing-mode`): added `AnimeOpening` model (`add_anime_openings`), `npm run openings:sync` (664 openings across 152 root franchises), `OpeningGameModule` (`/api/opening-game/*`, 4 audio tiers `0–15s`, Solo MMR `+25/+18/+12/+7/-10`), Online Multiplayer `'opening'` mode (3s preload intermission, tier + speed scoring, unanimous skip votes), and `OpeningAudioDeck` + `OpeningGamePage`.
+- [x] Opening Mode Polish, Synced Audio, Fair Anti-Repetition & Zero-Buffering Stream Proxy (`fix/opening-polish-and-streaming`):
+  - Created shared `useAudioSettings` store (`localStorage`, default `50%` / unmuted, iOS Safari fallback) synced live across Settings **Audio / Звук** panel (`JetBrains Mono` readout, mute toggle, slider) and `OpeningAudioDeck` (Solo & Online).
+  - Audited 100% of Opening Mode, Multiplayer, and Settings strings across `UA / EN / RU` with dynamic live switching (zero hardcoded labels/errors).
+  - Upgraded to 2-step uniform franchise selection (`crypto.randomInt` + unplayed-opening preference), 80-franchise Solo Redis+DB anti-repetition per `(userId, category)` with clean 5-round reset, and Multiplayer per-match `usedFranchiseIds` + 30-franchise cross-rematch retention.
+  - Hardened `GET`/`HEAD /api/opening-game/audio/:token` with O(1) RAM+Redis token lookup (zero DB hits), 32 KB `pipeline` backpressure streaming (`200`/`206`/`416`), `X-Accel-Buffering: no`, and instant upstream abort on client disconnect.
 
 ## Tasks In Progress
 - [ ] Ready for production deployment (`docs/DEPLOY.md`) and release cut (`dev` -> `main` upon user approval).

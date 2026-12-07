@@ -119,6 +119,13 @@ export interface TranslationDictionary {
   themeSakuraDesc: string;
   themeParchmentName: string;
   themeParchmentDesc: string;
+  settingsAudioSectionTitle: string;
+  settingsAudioSectionDesc: string;
+  settingsAudioVolumeLabel: string;
+  settingsAudioMuteBtn: string;
+  settingsAudioUnmuteBtn: string;
+  settingsAudioMutedTag: string;
+  settingsAudioIosHint: string;
   settingsPrivacySectionTitle: string;
   settingsPrivacySectionDesc: string;
   privacyPublicProfileLabel: string;
@@ -216,6 +223,9 @@ export interface TranslationDictionary {
   mpErrKicked: string;
   mpErrRoundFailed: string;
   mpErrDisconnected: string;
+  mpErrHostOnly: string;
+  mpErrRoundNotActive: string;
+  mpErrAlreadySolved: string;
   mpErrGeneric: string;
   // Friends Menu
   friendsTitle: string;
@@ -487,6 +497,19 @@ export interface TranslationDictionary {
   opErrNext: string;
   opErrGuess: string;
   opErrSurrender: string;
+  opErrAlreadyGuessed: string;
+  opErrNoActiveSession: string;
+  opErrRoundEnded: string;
+  opErrAllSegmentsUnlocked: string;
+  opErrNoOpeningsAvailable: string;
+  opAudioTiersAria: string;
+  opRetryAudioAria: string;
+  opUnknownTitle: string;
+  opAnimeFallbackPrefix: string;
+  navMainAria: string;
+  navMobileAria: string;
+  verifyNoticeAria: string;
+  pendingRequestsAria: string;
   mpModeOpening: string;
   mpModeOpeningHint: string;
   mpOpeningPreloadTitle: string;
@@ -604,7 +627,7 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     modalSearchCharPlaceholder: 'Введіть ім’я персонажа (напр. Lelouch, Killua, Frieren)...',
     modalCloseBtn: 'Закрити',
     settingsTitle: 'Налаштування',
-    settingsSubtitle: 'Мова інтерфейсу та ШІ-підказок, тема оформлення й приватність профілю.',
+    settingsSubtitle: 'Тема оформлення, гучність звуку для опенінгів і приватність профілю.',
     settingsLangSectionTitle: 'Мова інтерфейсу та підказок ШІ',
     settingsLangSectionDesc: 'Визначає мову меню, пошуку та генерації 6 підказок у грі.',
     settingsThemeSectionTitle: 'Тема оформлення (Комфорт для очей)',
@@ -617,6 +640,13 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     themeSakuraDesc: 'Теплий темно-лаковий відтінок із акцентом кіноварі (#141110)',
     themeParchmentName: 'Archival Washi',
     themeParchmentDesc: 'Теплий японський папір (#ECE7DC) без відблисків із темною тушшю',
+    settingsAudioSectionTitle: 'Звук',
+    settingsAudioSectionDesc: 'Глобальна гучність і вимкнення звуку, синхронізовані з плеєром опенінгів у Соло та Онлайн-режимі.',
+    settingsAudioVolumeLabel: 'Гучність плеєра',
+    settingsAudioMuteBtn: 'Вимкнути звук',
+    settingsAudioUnmuteBtn: 'Увімкнути звук',
+    settingsAudioMutedTag: 'БЕЗ ЗВУКУ',
+    settingsAudioIosHint: 'На iOS Safari рівень гучності регулюється апаратними кнопками пристрою; перемикач вимкнення звуку працює завжди.',
     settingsPrivacySectionTitle: 'Приватність профілю',
     settingsPrivacySectionDesc: 'Керуйте тим, яку інформацію бачать інші гравці у вашому профілі.',
     privacyPublicProfileLabel: 'Публічний профіль',
@@ -709,6 +739,9 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     mpErrKicked: 'Хост вигнав вас із лобі.',
     mpErrRoundFailed: 'Не вдалося підготувати раунд. Спробуйте ще раз.',
     mpErrDisconnected: 'Немає з\'єднання із сервером. Спробуйте за мить.',
+    mpErrHostOnly: 'Ця дія доступна лише хосту лобі.',
+    mpErrRoundNotActive: 'Раунд зараз не активний.',
+    mpErrAlreadySolved: 'Ви вже відгадали цей раунд.',
     mpErrGeneric: 'Сталася помилка. Спробуйте ще раз.',
     friendsTitle: 'Друзі',
     friendsTabList: 'Список друзів',
@@ -950,7 +983,7 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     navOpenings: 'Опенінги',
     navShortOpenings: 'Опенінги',
     opKicker: 'АРХІВ // ОПЕНІНГИ',
-    opDeckTag: 'TAPE DECK // АУДІО-АРХІВ',
+    opDeckTag: 'ДЕКА // АУДІО-АРХІВ',
     opReadyTag: 'КАСЕТА // 04 СЕГМЕНТИ (0–15С)',
     opEmptyPrompt:
       'Вгадай аніме-франшизу за уривками опенінга: 0–2с, 2–5с, 5–10с та 10–15с. Чим швидше — тим вищий рейтинг.',
@@ -964,7 +997,7 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     opReplayUnlockedBtn: 'Спочатку (0–{end}с)',
     opReplaySegmentBtn: 'Уривок ({start}–{end}с)',
     opFullTrackUnlocked: 'ПОВНИЙ ТРЕК РОЗБЛОКОВАНО',
-    opAutoplayBlockedCta: 'Увімкнути звук / Play',
+    opAutoplayBlockedCta: 'Увімкнути звук та слухати',
     opBufferingLabel: 'БУФЕРИЗАЦІЯ АУДІО...',
     opPreloadingLabel: 'ЗАВАНТАЖЕННЯ ТРЕКУ...',
     opAudioErrorLabel: 'Не вдалося завантажити аудіо. Спробуйте ще раз.',
@@ -985,6 +1018,19 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     opErrNext: 'Не вдалося відкрити наступний сегмент.',
     opErrGuess: 'Не вдалося перевірити відповідь.',
     opErrSurrender: 'Не вдалося завершити раунд.',
+    opErrAlreadyGuessed: 'Ви вже називали це аніме в поточному раунді.',
+    opErrNoActiveSession: 'Активний раунд не знайдено. Почніть новий раунд.',
+    opErrRoundEnded: 'Цей раунд уже завершено. Почніть новий раунд.',
+    opErrAllSegmentsUnlocked: 'Усі 4 уривки (0–15с) вже відкрито.',
+    opErrNoOpeningsAvailable: 'Каталог опенінгів тимчасово недоступний. Спробуйте пізніше.',
+    opAudioTiersAria: 'Аудіо-сегменти',
+    opRetryAudioAria: 'Повторити завантаження аудіо',
+    opUnknownTitle: 'Невідомо',
+    opAnimeFallbackPrefix: 'Аніме',
+    navMainAria: 'Головна навігація',
+    navMobileAria: 'Мобільна навігація',
+    verifyNoticeAria: 'Сповіщення про підтвердження пошти',
+    pendingRequestsAria: 'нових запитів',
     mpModeOpening: 'Опенінги',
     mpModeOpeningHint: '4 уривки • 0–15с',
     mpOpeningPreloadTitle: 'СИНХРОНІЗАЦІЯ АУДІО',
@@ -1101,7 +1147,7 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     modalSearchCharPlaceholder: 'Search character name (e.g. Lelouch, Killua, Frieren)...',
     modalCloseBtn: 'Close',
     settingsTitle: 'Settings',
-    settingsSubtitle: 'Configure your interface & AI clue language, low-glare theme, and privacy controls.',
+    settingsSubtitle: 'Configure your low-glare theme, Opening Mode audio volume, and privacy controls.',
     settingsLangSectionTitle: 'Interface & AI Clue Language',
     settingsLangSectionDesc: 'Controls the UI language as well as the language of AI-generated clues.',
     settingsThemeSectionTitle: 'Appearance & Background Theme',
@@ -1114,6 +1160,13 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     themeSakuraDesc: 'Deep warm lacquer dark theme with vermilion ink (#141110)',
     themeParchmentName: 'Archival Washi',
     themeParchmentDesc: 'Low-glare warm Japanese paper (#ECE7DC) with sumi ink text',
+    settingsAudioSectionTitle: 'Audio',
+    settingsAudioSectionDesc: 'Global volume and mute state synced live with the Opening Audio Deck across Solo and Online modes.',
+    settingsAudioVolumeLabel: 'Master Volume',
+    settingsAudioMuteBtn: 'Mute Audio',
+    settingsAudioUnmuteBtn: 'Unmute Audio',
+    settingsAudioMutedTag: 'MUTED',
+    settingsAudioIosHint: 'On iOS Safari, device hardware buttons control output volume; the mute toggle remains active.',
     settingsPrivacySectionTitle: 'Privacy Controls',
     settingsPrivacySectionDesc: 'Choose what other players can see when viewing your profile.',
     privacyPublicProfileLabel: 'Public Profile',
@@ -1206,6 +1259,9 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     mpErrKicked: 'You were removed from the lobby by the host.',
     mpErrRoundFailed: 'Failed to prepare the round. Please try again.',
     mpErrDisconnected: 'Not connected to the server. Please try again shortly.',
+    mpErrHostOnly: 'Only the lobby host can perform this action.',
+    mpErrRoundNotActive: 'No round is currently active.',
+    mpErrAlreadySolved: 'You have already solved this round.',
     mpErrGeneric: 'Something went wrong. Please try again.',
     friendsTitle: 'Friends',
     friendsTabList: 'Friends',
@@ -1463,7 +1519,7 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     opReplayUnlockedBtn: 'From Start (0–{end}s)',
     opReplaySegmentBtn: 'Segment ({start}–{end}s)',
     opFullTrackUnlocked: 'FULL PREVIEW UNLOCKED',
-    opAutoplayBlockedCta: 'Enable Sound / Play',
+    opAutoplayBlockedCta: 'Enable Sound & Play',
     opBufferingLabel: 'BUFFERING AUDIO...',
     opPreloadingLabel: 'PRELOADING TRACK...',
     opAudioErrorLabel: 'Unable to load opening audio. Please retry.',
@@ -1484,6 +1540,19 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     opErrNext: 'Failed to unlock the next audio segment.',
     opErrGuess: 'Failed to submit guess.',
     opErrSurrender: 'Failed to surrender round.',
+    opErrAlreadyGuessed: 'You have already guessed this anime in the current round.',
+    opErrNoActiveSession: 'No active opening round found. Start a new round first.',
+    opErrRoundEnded: 'This round has already ended. Start a new round to continue.',
+    opErrAllSegmentsUnlocked: 'All 4 audio segments (0–15s) are already unlocked.',
+    opErrNoOpeningsAvailable: 'No active anime openings are available right now. Please try again later.',
+    opAudioTiersAria: 'Audio tiers',
+    opRetryAudioAria: 'Retry audio playback',
+    opUnknownTitle: 'Unknown',
+    opAnimeFallbackPrefix: 'Anime',
+    navMainAria: 'Main navigation',
+    navMobileAria: 'Mobile primary navigation',
+    verifyNoticeAria: 'Email verification notice',
+    pendingRequestsAria: 'pending requests',
     mpModeOpening: 'Openings',
     mpModeOpeningHint: '4 tiers • 0–15s',
     mpOpeningPreloadTitle: 'SYNCING AUDIO',
@@ -1600,7 +1669,7 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     modalSearchCharPlaceholder: 'Введите имя персонажа (напр. Lelouch, Killua, Frieren)...',
     modalCloseBtn: 'Закрыть',
     settingsTitle: 'Настройки',
-    settingsSubtitle: 'Язык интерфейса и ИИ-подсказок, комфортная тема оформления и приватность.',
+    settingsSubtitle: 'Комфортная тема оформления, громкость звука для опенингов и приватность.',
     settingsLangSectionTitle: 'Язык интерфейса и подсказок ИИ',
     settingsLangSectionDesc: 'Определяет язык меню, поиска и генерации 6 подсказок в игре.',
     settingsThemeSectionTitle: 'Тема оформления (Комфорт для глаз)',
@@ -1613,6 +1682,13 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     themeSakuraDesc: 'Тёплый лаковый тёмный оттенок с акцентом киновари (#141110)',
     themeParchmentName: 'Archival Washi',
     themeParchmentDesc: 'Тёплая японская бумага (#ECE7DC) без бликов с тёмной тушью',
+    settingsAudioSectionTitle: 'Звук',
+    settingsAudioSectionDesc: 'Глобальная громкость и отключение звука, синхронизированные с плеером опенингов в Соло и Онлайн-режиме.',
+    settingsAudioVolumeLabel: 'Громкость плеера',
+    settingsAudioMuteBtn: 'Выключить звук',
+    settingsAudioUnmuteBtn: 'Включить звук',
+    settingsAudioMutedTag: 'БЕЗ ЗВУКА',
+    settingsAudioIosHint: 'На iOS Safari уровень громкости регулируется аппаратными кнопками устройства; переключатель отключения звука работает всегда.',
     settingsPrivacySectionTitle: 'Приватность профиля',
     settingsPrivacySectionDesc: 'Управляйте тем, какую информацию видят другие игроки в вашем профиле.',
     privacyPublicProfileLabel: 'Публичный профиль',
@@ -1705,6 +1781,9 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     mpErrKicked: 'Хост исключил вас из лобби.',
     mpErrRoundFailed: 'Не удалось подготовить раунд. Попробуйте ещё раз.',
     mpErrDisconnected: 'Нет соединения с сервером. Попробуйте через секунду.',
+    mpErrHostOnly: 'Это действие доступно только хосту лобби.',
+    mpErrRoundNotActive: 'Раунд сейчас не активен.',
+    mpErrAlreadySolved: 'Вы уже отгадали этот раунд.',
     mpErrGeneric: 'Произошла ошибка. Попробуйте ещё раз.',
     friendsTitle: 'Друзья',
     friendsTabList: 'Список друзей',
@@ -1946,7 +2025,7 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     navOpenings: 'Опенинги',
     navShortOpenings: 'Опенинги',
     opKicker: 'АРХИВ // ОПЕНИНГИ',
-    opDeckTag: 'TAPE DECK // АУДИО-АРХИВ',
+    opDeckTag: 'ДЕКА // АУДИО-АРХИВ',
     opReadyTag: 'КАССЕТА // 04 СЕГМЕНТА (0–15С)',
     opEmptyPrompt:
       'Угадай аниме-франшизу по отрывкам опенинга: 0–2с, 2–5с, 5–10с и 10–15с. Чем быстрее — тем выше рейтинг.',
@@ -1960,7 +2039,7 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     opReplayUnlockedBtn: 'Сначала (0–{end}с)',
     opReplaySegmentBtn: 'Отрывок ({start}–{end}с)',
     opFullTrackUnlocked: 'ПОЛНЫЙ ТРЕК РАЗБЛОКИРОВАН',
-    opAutoplayBlockedCta: 'Включить звук / Play',
+    opAutoplayBlockedCta: 'Включить звук и слушать',
     opBufferingLabel: 'БУФЕРИЗАЦИЯ АУДИО...',
     opPreloadingLabel: 'ЗАГРУЗКА ТРЕКА...',
     opAudioErrorLabel: 'Не удалось загрузить аудио. Попробуйте ещё раз.',
@@ -1981,6 +2060,19 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     opErrNext: 'Не удалось открыть следующий сегмент.',
     opErrGuess: 'Не удалось проверить ответ.',
     opErrSurrender: 'Не удалось завершить раунд.',
+    opErrAlreadyGuessed: 'Вы уже называли это аниме в текущем раунде.',
+    opErrNoActiveSession: 'Активный раунд не найден. Начните новый раунд.',
+    opErrRoundEnded: 'Этот раунд уже завершён. Начните новый раунд.',
+    opErrAllSegmentsUnlocked: 'Все 4 отрывка (0–15с) уже открыты.',
+    opErrNoOpeningsAvailable: 'Каталог опенингов временно недоступен. Попробуйте позже.',
+    opAudioTiersAria: 'Аудио-сегменты',
+    opRetryAudioAria: 'Повторить загрузку аудио',
+    opUnknownTitle: 'Неизвестно',
+    opAnimeFallbackPrefix: 'Аниме',
+    navMainAria: 'Главная навигация',
+    navMobileAria: 'Мобильная навигация',
+    verifyNoticeAria: 'Уведомление о подтверждении почты',
+    pendingRequestsAria: 'новых запросов',
     mpModeOpening: 'Опенинги',
     mpModeOpeningHint: '4 отрывка • 0–15с',
     mpOpeningPreloadTitle: 'СИНХРОНИЗАЦИЯ АУДИО',
