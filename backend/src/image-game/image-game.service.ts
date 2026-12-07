@@ -7,16 +7,20 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import {
-  hasExplicitSequelIndicator,
-  matchesAnimeFranchise,
-} from '../anime/anime-franchise.util';
+import { GameMode, GameStatus } from '@prisma/client';
+import { hasExplicitSequelIndicator } from '../anime/anime-franchise.util';
 import { AnimeService } from '../anime/anime.service';
-import { RevealedAnimeAnswer, UserGameStats } from '../game/game.service';
+import {
+  ForfeitedRoundPenalty,
+  RevealedAnimeAnswer,
+  UserGameStats,
+} from '../game/game.service';
 import { RatingService } from '../leaderboard/rating.service';
+import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
 import { UsersService } from '../users/users.service';
 import {
+  IMAGE_GAME_CATEGORIES,
   ImageDifficultyTier,
   ImageGameCategory,
   ImageGuessDto,
@@ -43,6 +47,7 @@ export interface ClientImageItem {
 }
 
 export interface RedisImageGameState {
+  sessionId?: string;
   roundToken: string;
   category: ImageGameCategory;
   animeId: string;
@@ -56,9 +61,11 @@ export interface RedisImageGameState {
 }
 
 export interface ImageGameResponse {
+  sessionId?: string;
   roundToken: string;
   category: ImageGameCategory;
   status: ImageRoundStatus;
+  restored?: boolean;
   currentStep: number;
   totalSteps: number;
   streak: number;
@@ -68,8 +75,14 @@ export interface ImageGameResponse {
   earnedPoints?: number;
   ratingDelta?: number;
   newRating?: number;
+  forfeitedPrevious?: ForfeitedRoundPenalty;
   userStats: UserGameStats;
   answer: RevealedAnimeAnswer | null;
+}
+
+export interface ActiveImageGameResponse {
+  active: boolean;
+  session: ImageGameResponse | null;
 }
 
 export interface ProxiedImageResult {
@@ -77,12 +90,18 @@ export interface ProxiedImageResult {
   contentType: string;
 }
 
+function isValidImageCategory(value?: string): value is ImageGameCategory {
+  return (
+    value === 'characters' || value === 'female' || value === 'male'
+  );
+}
+
 @Injectable()
 export class ImageGameService {
   private readonly logger = new Logger(ImageGameService.name);
   private static readonly TOTAL_STEPS = 4;
   private static readonly MAX_CANDIDATE_RETRIES = 10;
-  private static readonly SESSION_TTL_SECONDS = 2 * 60 * 60; // 2 hours
+  private static readonly SESSION_TTL_SECONDS = 24 * 60 * 60; // 24 hours
   private static readonly RECENT_HISTORY_LIMIT = 30;
   private static readonly PROXY_TIMEOUT_MS = 8_000;
   private static readonly PROXY_USER_AGENT =
@@ -94,36 +113,158 @@ export class ImageGameService {
     private readonly imageSourceService: ImageSourceService,
     private readonly redisService: RedisService,
     private readonly ratingService: RatingService,
+    private readonly prisma: PrismaService,
   ) {}
 
   /**
-   * Starts a new endless 4-step image guessing round for the authenticated user.
-   * Retries up to 10 random eligible root anime until a valid 4-image pack is resolved,
-   * preserves endless streak when continuing, and NEVER leaks animeId, labels, or raw URLs.
+   * Restores an active PLAYING image round for the authenticated user.
+   * If `rawCategory` is provided, checks that specific category; otherwise checks
+   * the user's last active category and falls back across all categories so F5
+   * reloads always restore the exact active round.
+   */
+  async getActiveRound(
+    userId: string,
+    rawCategory?: string,
+  ): Promise<ActiveImageGameResponse> {
+    const requestedCategory = isValidImageCategory(rawCategory)
+      ? rawCategory
+      : null;
+
+    const [user, state] = await Promise.all([
+      this.usersService.findById(userId),
+      requestedCategory
+        ? this.getSessionState(userId, requestedCategory)
+        : this.findAnyActivePlayingSession(userId),
+    ]);
+
+    if (!state || state.status !== 'PLAYING') {
+      return { active: false, session: null };
+    }
+
+    await this.setActiveCategory(userId, state.category);
+
+    return {
+      active: true,
+      session: {
+        sessionId: state.sessionId,
+        roundToken: state.roundToken,
+        category: state.category,
+        status: 'PLAYING',
+        restored: true,
+        currentStep: state.currentStep,
+        totalSteps: ImageGameService.TOTAL_STEPS,
+        streak: state.streak,
+        images: this.buildClientImages(state, false),
+        guesses: state.guesses,
+        userStats: {
+          currentStreak: user.currentStreak,
+          maxStreak: user.maxStreak,
+          rating: user.rating,
+          gamesPlayed: user.gamesPlayed,
+          gamesWon: user.gamesWon,
+        },
+        answer: null,
+      },
+    };
+  }
+
+  /**
+   * Starts a new endless 4-step image guessing round for `(userId, category)`, OR
+   * restores the active unsolved round if one already exists and `forceNew` is not true.
+   *
+   * Anti-abuse enforcement (100% server-side):
+   *  - Calling `POST /api/image-game/start` while a `PLAYING` round exists for that
+   *    category WITHOUT `forceNew: true` returns the exact active round (zero free rerolls).
+   *  - Calling `POST /api/image-game/start` WITH `forceNew: true` while a `PLAYING` round
+   *    exists strictly treats it as a surrender/forfeit (even at step 1 with 0 guesses):
+   *    deducts the loss rating penalty (-10), resets streak to 0, records the abandoned
+   *    round as LOST, and then issues the next round.
    */
   async startRound(
     userId: string,
     dto: StartImageGameDto,
   ): Promise<ImageGameResponse> {
     const category = dto.category;
-    const user = await this.usersService.findById(userId);
-    const existingState = await this.getSessionState(userId);
+    const forceNew = dto.forceNew === true;
 
-    const prevRecentIds = existingState?.recentAnimeIds ?? [];
+    const [user, existingState, storedRecentIds] = await Promise.all([
+      this.usersService.findById(userId),
+      this.getSessionState(userId, category),
+      this.getRecentAnimeIds(userId),
+    ]);
 
-    // Preserve endless streak when continuing after a WIN or switching category before any action on step 1
+    let effectiveStats: UserGameStats = {
+      currentStreak: user.currentStreak,
+      maxStreak: user.maxStreak,
+      rating: user.rating,
+      gamesPlayed: user.gamesPlayed,
+      gamesWon: user.gamesWon,
+    };
+    let forfeitedPrevious: ForfeitedRoundPenalty | undefined;
     let currentStreak = 0;
-    if (existingState) {
-      if (existingState.status === 'WON') {
-        currentStreak = existingState.streak;
-      } else if (
-        existingState.status === 'PLAYING' &&
-        existingState.currentStep === 1 &&
-        existingState.guesses.length === 0
-      ) {
-        currentStreak = existingState.streak;
+
+    if (existingState && existingState.status === 'PLAYING') {
+      if (!forceNew) {
+        // Reload / implicit start while unsolved -> restore the exact active round
+        await this.setActiveCategory(userId, category);
+        return {
+          sessionId: existingState.sessionId,
+          roundToken: existingState.roundToken,
+          category: existingState.category,
+          status: 'PLAYING',
+          restored: true,
+          currentStep: existingState.currentStep,
+          totalSteps: ImageGameService.TOTAL_STEPS,
+          streak: existingState.streak,
+          images: this.buildClientImages(existingState, false),
+          guesses: existingState.guesses,
+          userStats: effectiveStats,
+          answer: null,
+        };
       }
+
+      // Explicit abandon/new round while unsolved -> strict forfeit penalty
+      const lossDelta = this.ratingService.calculateSoloImageDelta(
+        false,
+        existingState.currentStep,
+      );
+      const [outcome, previousAnswer] = await Promise.all([
+        this.ratingService.applySoloOutcome(userId, false, lossDelta),
+        this.buildRevealedAnswer(existingState.animeId).catch(() => null),
+      ]);
+
+      void this.persistSessionOutcome(
+        existingState.sessionId,
+        userId,
+        existingState.animeId,
+        GameMode.SCREENSHOT,
+        GameStatus.LOST,
+        existingState.currentStep,
+        existingState.guesses.length,
+      );
+
+      effectiveStats = {
+        currentStreak: outcome.currentStreak,
+        maxStreak: outcome.maxStreak,
+        rating: outcome.newRating,
+        gamesPlayed: outcome.gamesPlayed,
+        gamesWon: outcome.gamesWon,
+      };
+      forfeitedPrevious = {
+        ratingDelta: outcome.ratingDelta,
+        newRating: outcome.newRating,
+        previousAnswer,
+      };
+      currentStreak = 0;
+    } else if (existingState && existingState.status === 'WON') {
+      // Continuing after a WIN preserves endless streak with zero penalty
+      currentStreak = existingState.streak;
     }
+
+    const prevRecentIds =
+      storedRecentIds.length > 0
+        ? storedRecentIds
+        : (existingState?.recentAnimeIds ?? []);
 
     const triedIds = new Set<string>(prevRecentIds);
     let selectedAnimeId: string | null = null;
@@ -166,6 +307,7 @@ export class ImageGameService {
       await this.deleteTokenLookup(existingState.roundToken);
     }
 
+    const sessionId = crypto.randomUUID();
     const roundToken = crypto.randomBytes(16).toString('hex');
     const updatedRecentIds = [
       ...prevRecentIds.filter((id) => id !== selectedAnimeId),
@@ -173,6 +315,7 @@ export class ImageGameService {
     ].slice(-ImageGameService.RECENT_HISTORY_LIMIT);
 
     const newState: RedisImageGameState = {
+      sessionId,
       roundToken,
       category,
       animeId: selectedAnimeId,
@@ -185,24 +328,31 @@ export class ImageGameService {
       startedAt: new Date().toISOString(),
     };
 
-    await this.saveSessionState(userId, newState);
+    await Promise.all([
+      this.saveSessionState(userId, newState),
+      this.saveRecentAnimeIds(userId, updatedRecentIds),
+    ]);
+
+    void this.persistSessionStart(
+      sessionId,
+      userId,
+      selectedAnimeId,
+      GameMode.SCREENSHOT,
+    );
 
     return {
+      sessionId,
       roundToken,
       category,
       status: 'PLAYING',
+      restored: false,
       currentStep: 1,
       totalSteps: ImageGameService.TOTAL_STEPS,
       streak: newState.streak,
       images: this.buildClientImages(newState, false),
       guesses: [],
-      userStats: {
-        currentStreak: user.currentStreak,
-        maxStreak: user.maxStreak,
-        rating: user.rating,
-        gamesPlayed: user.gamesPlayed,
-        gamesWon: user.gamesWon,
-      },
+      ...(forfeitedPrevious ? { forfeitedPrevious } : {}),
+      userStats: effectiveStats,
       answer: null,
     };
   }
@@ -210,8 +360,12 @@ export class ImageGameService {
   /**
    * Unlocks the next progressive image (up to Step 4) for the active round.
    */
-  async revealNextImage(userId: string): Promise<ImageGameResponse> {
-    const state = await this.getSessionState(userId);
+  async revealNextImage(
+    userId: string,
+    explicitCategory?: ImageGameCategory,
+  ): Promise<ImageGameResponse> {
+    const category = await this.resolveUserCategory(userId, explicitCategory);
+    const state = await this.getSessionState(userId, category);
     if (!state) {
       throw new NotFoundException(
         'No active image game session found. Start a new round first.',
@@ -229,13 +383,16 @@ export class ImageGameService {
     }
 
     state.currentStep += 1;
-    await this.saveSessionState(userId, state);
+    const [, user] = await Promise.all([
+      this.saveSessionState(userId, state),
+      this.usersService.findById(userId),
+    ]);
 
-    const user = await this.usersService.findById(userId);
     const images = this.buildClientImages(state, false);
     const newImage = images[images.length - 1];
 
     return {
+      sessionId: state.sessionId,
       roundToken: state.roundToken,
       category: state.category,
       status: 'PLAYING',
@@ -257,7 +414,7 @@ export class ImageGameService {
   }
 
   /**
-   * Submits an anime guess using franchise-forgiving matching.
+   * Submits an anime guess using O(1) in-memory franchise-forgiving matching.
    * - Correct: increments streak, updates rating/stats, reveals answer + all 4 labels.
    * - Wrong on steps 1..3: automatically reveals next image step.
    * - Wrong on step 4: ends round as LOST, resets streak to 0, reveals answer + all 4 labels.
@@ -266,7 +423,8 @@ export class ImageGameService {
     userId: string,
     dto: ImageGuessDto,
   ): Promise<ImageGameResponse> {
-    const state = await this.getSessionState(userId);
+    const category = await this.resolveUserCategory(userId, dto.category);
+    const state = await this.getSessionState(userId, category);
     if (!state) {
       throw new NotFoundException(
         'No active image game session found. Start a new round first.',
@@ -285,10 +443,8 @@ export class ImageGameService {
       );
     }
 
-    const { displayTitle, matchesFranchise } = await this.evaluateGuessedAnime(
-      guessedId,
-      state.animeId,
-    );
+    const { displayTitle, matchesFranchise } =
+      await this.animeService.evaluateGuessFast(guessedId, state.animeId, 'en');
     const isCorrect = guessedId === state.animeId || matchesFranchise;
 
     state.guesses.push({
@@ -305,15 +461,23 @@ export class ImageGameService {
         true,
         state.currentStep,
       );
-      const outcome = await this.ratingService.applySoloOutcome(
+      const [outcome, , answer] = await Promise.all([
+        this.ratingService.applySoloOutcome(userId, true, ratingDelta),
+        this.saveSessionState(userId, state),
+        this.buildRevealedAnswer(state.animeId),
+      ]);
+      void this.persistSessionOutcome(
+        state.sessionId,
         userId,
-        true,
-        ratingDelta,
+        state.animeId,
+        GameMode.SCREENSHOT,
+        GameStatus.WON,
+        state.currentStep,
+        state.guesses.length,
       );
-      await this.saveSessionState(userId, state);
-      const answer = await this.buildRevealedAnswer(state.animeId);
 
       return {
+        sessionId: state.sessionId,
         roundToken: state.roundToken,
         category: state.category,
         status: 'WON',
@@ -339,12 +503,15 @@ export class ImageGameService {
     // Case 2: Wrong guess on step 1..3 -> automatically reveal next image
     if (state.currentStep < ImageGameService.TOTAL_STEPS) {
       state.currentStep += 1;
-      await this.saveSessionState(userId, state);
-      const user = await this.usersService.findById(userId);
+      const [, user] = await Promise.all([
+        this.saveSessionState(userId, state),
+        this.usersService.findById(userId),
+      ]);
       const images = this.buildClientImages(state, false);
       const newImage = images[images.length - 1];
 
       return {
+        sessionId: state.sessionId,
         roundToken: state.roundToken,
         category: state.category,
         status: 'PLAYING',
@@ -372,15 +539,23 @@ export class ImageGameService {
       false,
       state.currentStep,
     );
-    const outcome = await this.ratingService.applySoloOutcome(
+    const [outcome, , answer] = await Promise.all([
+      this.ratingService.applySoloOutcome(userId, false, lossDelta),
+      this.saveSessionState(userId, state),
+      this.buildRevealedAnswer(state.animeId),
+    ]);
+    void this.persistSessionOutcome(
+      state.sessionId,
       userId,
-      false,
-      lossDelta,
+      state.animeId,
+      GameMode.SCREENSHOT,
+      GameStatus.LOST,
+      state.currentStep,
+      state.guesses.length,
     );
-    await this.saveSessionState(userId, state);
-    const answer = await this.buildRevealedAnswer(state.animeId);
 
     return {
+      sessionId: state.sessionId,
       roundToken: state.roundToken,
       category: state.category,
       status: 'LOST',
@@ -407,8 +582,12 @@ export class ImageGameService {
    * Immediately surrenders the active round, sets status = LOST, resets streak to 0,
    * applies the loss rating penalty, and reveals the target anime answer + all 4 image labels.
    */
-  async surrender(userId: string): Promise<ImageGameResponse> {
-    const state = await this.getSessionState(userId);
+  async surrender(
+    userId: string,
+    explicitCategory?: ImageGameCategory,
+  ): Promise<ImageGameResponse> {
+    const category = await this.resolveUserCategory(userId, explicitCategory);
+    const state = await this.getSessionState(userId, category);
     if (!state) {
       throw new NotFoundException(
         'No active image game session found. Start a new round first.',
@@ -424,15 +603,23 @@ export class ImageGameService {
       false,
       state.currentStep,
     );
-    const outcome = await this.ratingService.applySoloOutcome(
+    const [outcome, , answer] = await Promise.all([
+      this.ratingService.applySoloOutcome(userId, false, lossDelta),
+      this.saveSessionState(userId, state),
+      this.buildRevealedAnswer(state.animeId),
+    ]);
+    void this.persistSessionOutcome(
+      state.sessionId,
       userId,
-      false,
-      lossDelta,
+      state.animeId,
+      GameMode.SCREENSHOT,
+      GameStatus.LOST,
+      state.currentStep,
+      state.guesses.length,
     );
-    await this.saveSessionState(userId, state);
-    const answer = await this.buildRevealedAnswer(state.animeId);
 
     return {
+      sessionId: state.sessionId,
       roundToken: state.roundToken,
       category: state.category,
       status: 'LOST',
@@ -479,14 +666,33 @@ export class ImageGameService {
       throw new BadRequestException('Step must be an integer between 1 and 4');
     }
 
-    const userId = await this.redisService
+    const rawTokenOwner = await this.redisService
       .getClient()
       .get(this.buildTokenKey(token));
-    if (!userId) {
+    if (!rawTokenOwner) {
       throw new NotFoundException('Image round session expired or not found');
     }
 
-    const state = await this.getSessionState(userId);
+    let ownerUserId = rawTokenOwner;
+    let ownerCategory: ImageGameCategory | null = null;
+    if (rawTokenOwner.startsWith('{')) {
+      try {
+        const parsed = JSON.parse(rawTokenOwner) as {
+          userId?: string;
+          category?: string;
+        };
+        if (parsed.userId) ownerUserId = parsed.userId;
+        if (isValidImageCategory(parsed.category)) {
+          ownerCategory = parsed.category;
+        }
+      } catch {
+        // Fallback to raw string
+      }
+    }
+
+    const state = ownerCategory
+      ? await this.getSessionState(ownerUserId, ownerCategory)
+      : await this.findSessionByTokenFallback(ownerUserId, token);
     if (!state || state.roundToken !== token) {
       throw new NotFoundException('Image round session expired or not found');
     }
@@ -653,44 +859,63 @@ export class ImageGameService {
     }));
   }
 
-  private async evaluateGuessedAnime(
-    guessedAnimeId: string,
+  private async persistSessionStart(
+    sessionId: string,
+    userId: string,
     targetAnimeId: string,
-  ): Promise<{ displayTitle: string; matchesFranchise: boolean }> {
-    const guessedNumericId = Number.parseInt(guessedAnimeId, 10);
-    const targetNumericId = Number.parseInt(targetAnimeId, 10);
-
-    if (!Number.isInteger(guessedNumericId) || guessedNumericId <= 0) {
-      return { displayTitle: 'Unknown Anime', matchesFranchise: false };
-    }
-
+    mode: GameMode,
+  ): Promise<void> {
+    const numericTarget = Number.parseInt(targetAnimeId, 10);
+    if (!Number.isInteger(numericTarget) || numericTarget <= 0) return;
     try {
-      const [guessedAnime, targetAnime] = await Promise.all([
-        this.animeService.findPublicById(guessedNumericId),
-        Number.isInteger(targetNumericId) && targetNumericId > 0
-          ? this.animeService.findPublicById(targetNumericId)
-          : Promise.resolve(null),
-      ]);
-
-      const displayTitle =
-        guessedAnime.titleEn ||
-        guessedAnime.titleRomaji ||
-        guessedAnime.titleUk ||
-        guessedAnime.titleRu ||
-        `Anime #${guessedAnimeId}`;
-
-      if (!targetAnime) {
-        return { displayTitle, matchesFranchise: false };
-      }
-
-      const matchesFranchise = matchesAnimeFranchise(guessedAnime, targetAnime);
-
-      return { displayTitle, matchesFranchise };
+      await this.prisma.gameSession.create({
+        data: {
+          id: sessionId,
+          userId,
+          mode,
+          targetAnimeId: numericTarget,
+          currentStep: 1,
+          status: GameStatus.IN_PROGRESS,
+          attempts: 0,
+        },
+      });
     } catch {
-      return {
-        displayTitle: `Anime #${guessedAnimeId}`,
-        matchesFranchise: false,
-      };
+      // Non-critical audit write failure
+    }
+  }
+
+  private async persistSessionOutcome(
+    sessionId: string | undefined,
+    userId: string,
+    targetAnimeId: string,
+    mode: GameMode,
+    status: GameStatus,
+    currentStep: number,
+    attempts: number,
+  ): Promise<void> {
+    const numericTarget = Number.parseInt(targetAnimeId, 10);
+    if (!Number.isInteger(numericTarget) || numericTarget <= 0) return;
+    try {
+      if (sessionId) {
+        const updated = await this.prisma.gameSession.updateMany({
+          where: { id: sessionId },
+          data: { status, currentStep, attempts },
+        });
+        if (updated.count > 0) return;
+      }
+      await this.prisma.gameSession.create({
+        data: {
+          ...(sessionId ? { id: sessionId } : {}),
+          userId,
+          mode,
+          targetAnimeId: numericTarget,
+          currentStep,
+          status,
+          attempts,
+        },
+      });
+    } catch {
+      // Non-critical audit write failure
     }
   }
 
@@ -712,26 +937,154 @@ export class ImageGameService {
     };
   }
 
-  private buildSessionKey(userId: string): string {
+  private buildSessionKey(userId: string, category: ImageGameCategory): string {
+    return `game:image:${userId}:${category}`;
+  }
+
+  private buildLegacySessionKey(userId: string): string {
     return `game:image:${userId}`;
+  }
+
+  private buildActiveCategoryKey(userId: string): string {
+    return `game:image:active_cat:${userId}`;
+  }
+
+  private buildRecentKey(userId: string): string {
+    return `game:image:recent:${userId}`;
   }
 
   private buildTokenKey(roundToken: string): string {
     return `game:image:token:${roundToken}`;
   }
 
+  private async getActiveCategory(
+    userId: string,
+  ): Promise<ImageGameCategory | null> {
+    try {
+      const raw = await this.redisService
+        .getClient()
+        .get(this.buildActiveCategoryKey(userId));
+      return isValidImageCategory(raw ?? undefined) ? (raw as ImageGameCategory) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private async setActiveCategory(
+    userId: string,
+    category: ImageGameCategory,
+  ): Promise<void> {
+    try {
+      await this.redisService
+        .getClient()
+        .set(
+          this.buildActiveCategoryKey(userId),
+          category,
+          'EX',
+          ImageGameService.SESSION_TTL_SECONDS,
+        );
+    } catch {
+      // Ignore Redis write error
+    }
+  }
+
+  private async resolveUserCategory(
+    userId: string,
+    explicitCategory?: ImageGameCategory,
+  ): Promise<ImageGameCategory> {
+    if (explicitCategory && isValidImageCategory(explicitCategory)) {
+      return explicitCategory;
+    }
+    const active = await this.getActiveCategory(userId);
+    return active ?? 'characters';
+  }
+
+  private async getRecentAnimeIds(userId: string): Promise<string[]> {
+    try {
+      const raw = await this.redisService
+        .getClient()
+        .get(this.buildRecentKey(userId));
+      if (!raw) return [];
+      const parsed = JSON.parse(raw) as unknown;
+      return Array.isArray(parsed)
+        ? parsed.filter((id): id is string => typeof id === 'string')
+        : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private async saveRecentAnimeIds(
+    userId: string,
+    ids: string[],
+  ): Promise<void> {
+    try {
+      await this.redisService
+        .getClient()
+        .set(
+          this.buildRecentKey(userId),
+          JSON.stringify(ids),
+          'EX',
+          ImageGameService.SESSION_TTL_SECONDS,
+        );
+    } catch {
+      // Ignore Redis write error
+    }
+  }
+
   private async getSessionState(
     userId: string,
+    category: ImageGameCategory,
   ): Promise<RedisImageGameState | null> {
     try {
       const raw = await this.redisService
         .getClient()
-        .get(this.buildSessionKey(userId));
-      if (!raw) return null;
-      return JSON.parse(raw) as RedisImageGameState;
+        .get(this.buildSessionKey(userId, category));
+      if (raw) {
+        return JSON.parse(raw) as RedisImageGameState;
+      }
+      // Graceful fallback for legacy pre-category session keys
+      const legacyRaw = await this.redisService
+        .getClient()
+        .get(this.buildLegacySessionKey(userId));
+      if (!legacyRaw) return null;
+      const legacyParsed = JSON.parse(legacyRaw) as RedisImageGameState;
+      return legacyParsed.category === category ? legacyParsed : null;
     } catch {
       return null;
     }
+  }
+
+  private async findAnyActivePlayingSession(
+    userId: string,
+  ): Promise<RedisImageGameState | null> {
+    const preferred = await this.getActiveCategory(userId);
+    const orderedCategories: ImageGameCategory[] = preferred
+      ? [
+          preferred,
+          ...IMAGE_GAME_CATEGORIES.filter((c) => c !== preferred),
+        ]
+      : [...IMAGE_GAME_CATEGORIES];
+
+    const sessions = await Promise.all(
+      orderedCategories.map((cat) => this.getSessionState(userId, cat)),
+    );
+    for (const session of sessions) {
+      if (session && session.status === 'PLAYING') {
+        return session;
+      }
+    }
+    return null;
+  }
+
+  private async findSessionByTokenFallback(
+    userId: string,
+    token: string,
+  ): Promise<RedisImageGameState | null> {
+    const sessions = await Promise.all(
+      IMAGE_GAME_CATEGORIES.map((cat) => this.getSessionState(userId, cat)),
+    );
+    return sessions.find((s) => s?.roundToken === token) ?? null;
   }
 
   private async saveSessionState(
@@ -741,14 +1094,20 @@ export class ImageGameService {
     const client = this.redisService.getClient();
     await Promise.all([
       client.set(
-        this.buildSessionKey(userId),
+        this.buildSessionKey(userId, state.category),
         JSON.stringify(state),
         'EX',
         ImageGameService.SESSION_TTL_SECONDS,
       ),
       client.set(
+        this.buildActiveCategoryKey(userId),
+        state.category,
+        'EX',
+        ImageGameService.SESSION_TTL_SECONDS,
+      ),
+      client.set(
         this.buildTokenKey(state.roundToken),
-        userId,
+        JSON.stringify({ userId, category: state.category }),
         'EX',
         ImageGameService.SESSION_TTL_SECONDS,
       ),

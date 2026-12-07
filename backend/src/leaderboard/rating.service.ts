@@ -159,7 +159,8 @@ export class RatingService {
       throw new NotFoundException(`User with ID "${userId}" not found`);
     }
 
-    await this.invalidateGlobalLeaderboardCache();
+    // Invalidate cached leaderboard without blocking the game response
+    void this.invalidateGlobalLeaderboardCache();
 
     return {
       ratingDelta,
@@ -223,7 +224,8 @@ export class RatingService {
       results.set(entry.userId, entry);
     }
 
-    await this.invalidateGlobalLeaderboardCache();
+    // Invalidate cached leaderboard without blocking match end broadcast
+    void this.invalidateGlobalLeaderboardCache();
     return results;
   }
 

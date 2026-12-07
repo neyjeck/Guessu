@@ -1,9 +1,11 @@
 import {
   Body,
   Controller,
+  Get,
   HttpCode,
   HttpStatus,
   Post,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -12,7 +14,11 @@ import { Request } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { StartGameDto } from './dto/start-game.dto';
 import { SubmitGuessDto } from './dto/submit-guess.dto';
-import { GameService, SoloGameResponse } from './game.service';
+import {
+  ActiveSoloGameResponse,
+  GameService,
+  SoloGameResponse,
+} from './game.service';
 
 interface AuthenticatedRequest extends Request {
   user: User;
@@ -22,6 +28,14 @@ interface AuthenticatedRequest extends Request {
 @UseGuards(JwtAuthGuard)
 export class GameController {
   constructor(private readonly gameService: GameService) {}
+
+  @Get('active')
+  async getActiveRound(
+    @Req() req: AuthenticatedRequest,
+    @Query('lang') lang?: string,
+  ): Promise<ActiveSoloGameResponse> {
+    return this.gameService.getActiveSoloRound(req.user.id, lang);
+  }
 
   @Post('start')
   @HttpCode(HttpStatus.OK)

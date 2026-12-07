@@ -31,11 +31,13 @@ import {
   ClientMultiplayerImageItem,
   useMultiplayer,
 } from '../context/MultiplayerContext';
+import { useGlobalTypeToSearch } from '../hooks/useGlobalTypeToSearch';
 import type { ImageDifficultyTier } from '../pages/ImageGameTest';
 import type { GameClueItem, RevealedAnimeAnswer } from '../pages/SoloGameTest';
 import { formatRatingDelta } from '../utils/rating';
 
 interface MultiplayerGameProps {
+  isViewActive?: boolean;
   onViewProfile: (userId: string) => void;
   onLeftLobby: () => void;
 }
@@ -68,6 +70,7 @@ function getLocalizedTitle(
 }
 
 export function MultiplayerGame({
+  isViewActive = true,
   onViewProfile,
   onLeftLobby,
 }: MultiplayerGameProps) {
@@ -88,6 +91,9 @@ export function MultiplayerGame({
 
   const [selectedAnime, setSelectedAnime] =
     useState<AnimeSearchResultItem | null>(null);
+  const [pendingGuessTitle, setPendingGuessTitle] = useState<string | null>(
+    null,
+  );
   const [autocompleteKey, setAutocompleteKey] = useState(0);
   const [isGuessing, setIsGuessing] = useState(false);
   const [isVoting, setIsVoting] = useState(false);
@@ -97,6 +103,16 @@ export function MultiplayerGame({
 
   const streamEndRef = useRef<HTMLDivElement | null>(null);
   const prevImageStepRef = useRef<number>(1);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const submittingRef = useRef(false);
+
+  useGlobalTypeToSearch(searchInputRef, {
+    enabled:
+      isViewActive &&
+      lobby?.status === 'PLAYING' &&
+      !isGuessing &&
+      !isRoundLoading,
+  });
 
   // Tick smoothly every 100ms for countdown bars & timers
   useEffect(() => {
@@ -201,18 +217,38 @@ export function MultiplayerGame({
   };
 
   const handleSubmitGuess = async () => {
-    if (!selectedAnime || isGuessing || lobby.status !== 'PLAYING') return;
+    if (
+      !selectedAnime ||
+      isGuessing ||
+      submittingRef.current ||
+      lobby.status !== 'PLAYING'
+    ) {
+      return;
+    }
+
+    const submittedAnime = selectedAnime;
+    const submittedTitle =
+      (lang === 'uk' && submittedAnime.titleUk) ||
+      (lang === 'ru' && submittedAnime.titleRu) ||
+      submittedAnime.titleEn ||
+      submittedAnime.titleRomaji ||
+      `Anime #${submittedAnime.id}`;
+
+    submittingRef.current = true;
     setIsGuessing(true);
     setGuessError(null);
+    setSelectedAnime(null);
+    setAutocompleteKey((prev) => prev + 1);
+    setPendingGuessTitle(submittedTitle);
+
     try {
-      const res = await submitGuess(String(selectedAnime.id));
+      const res = await submitGuess(String(submittedAnime.id));
       if (!res.ok) {
         setGuessError(mapMultiplayerError(res.error, t));
-      } else {
-        setSelectedAnime(null);
-        setAutocompleteKey((prev) => prev + 1);
       }
     } finally {
+      setPendingGuessTitle(null);
+      submittingRef.current = false;
       setIsGuessing(false);
     }
   };
@@ -658,6 +694,23 @@ export function MultiplayerGame({
                 );
               })}
 
+              {/* Optimistic pending guess bubble while server validates */}
+              {pendingGuessTitle && isPlaying && (
+                <div className="chat-msg-row outgoing">
+                  <div className="mp-party-attempt-bubble mine pending">
+                    <span className="mp-attempt-author">{user.username}</span>
+                    <span className="mp-attempt-sep">:</span>
+                    <span className="mp-attempt-title">
+                      {pendingGuessTitle}
+                    </span>
+                    <Loader2 size={12} strokeWidth={2} className="spin-icon" />
+                    <span className="mp-attempt-miss font-mono">
+                      {t.guessSendingStatus}
+                    </span>
+                  </div>
+                </div>
+              )}
+
               {/* Stamped Winner / Round Verdict Card dropped directly into the feed */}
               {isRoundResult && rs && (
                 <article
@@ -814,6 +867,7 @@ export function MultiplayerGame({
             <div className="composer-autocomplete-wrap">
               <AnimeAutocompleteInput
                 key={autocompleteKey}
+                inputRef={searchInputRef}
                 dropdownDirection="up"
                 placeholder={t.chatInputPlaceholder}
                 disabled={!isPlaying || isGuessing || isRoundLoading}
@@ -830,7 +884,11 @@ export function MultiplayerGame({
               aria-label={t.chatSendGuessAria}
               onClick={() => void handleSubmitGuess()}
             >
-              <SendHorizontal size={16} strokeWidth={1.75} />
+              {isGuessing ? (
+                <Loader2 size={16} strokeWidth={1.75} className="spin-icon" />
+              ) : (
+                <SendHorizontal size={16} strokeWidth={1.75} />
+              )}
               <span className="composer-send-label">{t.guessBtn}</span>
             </button>
           </div>
@@ -1209,10 +1267,17 @@ export function MultiplayerGame({
             )}
           </div>
 
-          {recentAttempts.length === 0 ? (
+          {recentAttempts.length === 0 && !pendingGuessTitle ? (
             <p className="mp-party-strip-empty">{t.mpPartyNoAttempts}</p>
           ) : (
             <div className="mp-party-strip-items">
+              {pendingGuessTitle && isPlaying && (
+                <span className="mp-strip-chip mine pending">
+                  <Loader2 size={11} strokeWidth={2} className="spin-icon" />{' '}
+                  <strong>{user.username}:</strong>{' '}
+                  <span>{pendingGuessTitle}</span>
+                </span>
+              )}
               {recentAttempts.map((attempt) => (
                 <span
                   key={attempt.id}
@@ -1234,6 +1299,7 @@ export function MultiplayerGame({
             <div className="dossier-dock-search">
               <AnimeAutocompleteInput
                 key={autocompleteKey}
+                inputRef={searchInputRef}
                 dropdownDirection="up"
                 placeholder={t.chatInputPlaceholder}
                 disabled={!isPlaying || isGuessing || isRoundLoading}
@@ -1251,7 +1317,11 @@ export function MultiplayerGame({
               title={t.guessBtn}
               onClick={() => void handleSubmitGuess()}
             >
-              <SendHorizontal size={15} strokeWidth={1.75} />
+              {isGuessing ? (
+                <Loader2 size={15} strokeWidth={1.75} className="spin-icon" />
+              ) : (
+                <SendHorizontal size={15} strokeWidth={1.75} />
+              )}
               <span className="dossier-guess-label">{t.guessBtn}</span>
             </button>
           </div>

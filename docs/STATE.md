@@ -12,7 +12,7 @@ tags:
 > **Note:** Keep this file strictly under 100 lines. Read at the start of every session and update upon task completion.
 
 ## Current Context
-- **Active Branch:** `dev` (merged `feat/auth`, `feat/auth-tests`, `feat/google-oauth`, `feat/otp-password-reset`, `feat/anime-data-and-ai`, `feat/solo-game-mvp`, `feat/full-catalog-and-gameplay-fixes`, `feat/popularity-progression`, `fix/ai-clue-quality`, `fix/ai-env-and-translation`, `fix/popular-anime-pool`, `fix/db-gaps-and-clean-clues`, `feat/franchise-root-only`, `fix/ai-token-budget-and-models`, `fix/ai-json-resilience`, `feat/profile-and-settings`, `feat/image-guessing-mode`, `feat/image-pools-franchise-search-lang`, `fix/image-quota-fallback-and-autocomplete`, `fix/fandom-403-and-groq-models`, `refactor/remove-locations-and-powers`, `feat/online-multiplayer-and-friends`, `fix/strict-franchise-only-catalog`, `feat/rating-and-top100-leaderboard`, `feat/redesign-phase1-foundation-landing`, `feat/redesign-phase2-game-modes`, `feat/redesign-phase3-social-multiplayer`, `refactor/rebrand-guessu-remove-rookie-badge`, `feat/responsive-mobile-tablet-ui`, `chore/production-docker-deploy`)
+- **Active Branch:** `staging` (merged `fix/perf-typeahead-and-anti-abuse` on top of `dev` / `chore/production-docker-deploy` milestones)
 - **Latest Release Branch:** `main` (initial scaffolding synced)
 - **CI Pipeline:** `.github/workflows/ci.yml` configured for `main`, `dev`, and `feat/**`
 - **Database Status:** Prisma migrations through `add_user_rating` applied (`User.rating` DESC index `User_rating_idx`, `Friendship` model, `AnimeImagePack` `version: 2` tiered pools, `User` profile/favorites/theme/privacy/stats fields, 30,549-row catalog consolidated into 21,444 roots / 9,105 sequels, `pg_trgm` & all 6 GIN indexes active).
@@ -80,10 +80,11 @@ tags:
   - Removed all `Rookie Guesser` / `badgeTitle` UI badges and unused CSS across Profile, `UserProfileModal`, Leaderboard, and Header while keeping numeric rating, rank, and tier intact.
 - [x] Full Mobile (`360px–639px`) & Tablet (`640px–1023px`) Responsive Frontend (`feat/responsive-mobile-tablet-ui`):
   - Added `viewport-fit=cover`, `overflow-x: clip`, `100dvh` containers, safe-area insets, single-row tablet header, compact mobile top bar + 5-tab bottom nav, and responsive layouts across all pages/modals with strictly **one** `UA · EN · RU` language switcher.
-- [x] Production Docker Compose + Caddy HTTPS Deployment & Security Hardening (`chore/production-docker-deploy`):
-  - Unified frontend relative same-origin API/media/OAuth/Socket.IO URL resolution when `VITE_API_URL` is unset; added `frontend/nginx.conf` (SPA fallback, gzip, immutable asset caching) and multi-stage `frontend/Dockerfile`.
-  - Added multi-stage non-root `backend/Dockerfile` (`prisma migrate deploy && node dist/main.js`), `GET /api/health`, Express `trust proxy`, strict `CORS_ORIGIN` validation (HTTP + Socket.IO `websocket`/`polling`), Prisma safe-select hardening on `/api/users/:id`, and updated Groq model defaults in `.env.example`.
-  - Added `docker-compose.prod.yml` (internal `guessu-net`, Caddy HTTPS/WSS reverse proxy, internal-only Postgres 16 + `deploy/postgres/init.sql` + passworded Redis 7), `Caddyfile`, `.env.prod.example`, `.gitignore` rules, and `docs/DEPLOY.md` for Azure Ubuntu 24.04 VPS.
+- [x] Production Docker Compose + Caddy HTTPS Deployment & Security Hardening (`chore/production-docker-deploy`): relative same-origin API/Socket.IO resolution, multi-stage `frontend`/`backend` Dockerfiles, `GET /api/health`, `trust proxy`, strict `CORS_ORIGIN`, `docker-compose.prod.yml`, `Caddyfile`, and `docs/DEPLOY.md`.
+- [x] Performance, Global Type-to-Search & Solo Anti-Abuse (`fix/perf-typeahead-and-anti-abuse`):
+  - Loaded compact in-memory anime search index (`OnModuleInit` + `refreshSearchIndex()`) with 1-byte Latin1 / Unicode blobs, LRU query cache, and O(1) root/sequel franchise maps in `AnimeService` (0 DB queries per keystroke, `< 15ms` search & O(1) guess validation across Solo & Multiplayer + parallelized Redis/DB writes).
+  - Upgraded `AnimeAutocompleteInput` (`90ms` debounce, 60-query LRU cache, `AbortController`, click/blur race fix, keyboard navigation) and added `useGlobalTypeToSearch` + optimistic pending guess states across all 4 gameplay modes.
+  - Enforced server-side active round persistence (`GET /api/game/active`, `GET /api/image-game/active`, 24h Redis + `GameSession` audit) so F5 always restores the active round, and treated `forceNew: true` on unsolved rounds as a strict `-10 MMR` forfeit & streak reset with clear UI confirmation.
 
 ## Tasks In Progress
 - [ ] Ready for production deployment (`docs/DEPLOY.md`) and release cut (`dev` -> `main` upon user approval).

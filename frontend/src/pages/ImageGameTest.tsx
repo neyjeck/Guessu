@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowRight,
   Award,
   ChevronLeft,
@@ -25,8 +26,13 @@ import {
 } from '../components/AnimeAutocompleteInput';
 import { useAuth } from '../context/AuthContext';
 import { AppLanguage, useLanguage } from '../context/LanguageContext';
+import { useGlobalTypeToSearch } from '../hooks/useGlobalTypeToSearch';
 import { formatRatingDelta } from '../utils/rating';
-import { RevealedAnimeAnswer, UserGameStats } from './SoloGameTest';
+import {
+  ForfeitedRoundPenalty,
+  RevealedAnimeAnswer,
+  UserGameStats,
+} from './SoloGameTest';
 
 export type ImageGameCategory = 'characters' | 'female' | 'male';
 
@@ -47,9 +53,11 @@ export interface ImageGameGuessEntry {
 }
 
 export interface ImageGameResponse {
+  sessionId?: string;
   roundToken: string;
   category: ImageGameCategory;
   status: ImageRoundStatus;
+  restored?: boolean;
   currentStep: number;
   totalSteps: number;
   streak: number;
@@ -59,8 +67,14 @@ export interface ImageGameResponse {
   earnedPoints?: number;
   ratingDelta?: number;
   newRating?: number;
+  forfeitedPrevious?: ForfeitedRoundPenalty;
   userStats: UserGameStats;
   answer: RevealedAnimeAnswer | null;
+}
+
+interface ActiveImageGameResponse {
+  active: boolean;
+  session: ImageGameResponse | null;
 }
 
 const TIER_BY_STEP: Record<number, ImageDifficultyTier> = {
@@ -91,10 +105,14 @@ function getLocalizedAnswerTitle(
 }
 
 interface ImageGameTestProps {
+  isViewActive?: boolean;
   onStatsUpdate?: (stats: UserGameStats) => void;
 }
 
-export function ImageGameTest({ onStatsUpdate }: ImageGameTestProps) {
+export function ImageGameTest({
+  isViewActive = true,
+  onStatsUpdate,
+}: ImageGameTestProps) {
   const { refreshProfile } = useAuth();
   const { lang, t } = useLanguage();
 
@@ -103,10 +121,19 @@ export function ImageGameTest({ onStatsUpdate }: ImageGameTestProps) {
   const [activeFrameStep, setActiveFrameStep] = useState<number>(1);
   const [selectedAnime, setSelectedAnime] =
     useState<AnimeSearchResultItem | null>(null);
+  const [pendingGuess, setPendingGuess] = useState<{
+    animeId: string;
+    title: string;
+  } | null>(null);
   const [autocompleteKey, setAutocompleteKey] = useState(0);
   const [isStarting, setIsStarting] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [confirmingForfeit, setConfirmingForfeit] = useState(false);
+  const [forfeitNotice, setForfeitNotice] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const submittingRef = useRef(false);
 
   const categories: Array<{ id: ImageGameCategory; label: string }> = [
     { id: 'characters', label: t.imgCategoryCharacters },
@@ -130,7 +157,11 @@ export function ImageGameTest({ onStatsUpdate }: ImageGameTestProps) {
   const syncUserStats = useCallback(
     (data: ImageGameResponse) => {
       onStatsUpdate?.(data.userStats);
-      if (data.status === 'WON' || data.status === 'LOST') {
+      if (
+        data.status === 'WON' ||
+        data.status === 'LOST' ||
+        data.forfeitedPrevious
+      ) {
         void refreshProfile();
       }
     },
@@ -146,21 +177,103 @@ export function ImageGameTest({ onStatsUpdate }: ImageGameTestProps) {
     return fallback;
   };
 
-  const handleStartRound = useCallback(
-    async (targetCategory: ImageGameCategory = category) => {
+  // On mount, restore any active unsolved image round from server (F5 protection)
+  useEffect(() => {
+    let cancelled = false;
+    const restoreActiveRound = async () => {
       setIsStarting(true);
+      try {
+        const res = await apiClient.get<ActiveImageGameResponse>(
+          '/image-game/active',
+        );
+        if (cancelled) return;
+        if (res.data.active && res.data.session) {
+          const restored = res.data.session;
+          setCategory(restored.category);
+          setGameState(restored);
+          setActiveFrameStep(restored.currentStep || 1);
+          syncUserStats(restored);
+        }
+      } catch {
+        // Leave idle start view if no active session
+      } finally {
+        if (!cancelled) {
+          setIsStarting(false);
+        }
+      }
+    };
+    void restoreActiveRound();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Dismiss forfeit confirmation on Escape
+  useEffect(() => {
+    if (!confirmingForfeit) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setConfirmingForfeit(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [confirmingForfeit]);
+
+  const handleSelectCategory = async (nextCategory: ImageGameCategory) => {
+    if (nextCategory === category || isStarting) return;
+    setCategory(nextCategory);
+    setConfirmingForfeit(false);
+    setForfeitNotice(null);
+    setErrorMessage(null);
+    setSelectedAnime(null);
+    setPendingGuess(null);
+    setAutocompleteKey((prev) => prev + 1);
+
+    try {
+      const res = await apiClient.get<ActiveImageGameResponse>(
+        '/image-game/active',
+        { params: { category: nextCategory } },
+      );
+      if (res.data.active && res.data.session) {
+        setGameState(res.data.session);
+        setActiveFrameStep(res.data.session.currentStep || 1);
+        syncUserStats(res.data.session);
+      } else {
+        setGameState(null);
+        setActiveFrameStep(1);
+      }
+    } catch {
+      setGameState(null);
+      setActiveFrameStep(1);
+    }
+  };
+
+  const handleStartRound = useCallback(
+    async (
+      targetCategory: ImageGameCategory = category,
+      forceNew = false,
+    ) => {
+      setIsStarting(true);
+      setConfirmingForfeit(false);
+      setForfeitNotice(null);
       setErrorMessage(null);
       setSelectedAnime(null);
+      setPendingGuess(null);
       setAutocompleteKey((prev) => prev + 1);
 
       try {
         const response = await apiClient.post<ImageGameResponse>(
           '/image-game/start',
-          { category: targetCategory },
+          { category: targetCategory, forceNew },
           { timeout: 45_000 },
         );
         setGameState(response.data);
         setActiveFrameStep(response.data.currentStep || 1);
+        if (response.data.forfeitedPrevious) {
+          setForfeitNotice(t.newRoundForfeitedNotice);
+        }
         syncUserStats(response.data);
       } catch (err: unknown) {
         setErrorMessage(extractErrorMessage(err, t.imgErrStart));
@@ -168,17 +281,19 @@ export function ImageGameTest({ onStatsUpdate }: ImageGameTestProps) {
         setIsStarting(false);
       }
     },
-    [category, syncUserStats, t.imgErrStart],
+    [category, syncUserStats, t.imgErrStart, t.newRoundForfeitedNotice],
   );
 
   const handleNextImage = async () => {
     if (!gameState || gameState.status !== 'PLAYING' || isSubmitting) return;
     setIsSubmitting(true);
+    setConfirmingForfeit(false);
     setErrorMessage(null);
 
     try {
       const response = await apiClient.post<ImageGameResponse>(
         '/image-game/next',
+        { category: gameState.category },
       );
       setGameState(response.data);
       setActiveFrameStep(response.data.currentStep);
@@ -195,17 +310,39 @@ export function ImageGameTest({ onStatsUpdate }: ImageGameTestProps) {
       !selectedAnime ||
       !gameState ||
       gameState.status !== 'PLAYING' ||
-      isSubmitting
+      isSubmitting ||
+      submittingRef.current
     ) {
       return;
     }
+
+    const submittedAnime = selectedAnime;
+    const submittedTitle =
+      (lang === 'uk' && submittedAnime.titleUk) ||
+      (lang === 'ru' && submittedAnime.titleRu) ||
+      submittedAnime.titleEn ||
+      submittedAnime.titleRomaji ||
+      `Anime #${submittedAnime.id}`;
+
+    submittingRef.current = true;
     setIsSubmitting(true);
+    setConfirmingForfeit(false);
+    setForfeitNotice(null);
     setErrorMessage(null);
+    setSelectedAnime(null);
+    setAutocompleteKey((prev) => prev + 1);
+    setPendingGuess({
+      animeId: String(submittedAnime.id),
+      title: submittedTitle,
+    });
 
     try {
       const response = await apiClient.post<ImageGameResponse>(
         '/image-game/guess',
-        { animeId: String(selectedAnime.id) },
+        {
+          animeId: String(submittedAnime.id),
+          category: gameState.category,
+        },
       );
       const data = response.data;
       setGameState(data);
@@ -213,12 +350,12 @@ export function ImageGameTest({ onStatsUpdate }: ImageGameTestProps) {
       if (data.status === 'PLAYING' && data.currentStep !== gameState.currentStep) {
         setActiveFrameStep(data.currentStep);
       }
-      setSelectedAnime(null);
-      setAutocompleteKey((prev) => prev + 1);
       syncUserStats(data);
     } catch (err: unknown) {
       setErrorMessage(extractErrorMessage(err, t.imgErrGuess));
     } finally {
+      setPendingGuess(null);
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -226,11 +363,13 @@ export function ImageGameTest({ onStatsUpdate }: ImageGameTestProps) {
   const handleSurrender = async () => {
     if (!gameState || gameState.status !== 'PLAYING' || isSubmitting) return;
     setIsSubmitting(true);
+    setConfirmingForfeit(false);
     setErrorMessage(null);
 
     try {
       const response = await apiClient.post<ImageGameResponse>(
         '/image-game/surrender',
+        { category: gameState.category },
       );
       setGameState(response.data);
       setSelectedAnime(null);
@@ -286,6 +425,24 @@ export function ImageGameTest({ onStatsUpdate }: ImageGameTestProps) {
   const currentStepDisplay = gameState?.currentStep ?? 0;
   const streakCount = gameState?.streak ?? 0;
 
+  useGlobalTypeToSearch(searchInputRef, {
+    enabled:
+      isViewActive &&
+      isPlaying &&
+      !isStarting &&
+      !isSubmitting &&
+      !confirmingForfeit,
+  });
+
+  const handleNewRoundClick = () => {
+    if (isStarting || isSubmitting) return;
+    if (isPlaying) {
+      setConfirmingForfeit((prev) => !prev);
+      return;
+    }
+    void handleStartRound(category, false);
+  };
+
   return (
     <section className="dossier-game-shell" aria-label={t.navImageMode}>
       {/* Top Control Strip */}
@@ -303,7 +460,7 @@ export function ImageGameTest({ onStatsUpdate }: ImageGameTestProps) {
               aria-selected={category === cat.id}
               className={`dossier-cat-tab ${category === cat.id ? 'active' : ''}`}
               disabled={isStarting}
-              onClick={() => setCategory(cat.id)}
+              onClick={() => void handleSelectCategory(cat.id)}
             >
               {cat.label}
             </button>
@@ -332,7 +489,8 @@ export function ImageGameTest({ onStatsUpdate }: ImageGameTestProps) {
             type="button"
             className="dossier-new-round-btn"
             disabled={isStarting || isSubmitting}
-            onClick={() => void handleStartRound(category)}
+            title={isPlaying ? t.newRoundForfeitTooltip : undefined}
+            onClick={handleNewRoundClick}
           >
             {isStarting ? (
               <Loader2 size={13} strokeWidth={1.75} className="spin-icon" />
@@ -342,9 +500,56 @@ export function ImageGameTest({ onStatsUpdate }: ImageGameTestProps) {
               <Play size={13} strokeWidth={1.75} />
             )}
             <span>{gameState ? t.imgNewRoundBtn : t.startRoundBtn}</span>
+            {isPlaying && (
+              <span className="new-round-penalty-pill font-mono">
+                {t.newRoundPenaltyBadge}
+              </span>
+            )}
           </button>
         </div>
       </header>
+
+      {/* Compact Forfeit Confirmation Bar when abandoning an unsolved round */}
+      {confirmingForfeit && isPlaying && (
+        <div className="forfeit-confirm-strip" role="alert">
+          <span className="forfeit-confirm-copy">
+            <AlertTriangle size={14} strokeWidth={1.75} />
+            <span>{t.newRoundForfeitConfirmPrompt}</span>
+          </span>
+          <div className="forfeit-confirm-actions">
+            <button
+              type="button"
+              className="forfeit-confirm-btn font-mono"
+              disabled={isStarting || isSubmitting}
+              onClick={() => void handleStartRound(category, true)}
+            >
+              {t.newRoundForfeitConfirmBtn}
+            </button>
+            <button
+              type="button"
+              className="forfeit-cancel-btn"
+              onClick={() => setConfirmingForfeit(false)}
+            >
+              {t.newRoundForfeitCancelBtn}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Brief Notice after forfeiting previous unsolved round */}
+      {forfeitNotice && !confirmingForfeit && (
+        <div className="forfeit-notice-strip" role="status">
+          <span className="font-mono">{forfeitNotice}</span>
+          <button
+            type="button"
+            className="archivist-error-close"
+            onClick={() => setForfeitNotice(null)}
+            aria-label={t.modalCloseBtn}
+          >
+            <X size={13} strokeWidth={1.75} />
+          </button>
+        </div>
+      )}
 
       {/* Inline Error Banner */}
       {errorMessage && (
@@ -546,7 +751,7 @@ export function ImageGameTest({ onStatsUpdate }: ImageGameTestProps) {
 
       {/* Bottom Guess Dock & Attempt Chips OR Inline Verdict Banner */}
       <div className="dossier-bottom-dock">
-        {wrongGuesses.length > 0 && (
+        {(wrongGuesses.length > 0 || pendingGuess) && (
           <div className="dossier-attempts-strip">
             <span className="dossier-attempts-label font-mono">
               {t.imgAttemptsLabel}:
@@ -561,6 +766,14 @@ export function ImageGameTest({ onStatsUpdate }: ImageGameTestProps) {
                   <span className="dossier-attempt-text">{g.title}</span>
                 </span>
               ))}
+              {pendingGuess && (
+                <span className="dossier-attempt-chip pending">
+                  <Loader2 size={11} strokeWidth={2} className="spin-icon" />
+                  <span className="dossier-attempt-text">
+                    {pendingGuess.title}
+                  </span>
+                </span>
+              )}
             </div>
           </div>
         )}
@@ -657,6 +870,7 @@ export function ImageGameTest({ onStatsUpdate }: ImageGameTestProps) {
               <div className="dossier-dock-search">
                 <AnimeAutocompleteInput
                   key={autocompleteKey}
+                  inputRef={searchInputRef}
                   dropdownDirection="up"
                   placeholder={t.chatInputPlaceholder}
                   disabled={!isPlaying || isStarting || isSubmitting}
@@ -674,7 +888,11 @@ export function ImageGameTest({ onStatsUpdate }: ImageGameTestProps) {
                 title={t.guessBtn}
                 onClick={() => void handleGuessSubmit()}
               >
-                <SendHorizontal size={15} strokeWidth={1.75} />
+                {isSubmitting ? (
+                  <Loader2 size={15} strokeWidth={1.75} className="spin-icon" />
+                ) : (
+                  <SendHorizontal size={15} strokeWidth={1.75} />
+                )}
                 <span className="dossier-guess-label">{t.guessBtn}</span>
               </button>
             </div>
