@@ -83,6 +83,8 @@ export class MultiplayerService implements OnModuleDestroy {
   private static readonly DISCONNECT_GRACE_MS = 30_000;
   private static readonly GUESS_COOLDOWN_MS = 1_500;
   private static readonly MAX_IMAGE_CANDIDATE_RETRIES = 12;
+  private static readonly ROOM_RECENT_FRANCHISE_LIMIT = 30;
+  private static readonly ROOM_RECENT_OPENING_LIMIT = 60;
   private static readonly PROXY_TIMEOUT_MS = 8_000;
   private static readonly PROXY_USER_AGENT =
     'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -550,6 +552,9 @@ export class MultiplayerService implements OnModuleDestroy {
       ],
       currentRound: 0,
       usedAnimeIds: [],
+      usedFranchiseIds: [],
+      recentFranchiseIds: [],
+      usedOpeningIds: [],
       roundState: null,
       createdAt: Date.now(),
     };
@@ -928,6 +933,14 @@ export class MultiplayerService implements OnModuleDestroy {
 
       lobby.currentRound = 0;
       lobby.usedAnimeIds = [];
+      // Reset current-match franchise exclusions while retaining cross-rematch room history (last 30)
+      lobby.usedFranchiseIds = [];
+      lobby.recentFranchiseIds = (lobby.recentFranchiseIds ?? []).slice(
+        -MultiplayerService.ROOM_RECENT_FRANCHISE_LIMIT,
+      );
+      lobby.usedOpeningIds = (lobby.usedOpeningIds ?? []).slice(
+        -MultiplayerService.ROOM_RECENT_OPENING_LIMIT,
+      );
       lobby.roundState = null;
       lobby.players = lobby.players.map((p) => ({
         userId: p.userId,
@@ -1001,6 +1014,14 @@ export class MultiplayerService implements OnModuleDestroy {
       lobby.status = 'WAITING';
       lobby.currentRound = 0;
       lobby.usedAnimeIds = [];
+      // Keep last 30 used franchises across rematches in the same room; clear per-match set
+      lobby.usedFranchiseIds = [];
+      lobby.recentFranchiseIds = (lobby.recentFranchiseIds ?? []).slice(
+        -MultiplayerService.ROOM_RECENT_FRANCHISE_LIMIT,
+      );
+      lobby.usedOpeningIds = (lobby.usedOpeningIds ?? []).slice(
+        -MultiplayerService.ROOM_RECENT_OPENING_LIMIT,
+      );
       lobby.roundState = null;
       lobby.players = lobby.players.map((p) => ({
         userId: p.userId,
@@ -1281,6 +1302,9 @@ export class MultiplayerService implements OnModuleDestroy {
       return {
         settings: { ...lobby.settings, language: clueLang },
         usedAnimeIds: [...lobby.usedAnimeIds],
+        usedFranchiseIds: [...(lobby.usedFranchiseIds ?? [])],
+        recentFranchiseIds: [...(lobby.recentFranchiseIds ?? [])],
+        usedOpeningIds: [...(lobby.usedOpeningIds ?? [])],
         nextRoundNumber,
         clueLang,
       };
@@ -1315,18 +1339,25 @@ export class MultiplayerService implements OnModuleDestroy {
             targetAnimeId: string;
             targetAnilistId: number | null;
             targetRootAnilistId: number;
+            didResetExclusionWindow: boolean;
             opening: MultiplayerOpeningRoundData;
             clueLang: SupportedLanguage;
           };
 
       try {
         if (prep.settings.mode === 'opening') {
-          const opRound = await this.generateOpeningRound(prep.usedAnimeIds);
+          const opRound = await this.generateOpeningRound(
+            prep.usedAnimeIds,
+            prep.usedFranchiseIds,
+            prep.recentFranchiseIds,
+            prep.usedOpeningIds,
+          );
           generatedRound = {
             mode: 'opening',
             targetAnimeId: opRound.targetAnimeId,
             targetAnilistId: opRound.targetAnilistId,
             targetRootAnilistId: opRound.targetRootAnilistId,
+            didResetExclusionWindow: opRound.didResetExclusionWindow,
             opening: opRound.opening,
             clueLang: prep.clueLang,
           };
@@ -1453,6 +1484,47 @@ export class MultiplayerService implements OnModuleDestroy {
           ),
           generatedRound.targetAnimeId,
         ].slice(-50);
+
+        const chosenRootId =
+          generatedRound.targetRootAnilistId ??
+          (generatedRound.targetAnilistId != null
+            ? (this.animeService.resolveRootAnilistIdByAnilistId?.(
+                generatedRound.targetAnilistId,
+              ) ?? generatedRound.targetAnilistId)
+            : null);
+
+        if (chosenRootId != null && Number.isInteger(chosenRootId) && chosenRootId > 0) {
+          const prevMatchFranchises = lobby.usedFranchiseIds ?? [];
+          lobby.usedFranchiseIds = [
+            ...prevMatchFranchises.filter((id) => id !== chosenRootId),
+            chosenRootId,
+          ];
+
+          const shouldResetRecent =
+            generatedRound.mode === 'opening' &&
+            generatedRound.didResetExclusionWindow;
+          const baseRecent = shouldResetRecent
+            ? lobby.usedFranchiseIds
+            : (lobby.recentFranchiseIds ?? []);
+          lobby.recentFranchiseIds = [
+            ...baseRecent.filter((id) => id !== chosenRootId),
+            chosenRootId,
+          ].slice(-MultiplayerService.ROOM_RECENT_FRANCHISE_LIMIT);
+        }
+
+        if (
+          generatedRound.mode === 'opening' &&
+          generatedRound.opening.openingId
+        ) {
+          const prevOpenings = lobby.usedOpeningIds ?? [];
+          lobby.usedOpeningIds = [
+            ...prevOpenings.filter(
+              (id) => id !== generatedRound.opening.openingId,
+            ),
+            generatedRound.opening.openingId,
+          ].slice(-MultiplayerService.ROOM_RECENT_OPENING_LIMIT);
+        }
+
         lobby.roundState = roundState;
 
         await this.saveLobby(lobby);
@@ -1961,10 +2033,16 @@ export class MultiplayerService implements OnModuleDestroy {
     ];
   }
 
-  private async generateOpeningRound(usedAnimeIds: string[]): Promise<{
+  private async generateOpeningRound(
+    usedAnimeIds: string[],
+    usedFranchiseIds: number[] = [],
+    recentFranchiseIds: number[] = [],
+    usedOpeningIds: string[] = [],
+  ): Promise<{
     targetAnimeId: string;
     targetAnilistId: number | null;
     targetRootAnilistId: number;
+    didResetExclusionWindow: boolean;
     opening: MultiplayerOpeningRoundData;
   }> {
     if (!this.openingGameService) {
@@ -1976,16 +2054,30 @@ export class MultiplayerService implements OnModuleDestroy {
     const numericUsedIds = usedAnimeIds
       .map((id) => Number.parseInt(id, 10))
       .filter((id) => Number.isInteger(id) && id > 0);
-    const excludeRoots = numericUsedIds
-      .map((id) => this.animeService.resolveFranchiseRootAnilistId(id))
+    const derivedRoots = numericUsedIds
+      .map((id) => this.animeService.resolveFranchiseRootAnilistId?.(id) ?? null)
       .filter((id): id is number => id != null);
 
-    // Use popular tier (streak = 4 -> top 400 franchises) for engaging multiplayer rounds
-    const selected = await this.openingGameService.pickRandomOpening(
-      excludeRoots,
-      numericUsedIds,
-      4,
+    // Hard exclusions: current-match franchises NEVER repeat within the same match.
+    const hardExcludeRoots = Array.from(
+      new Set([...usedFranchiseIds, ...derivedRoots]),
     );
+    // Soft exclusions: retain last 30 franchises across rematches in the same room.
+    const softExcludeRoots = Array.from(
+      new Set([...recentFranchiseIds, ...hardExcludeRoots]),
+    );
+
+    // Use popular tier (streak = 4 -> top 400 franchises) with 2-step uniform selection
+    const { opening: selected, didResetExclusionWindow } =
+      await this.openingGameService.pickRandomOpeningWithMeta({
+        excludeRootAnilistIds: softExcludeRoots,
+        hardExcludeRootAnilistIds: hardExcludeRoots,
+        excludeAnimeIds: numericUsedIds,
+        excludeOpeningIds: usedOpeningIds,
+        currentStreak: 4,
+        resetKeepRecentCount: 5,
+      });
+
     const { token, proxyUrl } =
       await this.openingGameService.registerAudioToken(
         selected.audioUrl,
@@ -1997,7 +2089,9 @@ export class MultiplayerService implements OnModuleDestroy {
       targetAnimeId: String(selected.animeId),
       targetAnilistId: selected.rootAnilistId,
       targetRootAnilistId: selected.rootAnilistId,
+      didResetExclusionWindow,
       opening: {
+        openingId: selected.id,
         audioToken: token,
         audioUrl: proxyUrl,
         slug: selected.slug,

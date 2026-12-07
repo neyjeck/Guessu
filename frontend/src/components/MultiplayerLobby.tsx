@@ -59,7 +59,10 @@ export function MultiplayerLobby({
   const [inviteOpen, setInviteOpen] = useState(false);
   const [invitedMap, setInvitedMap] = useState<Record<string, boolean>>({});
   const [isStarting, setIsStarting] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionErrorCode, setActionErrorCode] = useState<string | null>(null);
+  const actionError = actionErrorCode
+    ? mapMultiplayerError(actionErrorCode, t)
+    : null;
 
   if (!lobby || !user) return null;
 
@@ -104,21 +107,21 @@ export function MultiplayerLobby({
     patch: Parameters<typeof updateSettings>[0],
   ) => {
     if (!isHost) return;
-    setActionError(null);
+    setActionErrorCode(null);
     const res = await updateSettings(patch);
     if (!res.ok) {
-      setActionError(mapMultiplayerError(res.error, t));
+      setActionErrorCode(res.error ?? 'GENERIC');
     }
   };
 
   const handleStart = async () => {
     if (!isHost || isStarting) return;
-    setActionError(null);
+    setActionErrorCode(null);
     setIsStarting(true);
     try {
       const res = await startGame();
       if (!res.ok) {
-        setActionError(mapMultiplayerError(res.error, t));
+        setActionErrorCode(res.error ?? 'GENERIC');
       }
     } finally {
       setIsStarting(false);

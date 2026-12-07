@@ -43,6 +43,7 @@ export interface MultiplayerRoundWinner {
 }
 
 export interface MultiplayerOpeningRoundData {
+  openingId?: string;
   audioToken: string;
   audioUrl: string;
   slug: string;
@@ -81,6 +82,12 @@ export interface MultiplayerLobby {
   players: MultiplayerPlayer[];
   currentRound: number;
   usedAnimeIds: string[];
+  /** Distinct rootAnilistIds played in the active match (never repeats within a match). */
+  usedFranchiseIds?: number[];
+  /** Rolling history of the last 30 rootAnilistIds retained across rematches in the same room. */
+  recentFranchiseIds?: number[];
+  /** Rolling history of recently played AnimeOpening IDs to prefer unplayed openings per franchise. */
+  usedOpeningIds?: string[];
   roundState: MultiplayerRoundState | null;
   createdAt: number;
 }

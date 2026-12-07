@@ -58,6 +58,7 @@ function resolveMediaUrl(relativeUrl: string): string {
 function getLocalizedTitle(
   answer: RevealedAnimeAnswer,
   lang: AppLanguage,
+  unknownFallback: string,
 ): string {
   if (lang === 'uk' && answer.titleUk) return answer.titleUk;
   if (lang === 'ru' && answer.titleRu) return answer.titleRu;
@@ -67,7 +68,7 @@ function getLocalizedTitle(
     answer.titleUk ||
     answer.titleRu ||
     answer.titleJa ||
-    'Unknown'
+    unknownFallback
   );
 }
 
@@ -99,7 +100,7 @@ export function MultiplayerGame({
   const [autocompleteKey, setAutocompleteKey] = useState(0);
   const [isGuessing, setIsGuessing] = useState(false);
   const [isVoting, setIsVoting] = useState(false);
-  const [guessError, setGuessError] = useState<string | null>(null);
+  const [guessErrorCode, setGuessErrorCode] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [activeFrameStep, setActiveFrameStep] = useState<number>(1);
   const [failedCoverUrl, setFailedCoverUrl] = useState<string | null>(null);
@@ -130,7 +131,7 @@ export function MultiplayerGame({
   const roundToken = lobby?.roundState?.roundToken ?? '';
   useEffect(() => {
     setSelectedAnime(null);
-    setGuessError(null);
+    setGuessErrorCode(null);
     setFailedCoverUrl(null);
     setAutocompleteKey((prev) => prev + 1);
     setActiveFrameStep(1);
@@ -254,11 +255,11 @@ export function MultiplayerGame({
       (lang === 'ru' && submittedAnime.titleRu) ||
       submittedAnime.titleEn ||
       submittedAnime.titleRomaji ||
-      `Anime #${submittedAnime.id}`;
+      `${t.opAnimeFallbackPrefix} #${submittedAnime.id}`;
 
     submittingRef.current = true;
     setIsGuessing(true);
-    setGuessError(null);
+    setGuessErrorCode(null);
     setSelectedAnime(null);
     setAutocompleteKey((prev) => prev + 1);
     setPendingGuessTitle(submittedTitle);
@@ -266,7 +267,7 @@ export function MultiplayerGame({
     try {
       const res = await submitGuess(String(submittedAnime.id));
       if (!res.ok) {
-        setGuessError(mapMultiplayerError(res.error, t));
+        setGuessErrorCode(res.error ?? 'GENERIC');
       }
     } finally {
       setPendingGuessTitle(null);
@@ -274,6 +275,10 @@ export function MultiplayerGame({
       setIsGuessing(false);
     }
   };
+
+  const guessError = guessErrorCode
+    ? mapMultiplayerError(guessErrorCode, t)
+    : null;
 
   const handleVoteNext = async () => {
     if (isVoting || lobby.status !== 'PLAYING') return;
@@ -632,7 +637,7 @@ export function MultiplayerGame({
             <button
               type="button"
               className="archivist-error-close"
-              onClick={() => setGuessError(null)}
+              onClick={() => setGuessErrorCode(null)}
               aria-label={t.modalCloseBtn}
             >
               <X size={14} strokeWidth={1.75} />
@@ -828,7 +833,7 @@ export function MultiplayerGame({
                       failedCoverUrl !== revealedAnswer.coverUrl ? (
                         <img
                           src={revealedAnswer.coverUrl}
-                          alt={getLocalizedTitle(revealedAnswer, lang)}
+                          alt={getLocalizedTitle(revealedAnswer, lang, t.opUnknownTitle)}
                           referrerPolicy="no-referrer"
                           onLoad={scrollTextStreamToBottom}
                           onError={() =>
@@ -846,7 +851,7 @@ export function MultiplayerGame({
                       )}
                       <div className="verdict-titles">
                         <h3 className="verdict-primary-title">
-                          {getLocalizedTitle(revealedAnswer, lang)}
+                          {getLocalizedTitle(revealedAnswer, lang, t.opUnknownTitle)}
                         </h3>
                         <div className="verdict-alt-list">
                           {revealedAnswer.titleRomaji && (
@@ -857,7 +862,7 @@ export function MultiplayerGame({
                           )}
                           {revealedAnswer.titleEn &&
                             revealedAnswer.titleEn !==
-                              getLocalizedTitle(revealedAnswer, lang) && (
+                              getLocalizedTitle(revealedAnswer, lang, t.opUnknownTitle) && (
                               <span>
                                 <strong className="font-mono">EN</strong>{' '}
                                 {revealedAnswer.titleEn}
@@ -865,7 +870,7 @@ export function MultiplayerGame({
                             )}
                           {revealedAnswer.titleUk &&
                             revealedAnswer.titleUk !==
-                              getLocalizedTitle(revealedAnswer, lang) && (
+                              getLocalizedTitle(revealedAnswer, lang, t.opUnknownTitle) && (
                               <span>
                                 <strong className="font-mono">UA</strong>{' '}
                                 {revealedAnswer.titleUk}
@@ -873,7 +878,7 @@ export function MultiplayerGame({
                             )}
                           {revealedAnswer.titleRu &&
                             revealedAnswer.titleRu !==
-                              getLocalizedTitle(revealedAnswer, lang) && (
+                              getLocalizedTitle(revealedAnswer, lang, t.opUnknownTitle) && (
                               <span>
                                 <strong className="font-mono">RU</strong>{' '}
                                 {revealedAnswer.titleRu}
@@ -1069,7 +1074,7 @@ export function MultiplayerGame({
             <button
               type="button"
               className="archivist-error-close"
-              onClick={() => setGuessError(null)}
+              onClick={() => setGuessErrorCode(null)}
               aria-label={t.modalCloseBtn}
             >
               <X size={14} strokeWidth={1.75} />
@@ -1170,7 +1175,7 @@ export function MultiplayerGame({
                       failedCoverUrl !== revealedAnswer.coverUrl ? (
                         <img
                           src={revealedAnswer.coverUrl}
-                          alt={getLocalizedTitle(revealedAnswer, lang)}
+                          alt={getLocalizedTitle(revealedAnswer, lang, t.opUnknownTitle)}
                           referrerPolicy="no-referrer"
                           onError={() =>
                             setFailedCoverUrl(revealedAnswer.coverUrl ?? null)
@@ -1188,11 +1193,11 @@ export function MultiplayerGame({
 
                       <div className="verdict-meta">
                         <h3 className="verdict-title">
-                          {getLocalizedTitle(revealedAnswer, lang)}
+                          {getLocalizedTitle(revealedAnswer, lang, t.opUnknownTitle)}
                         </h3>
                         {revealedAnswer.titleRomaji &&
                           revealedAnswer.titleRomaji !==
-                            getLocalizedTitle(revealedAnswer, lang) && (
+                            getLocalizedTitle(revealedAnswer, lang, t.opUnknownTitle) && (
                             <p className="verdict-subtitle">
                               {revealedAnswer.titleRomaji}
                             </p>
@@ -1413,7 +1418,7 @@ export function MultiplayerGame({
           <button
             type="button"
             className="archivist-error-close"
-            onClick={() => setGuessError(null)}
+            onClick={() => setGuessErrorCode(null)}
             aria-label={t.modalCloseBtn}
           >
             <X size={14} strokeWidth={1.75} />
@@ -1553,7 +1558,7 @@ export function MultiplayerGame({
                         failedCoverUrl !== revealedAnswer.coverUrl ? (
                           <img
                             src={revealedAnswer.coverUrl}
-                            alt={getLocalizedTitle(revealedAnswer, lang)}
+                            alt={getLocalizedTitle(revealedAnswer, lang, t.opUnknownTitle)}
                             referrerPolicy="no-referrer"
                             onError={() =>
                               setFailedCoverUrl(revealedAnswer.coverUrl ?? null)
@@ -1569,10 +1574,10 @@ export function MultiplayerGame({
                           </div>
                         )}
                         <div className="mp-overlay-answer-text">
-                          <h3>{getLocalizedTitle(revealedAnswer, lang)}</h3>
+                          <h3>{getLocalizedTitle(revealedAnswer, lang, t.opUnknownTitle)}</h3>
                           {revealedAnswer.titleRomaji &&
                             revealedAnswer.titleRomaji !==
-                              getLocalizedTitle(revealedAnswer, lang) && (
+                              getLocalizedTitle(revealedAnswer, lang, t.opUnknownTitle) && (
                               <span>{revealedAnswer.titleRomaji}</span>
                             )}
                         </div>

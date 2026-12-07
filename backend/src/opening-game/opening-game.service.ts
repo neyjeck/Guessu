@@ -1,5 +1,6 @@
 import * as crypto from 'crypto';
 import { Readable } from 'stream';
+import { pipeline } from 'stream/promises';
 import type { ReadableStream as WebReadableStream } from 'stream/web';
 import {
   BadRequestException,
@@ -49,6 +50,24 @@ export interface SelectedOpeningRecord {
   videoUrl: string | null;
 }
 
+export interface PickOpeningOptions {
+  excludeRootAnilistIds?: number[];
+  /** Franchises that must never repeat (e.g., active match in Online Multiplayer). */
+  hardExcludeRootAnilistIds?: number[];
+  excludeAnimeIds?: number[];
+  excludeOpeningIds?: string[];
+  currentStreak?: number;
+  category?: string;
+  /** When the eligible pool is exhausted, retain the last N franchises to prevent immediate repeats. */
+  resetKeepRecentCount?: number;
+}
+
+export interface PickOpeningResult {
+  opening: SelectedOpeningRecord;
+  didResetExclusionWindow: boolean;
+  eligibleFranchiseCount: number;
+}
+
 export interface RedisOpeningGameState {
   sessionId?: string;
   roundToken: string;
@@ -62,6 +81,7 @@ export interface RedisOpeningGameState {
   artistName: string | null;
   audioUrl: string;
   videoUrl: string | null;
+  category?: string;
   currentStep: number;
   streak: number;
   guesses: OpeningGameGuessEntry[];
@@ -101,6 +121,18 @@ interface StoredAudioTokenRecord {
   videoUrl: string | null;
 }
 
+interface CachedAudioTokenRecord extends StoredAudioTokenRecord {
+  expiresAt: number;
+}
+
+function normalizeOpeningCategory(raw?: string | null): string {
+  const cleaned = (raw ?? '').trim().toLowerCase();
+  if (!cleaned || cleaned === 'all' || cleaned === 'default') {
+    return 'all';
+  }
+  return cleaned.replace(/[^a-z0-9_-]/g, '').slice(0, 32) || 'all';
+}
+
 @Injectable()
 export class OpeningGameService {
   private readonly logger = new Logger(OpeningGameService.name);
@@ -108,10 +140,18 @@ export class OpeningGameService {
   private static readonly TOTAL_STEPS = 4;
   private static readonly SESSION_TTL_SECONDS = 24 * 60 * 60; // 24 hours
   private static readonly AUDIO_TOKEN_TTL_SECONDS = 24 * 60 * 60; // 24 hours
-  private static readonly RECENT_HISTORY_LIMIT = 35;
+  private static readonly RECENT_HISTORY_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 days
+  private static readonly RECENT_FRANCHISE_HISTORY_LIMIT = 80;
+  private static readonly RECENT_FRANCHISE_RESET_KEEP = 5;
+  private static readonly RECENT_OPENING_HISTORY_LIMIT = 120;
+  private static readonly AUDIO_TOKEN_CACHE_MAX_SIZE = 500;
+  private static readonly STREAM_HIGH_WATER_MARK_BYTES = 32 * 1024; // 32 KB per stream (1 GB RAM safe)
   private static readonly PROXY_TIMEOUT_MS = 12_000;
   private static readonly PROXY_USER_AGENT =
     'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+  /** Bounded O(1) in-memory token -> upstream URL cache to avoid Redis/DB roundtrips on every Range request. */
+  private readonly audioTokenCache = new Map<string, CachedAudioTokenRecord>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -121,8 +161,64 @@ export class OpeningGameService {
     private readonly ratingService: RatingService,
   ) {}
 
+  private setAudioTokenCacheEntry(
+    token: string,
+    record: StoredAudioTokenRecord,
+    ttlSeconds: number,
+  ): void {
+    const expiresAt = Date.now() + Math.max(300, ttlSeconds) * 1000;
+    if (this.audioTokenCache.has(token)) {
+      this.audioTokenCache.delete(token);
+    } else if (
+      this.audioTokenCache.size >= OpeningGameService.AUDIO_TOKEN_CACHE_MAX_SIZE
+    ) {
+      const oldestKey = this.audioTokenCache.keys().next().value;
+      if (oldestKey) {
+        this.audioTokenCache.delete(oldestKey);
+      }
+    }
+    this.audioTokenCache.set(token, { ...record, expiresAt });
+  }
+
+  private async resolveAudioToken(
+    token: string,
+  ): Promise<StoredAudioTokenRecord | null> {
+    const cached = this.audioTokenCache.get(token);
+    if (cached) {
+      if (cached.expiresAt > Date.now()) {
+        // Refresh LRU position in O(1)
+        this.audioTokenCache.delete(token);
+        this.audioTokenCache.set(token, cached);
+        return { audioUrl: cached.audioUrl, videoUrl: cached.videoUrl };
+      }
+      this.audioTokenCache.delete(token);
+    }
+
+    const rawRecord = await this.redisService
+      .getClient()
+      .get(this.audioTokenKey(token));
+    if (!rawRecord) {
+      return null;
+    }
+
+    try {
+      const parsed = JSON.parse(rawRecord) as StoredAudioTokenRecord;
+      if (!parsed || typeof parsed.audioUrl !== 'string') {
+        return null;
+      }
+      this.setAudioTokenCacheEntry(
+        token,
+        parsed,
+        OpeningGameService.AUDIO_TOKEN_TTL_SECONDS,
+      );
+      return parsed;
+    } catch {
+      return null;
+    }
+  }
+
   /**
-   * Registers an opaque, spoiler-free audio proxy token in Redis.
+   * Registers an opaque, spoiler-free audio proxy token in Redis and bounded RAM cache.
    * Shared by both Solo Opening Mode and Online Multiplayer Opening Mode.
    */
   async registerAudioToken(
@@ -132,13 +228,15 @@ export class OpeningGameService {
   ): Promise<{ token: string; proxyUrl: string }> {
     const token = crypto.randomBytes(16).toString('hex');
     const payload: StoredAudioTokenRecord = { audioUrl, videoUrl };
+    const effectiveTtl = Math.max(300, ttlSeconds);
+    this.setAudioTokenCacheEntry(token, payload, effectiveTtl);
     await this.redisService
       .getClient()
       .set(
         this.audioTokenKey(token),
         JSON.stringify(payload),
         'EX',
-        Math.max(300, ttlSeconds),
+        effectiveTtl,
       );
     return {
       token,
@@ -147,28 +245,48 @@ export class OpeningGameService {
   }
 
   /**
-   * Removes an obsolete audio proxy token from Redis.
+   * Removes an obsolete audio proxy token from RAM cache and Redis.
    */
   async deleteAudioToken(token: string): Promise<void> {
     if (!token) return;
+    this.audioTokenCache.delete(token);
     await this.redisService.getClient().del(this.audioTokenKey(token));
   }
 
   /**
-   * Selects a random active `AnimeOpening` using popularity-scaled franchise selection
-   * while avoiding recently played franchises (`excludeRootAnilistIds` / `excludeAnimeIds`).
-   * Used by both Solo Opening Mode and Online Multiplayer Opening Mode.
+   * Fair 2-step uniform franchise selection with anti-repetition:
+   *  Step 1: Collect distinct eligible `rootAnilistId` franchises matching the active
+   *          category/difficulty filter, excluding recently played franchises. If the
+   *          pool becomes empty, cleanly reset the exclusion window while preserving
+   *          hard match exclusions and the last `resetKeepRecentCount` (default 5) rounds.
+   *  Step 2: Pick one random franchise uniformly (`crypto.randomInt`), then pick one
+   *          random active `AnimeOpening` from that franchise (preferring openings not
+   *          recently played).
    */
-  async pickRandomOpening(
-    excludeRootAnilistIds: number[] = [],
-    excludeAnimeIds: number[] = [],
-    currentStreak = 0,
-  ): Promise<SelectedOpeningRecord> {
-    const cleanExcludeRoots = excludeRootAnilistIds.filter(
-      (id) => Number.isInteger(id) && id > 0,
+  async pickRandomOpeningWithMeta(
+    options: PickOpeningOptions = {},
+  ): Promise<PickOpeningResult> {
+    const category = normalizeOpeningCategory(options.category);
+    const currentStreak = options.currentStreak ?? 0;
+    const keepRecent = Math.max(
+      0,
+      options.resetKeepRecentCount ??
+        OpeningGameService.RECENT_FRANCHISE_RESET_KEEP,
     );
-    const cleanExcludeAnimeIds = excludeAnimeIds.filter(
-      (id) => Number.isInteger(id) && id > 0,
+
+    const cleanExcludeRoots = this.dedupePositiveIntsPreserveRecency(
+      options.excludeRootAnilistIds ?? [],
+    );
+    const cleanHardExcludeRoots = this.dedupePositiveIntsPreserveRecency(
+      options.hardExcludeRootAnilistIds ?? [],
+    );
+    const cleanExcludeAnimeIds = this.dedupePositiveIntsPreserveRecency(
+      options.excludeAnimeIds ?? [],
+    );
+    const excludeOpeningSet = new Set(
+      (options.excludeOpeningIds ?? []).filter(
+        (id): id is string => typeof id === 'string' && id.trim().length > 0,
+      ),
     );
 
     const allEligible = await this.prisma.animeOpening.findMany({
@@ -189,6 +307,7 @@ export class OpeningGameService {
         anime: {
           select: {
             popularity: true,
+            tags: true,
           },
         },
       },
@@ -201,14 +320,27 @@ export class OpeningGameService {
       );
     }
 
-    // Group openings by canonical franchise (`rootAnilistId`) so popular franchises
-    // with 10+ openings (e.g., Naruto/One Piece) don't dominate random selection
+    // Apply optional category filter (case-insensitive tag match when category !== 'all')
+    const categoryFiltered =
+      category === 'all'
+        ? allEligible
+        : allEligible.filter((row) =>
+            (row.anime?.tags ?? []).some(
+              (tag) => tag.trim().toLowerCase() === category,
+            ),
+          );
+
+    const sourceRows =
+      categoryFiltered.length > 0 ? categoryFiltered : allEligible;
+
+    // Group active openings by canonical franchise (`rootAnilistId`) so long-running
+    // anime with 15+ openings have the exact same selection weight as 1-opening anime
     const franchiseBuckets = new Map<
       number,
       { popularity: number; openings: SelectedOpeningRecord[] }
     >();
 
-    for (const row of allEligible) {
+    for (const row of sourceRows) {
       const canonicalRoot =
         this.animeService.resolveRootAnilistIdByAnilistId(row.rootAnilistId) ??
         row.rootAnilistId;
@@ -242,34 +374,116 @@ export class OpeningGameService {
         popularity: bucket.popularity,
         openings: bucket.openings,
       }))
-      .sort((a, b) => b.popularity - a.popularity);
+      .sort(
+        (a, b) =>
+          b.popularity - a.popularity || a.rootAnilistId - b.rootAnilistId,
+      );
 
-    const excludeRootSet = new Set<number>(cleanExcludeRoots);
+    // Apply active difficulty pool limit BEFORE exclusion so streak difficulty
+    // tiers remain faithful and pool exhaustion resets cleanly
+    const poolLimit = this.animeService.getPopularityPoolLimit(currentStreak);
+    const difficultyFranchises =
+      poolLimit !== null && sortedFranchises.length > poolLimit
+        ? sortedFranchises.slice(0, poolLimit)
+        : sortedFranchises;
+
+    const primaryExcludeRoots = new Set<number>([
+      ...cleanExcludeRoots,
+      ...cleanHardExcludeRoots,
+    ]);
+    const hardExcludeRootSet = new Set<number>(cleanHardExcludeRoots);
     const excludeAnimeSet = new Set<number>(cleanExcludeAnimeIds);
 
-    const poolLimit = this.animeService.getPopularityPoolLimit(currentStreak);
-    const nonExcluded = sortedFranchises.filter(
+    let candidateFranchises = difficultyFranchises.filter(
       (f) =>
-        !excludeRootSet.has(f.rootAnilistId) &&
+        !primaryExcludeRoots.has(f.rootAnilistId) &&
         !f.openings.some((o) => excludeAnimeSet.has(o.animeId)),
     );
+    let didResetExclusionWindow = false;
 
-    const candidateFranchises =
-      nonExcluded.length > 0 ? nonExcluded : sortedFranchises;
+    if (candidateFranchises.length === 0) {
+      didResetExclusionWindow = true;
+      const recentTail = new Set<number>(
+        keepRecent > 0 ? cleanExcludeRoots.slice(-keepRecent) : [],
+      );
 
-    const cappedFranchises =
-      poolLimit !== null && candidateFranchises.length > poolLimit
-        ? candidateFranchises.slice(0, poolLimit)
-        : candidateFranchises;
+      // Priority 1: Preserve active-match hard exclusions + recent tail if possible
+      if (hardExcludeRootSet.size > 0) {
+        const hardPlusTail = difficultyFranchises.filter(
+          (f) =>
+            !hardExcludeRootSet.has(f.rootAnilistId) &&
+            !recentTail.has(f.rootAnilistId),
+        );
+        if (hardPlusTail.length > 0) {
+          candidateFranchises = hardPlusTail;
+        } else {
+          const hardOnly = difficultyFranchises.filter(
+            (f) => !hardExcludeRootSet.has(f.rootAnilistId),
+          );
+          if (hardOnly.length > 0) {
+            candidateFranchises = hardOnly;
+          }
+        }
+      }
 
+      // Priority 2: Clean Solo/room reset while still excluding the last 5 rounds
+      if (candidateFranchises.length === 0 && recentTail.size > 0) {
+        candidateFranchises = difficultyFranchises.filter(
+          (f) => !recentTail.has(f.rootAnilistId),
+        );
+      }
+
+      // Priority 3: Tiny pool fallback (<= 5 franchises): avoid back-to-back repeat
+      if (candidateFranchises.length === 0 && cleanExcludeRoots.length > 0) {
+        const lastRoot = cleanExcludeRoots[cleanExcludeRoots.length - 1];
+        candidateFranchises = difficultyFranchises.filter(
+          (f) => f.rootAnilistId !== lastRoot,
+        );
+      }
+
+      // Priority 4: Single-franchise catalog fallback
+      if (candidateFranchises.length === 0) {
+        candidateFranchises = difficultyFranchises;
+      }
+    }
+
+    // Step 2a: Pick one franchise uniformly at random
     const chosenFranchise =
-      cappedFranchises[Math.floor(Math.random() * cappedFranchises.length)];
-    const chosenOpening =
-      chosenFranchise.openings[
-        Math.floor(Math.random() * chosenFranchise.openings.length)
-      ];
+      candidateFranchises[crypto.randomInt(0, candidateFranchises.length)];
 
-    return chosenOpening;
+    // Step 2b: Pick one active opening from that franchise, preferring unplayed openings
+    const freshOpenings = chosenFranchise.openings.filter(
+      (o) => !excludeOpeningSet.has(o.id),
+    );
+    const openingPool =
+      freshOpenings.length > 0 ? freshOpenings : chosenFranchise.openings;
+    const chosenOpening = openingPool[crypto.randomInt(0, openingPool.length)];
+
+    return {
+      opening: chosenOpening,
+      didResetExclusionWindow,
+      eligibleFranchiseCount: difficultyFranchises.length,
+    };
+  }
+
+  /**
+   * Convenience wrapper preserving direct `SelectedOpeningRecord` return shape.
+   */
+  async pickRandomOpening(
+    excludeRootAnilistIds: number[] = [],
+    excludeAnimeIds: number[] = [],
+    currentStreak = 0,
+    excludeOpeningIds: string[] = [],
+    category = 'all',
+  ): Promise<SelectedOpeningRecord> {
+    const { opening } = await this.pickRandomOpeningWithMeta({
+      excludeRootAnilistIds,
+      excludeAnimeIds,
+      excludeOpeningIds,
+      currentStreak,
+      category,
+    });
+    return opening;
   }
 
   /**
@@ -285,17 +499,23 @@ export class OpeningGameService {
       return { active: false, session: null };
     }
 
-    // Re-ensure audio token exists in Redis in case TTL drifted
+    // Re-ensure audio token exists in RAM cache and Redis in case TTL drifted
     const tokenExists = await this.redisService
       .getClient()
       .exists(this.audioTokenKey(state.audioToken));
+    const tokenPayload: StoredAudioTokenRecord = {
+      audioUrl: state.audioUrl,
+      videoUrl: state.videoUrl,
+    };
+    this.setAudioTokenCacheEntry(
+      state.audioToken,
+      tokenPayload,
+      OpeningGameService.AUDIO_TOKEN_TTL_SECONDS,
+    );
     if (!tokenExists) {
       await this.redisService.getClient().set(
         this.audioTokenKey(state.audioToken),
-        JSON.stringify({
-          audioUrl: state.audioUrl,
-          videoUrl: state.videoUrl,
-        } satisfies StoredAudioTokenRecord),
+        JSON.stringify(tokenPayload),
         'EX',
         OpeningGameService.AUDIO_TOKEN_TTL_SECONDS,
       );
@@ -329,12 +549,15 @@ export class OpeningGameService {
     dto: StartOpeningGameDto = {},
   ): Promise<OpeningGameResponse> {
     const forceNew = dto.forceNew === true;
+    const category = normalizeOpeningCategory(dto.category);
 
-    const [user, existingState, storedRecentRoots] = await Promise.all([
-      this.usersService.findById(userId),
-      this.getSessionState(userId),
-      this.getRecentRootIds(userId),
-    ]);
+    const [user, existingState, storedRecentRoots, storedRecentOpeningIds] =
+      await Promise.all([
+        this.usersService.findById(userId),
+        this.getSessionState(userId),
+        this.getRecentRootIds(userId, category),
+        this.getRecentOpeningIds(userId, category),
+      ]);
 
     let effectiveStats: UserGameStats = {
       currentStreak: user.currentStreak,
@@ -397,11 +620,14 @@ export class OpeningGameService {
         ? storedRecentRoots
         : (existingState?.recentRootAnilistIds ?? []);
 
-    const selected = await this.pickRandomOpening(
-      prevRecentRoots,
-      [],
-      currentStreak,
-    );
+    const { opening: selected, didResetExclusionWindow } =
+      await this.pickRandomOpeningWithMeta({
+        excludeRootAnilistIds: prevRecentRoots,
+        excludeOpeningIds: storedRecentOpeningIds,
+        currentStreak,
+        category,
+        resetKeepRecentCount: OpeningGameService.RECENT_FRANCHISE_RESET_KEEP,
+      });
 
     if (existingState?.audioToken) {
       await this.deleteAudioToken(existingState.audioToken);
@@ -415,10 +641,21 @@ export class OpeningGameService {
 
     const sessionId = crypto.randomUUID();
     const roundToken = crypto.randomBytes(16).toString('hex');
+
+    // If the eligible pool was exhausted, cleanly reset the exclusion window
+    // while retaining the last 5 rounds (+ newly picked franchise)
+    const baseRecentRoots = didResetExclusionWindow
+      ? prevRecentRoots.slice(-OpeningGameService.RECENT_FRANCHISE_RESET_KEEP)
+      : prevRecentRoots;
     const updatedRecentRoots = [
-      ...prevRecentRoots.filter((id) => id !== selected.rootAnilistId),
+      ...baseRecentRoots.filter((id) => id !== selected.rootAnilistId),
       selected.rootAnilistId,
-    ].slice(-OpeningGameService.RECENT_HISTORY_LIMIT);
+    ].slice(-OpeningGameService.RECENT_FRANCHISE_HISTORY_LIMIT);
+
+    const updatedRecentOpeningIds = [
+      ...storedRecentOpeningIds.filter((id) => id !== selected.id),
+      selected.id,
+    ].slice(-OpeningGameService.RECENT_OPENING_HISTORY_LIMIT);
 
     const newState: RedisOpeningGameState = {
       sessionId,
@@ -433,6 +670,7 @@ export class OpeningGameService {
       artistName: selected.artistName,
       audioUrl: selected.audioUrl,
       videoUrl: selected.videoUrl,
+      category,
       currentStep: 1,
       streak: currentStreak,
       guesses: [],
@@ -443,7 +681,8 @@ export class OpeningGameService {
 
     await Promise.all([
       this.saveSessionState(userId, newState),
-      this.saveRecentRootIds(userId, updatedRecentRoots),
+      this.saveRecentRootIds(userId, category, updatedRecentRoots),
+      this.saveRecentOpeningIds(userId, category, updatedRecentOpeningIds),
     ]);
 
     void this.persistSessionStart(sessionId, userId, String(selected.animeId));
@@ -684,9 +923,13 @@ export class OpeningGameService {
   }
 
   /**
-   * Anti-spoiler streaming audio proxy with full HTTP `Range` support so browser
-   * seeking to 0s, 2s, 5s, 10s works cleanly without ever exposing the raw
-   * AnimeThemes filename or anime slug in DevTools/Network.
+   * Zero-buffering anti-spoiler streaming audio proxy (1 GB RAM VPS safe):
+   * - Resolves `:token` -> upstream audio URL from O(1) RAM/Redis without querying PostgreSQL.
+   * - Strictly pipes upstream bytes directly to `res` with a 32 KB `highWaterMark` and backpressure.
+   * - Forwards `Range`, `Content-Range`, `Accept-Ranges`, `Content-Type`, and `Content-Length`
+   *   (including `206 Partial Content` and `416 Range Not Satisfiable`) while stripping upstream
+   *   `Content-Disposition` spoiler filenames.
+   * - Aborts upstream sockets immediately on client disconnect/seek to prevent stream leaks.
    */
   async streamProxiedAudio(
     rawToken: string,
@@ -698,18 +941,9 @@ export class OpeningGameService {
       throw new NotFoundException('Invalid audio token');
     }
 
-    const rawRecord = await this.redisService
-      .getClient()
-      .get(this.audioTokenKey(token));
-    if (!rawRecord) {
+    const record = await this.resolveAudioToken(token);
+    if (!record) {
       throw new NotFoundException('Audio stream not found or expired');
-    }
-
-    let record: StoredAudioTokenRecord;
-    try {
-      record = JSON.parse(rawRecord) as StoredAudioTokenRecord;
-    } catch {
-      throw new NotFoundException('Audio stream record corrupted');
     }
 
     const candidates = [record.audioUrl, record.videoUrl].filter(
@@ -722,112 +956,200 @@ export class OpeningGameService {
       throw new NotFoundException('Audio URL unavailable');
     }
 
-    const rangeHeader =
-      typeof req.headers.range === 'string' ? req.headers.range : undefined;
+    const rawRange =
+      typeof req.headers.range === 'string' ? req.headers.range.trim() : '';
+    const rangeHeader = /^bytes=[\d,\s-]+$/i.test(rawRange)
+      ? rawRange
+      : undefined;
+    const isHeadRequest = req.method?.toUpperCase() === 'HEAD';
 
-    let upstream: globalThis.Response | null = null;
+    let clientAborted = false;
     let activeController: AbortController | null = null;
+    let activeStream: Readable | null = null;
 
-    for (const candidateUrl of candidates) {
-      const controller = new AbortController();
-      const timeout = setTimeout(
-        () => controller.abort(),
-        OpeningGameService.PROXY_TIMEOUT_MS,
-      );
-      try {
-        const headers: Record<string, string> = {
-          'User-Agent': OpeningGameService.PROXY_USER_AGENT,
-          Accept: 'audio/ogg,audio/webm,audio/*;q=0.9,*/*;q=0.5',
-        };
-        if (rangeHeader) {
-          headers.Range = rangeHeader;
+    const handleClientDisconnect = () => {
+      if (res.writableEnded) return;
+      clientAborted = true;
+      activeController?.abort();
+      if (activeStream && !activeStream.destroyed) {
+        activeStream.destroy();
+      }
+    };
+
+    req.once('aborted', handleClientDisconnect);
+    res.once('close', handleClientDisconnect);
+
+    try {
+      let upstream: globalThis.Response | null = null;
+
+      for (const candidateUrl of candidates) {
+        if (clientAborted || res.destroyed) {
+          return;
         }
 
-        const response = await fetch(candidateUrl, {
-          method: 'GET',
-          redirect: 'follow',
-          headers,
-          signal: controller.signal,
-        });
+        const controller = new AbortController();
+        activeController = controller;
+        const timeout = setTimeout(
+          () => controller.abort(),
+          OpeningGameService.PROXY_TIMEOUT_MS,
+        );
 
-        clearTimeout(timeout);
-
-        if (response.ok || response.status === 206) {
-          upstream = response;
-          activeController = controller;
-          break;
-        }
-
-        // Release unsuccessful stream body before trying fallback URL
         try {
-          await response.body?.cancel();
+          const headers: Record<string, string> = {
+            'User-Agent': OpeningGameService.PROXY_USER_AGENT,
+            Accept: 'audio/ogg,audio/webm,audio/*;q=0.9,*/*;q=0.5',
+          };
+          if (rangeHeader) {
+            headers.Range = rangeHeader;
+          }
+
+          const response = await fetch(candidateUrl, {
+            method: isHeadRequest ? 'HEAD' : 'GET',
+            redirect: 'follow',
+            headers,
+            signal: controller.signal,
+          });
+
+          clearTimeout(timeout);
+
+          if (
+            response.ok ||
+            response.status === 206 ||
+            response.status === 416
+          ) {
+            upstream = response;
+            break;
+          }
+
+          // Release unsuccessful stream body before trying fallback URL
+          try {
+            await response.body?.cancel();
+          } catch {
+            // Ignore cancel error
+          }
+        } catch {
+          clearTimeout(timeout);
+          controller.abort();
+          if (clientAborted || res.destroyed) {
+            return;
+          }
+        }
+      }
+
+      if (clientAborted || res.destroyed) {
+        if (upstream?.body) {
+          try {
+            await upstream.body.cancel();
+          } catch {
+            // Ignore cancel error
+          }
+        }
+        activeController?.abort();
+        return;
+      }
+
+      if (!upstream) {
+        throw new ServiceUnavailableException(
+          'Unable to stream opening audio from upstream media host',
+        );
+      }
+
+      // Forward 416 Range Not Satisfiable cleanly
+      if (upstream.status === 416) {
+        const contentRange = upstream.headers.get('content-range');
+        res.status(416);
+        res.setHeader('Accept-Ranges', 'bytes');
+        if (contentRange) {
+          res.setHeader('Content-Range', contentRange);
+        }
+        try {
+          await upstream.body?.cancel();
         } catch {
           // Ignore cancel error
         }
-      } catch {
-        clearTimeout(timeout);
-        controller.abort();
+        res.end();
+        return;
+      }
+
+      const contentType =
+        upstream.headers.get('content-type')?.split(';')[0].trim() ||
+        'audio/ogg';
+      const contentLength = upstream.headers.get('content-length');
+      const contentRange = upstream.headers.get('content-range');
+      const acceptRanges =
+        upstream.headers.get('accept-ranges')?.trim() || 'bytes';
+
+      res.status(upstream.status);
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Accept-Ranges', acceptRanges);
+      if (contentLength) {
+        res.setHeader('Content-Length', contentLength);
+      }
+      if (contentRange) {
+        res.setHeader('Content-Range', contentRange);
+      }
+      // Strip upstream Content-Disposition (which contains the spoiler anime filename!)
+      res.setHeader('Content-Disposition', 'inline');
+      res.setHeader('Cache-Control', 'private, max-age=3600');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+      res.setHeader('X-Accel-Buffering', 'no');
+
+      if (isHeadRequest) {
+        try {
+          await upstream.body?.cancel();
+        } catch {
+          // Ignore cancel error
+        }
+        res.end();
+        return;
+      }
+
+      if (!upstream.body) {
+        throw new ServiceUnavailableException(
+          'Upstream media host returned an empty audio stream',
+        );
+      }
+
+      const nodeStream = Readable.fromWeb(
+        upstream.body as unknown as WebReadableStream<Uint8Array>,
+        { highWaterMark: OpeningGameService.STREAM_HIGH_WATER_MARK_BYTES },
+      );
+      activeStream = nodeStream;
+
+      try {
+        await pipeline(nodeStream, res);
+      } catch (err) {
+        const code = (err as { code?: string })?.code ?? '';
+        const name = (err as { name?: string })?.name ?? '';
+        const isExpectedDisconnect =
+          clientAborted ||
+          res.destroyed ||
+          code === 'ERR_STREAM_PREMATURE_CLOSE' ||
+          code === 'ECONNRESET' ||
+          name === 'AbortError';
+
+        if (!isExpectedDisconnect) {
+          this.logger.debug(
+            `Audio stream error for token=${token.slice(0, 8)}: ${
+              err instanceof Error ? err.message : String(err)
+            }`,
+          );
+          if (!res.headersSent) {
+            res.status(502).end();
+          } else if (!res.writableEnded) {
+            res.end();
+          }
+        }
+        activeController?.abort();
+      }
+    } finally {
+      req.off('aborted', handleClientDisconnect);
+      res.off('close', handleClientDisconnect);
+      if (activeStream && !activeStream.destroyed) {
+        activeStream.destroy();
       }
     }
-
-    if (!upstream || !upstream.body) {
-      throw new ServiceUnavailableException(
-        'Unable to stream opening audio from upstream media host',
-      );
-    }
-
-    const contentType =
-      upstream.headers.get('content-type')?.split(';')[0].trim() || 'audio/ogg';
-    const contentLength = upstream.headers.get('content-length');
-    const contentRange = upstream.headers.get('content-range');
-    const acceptRanges = 'bytes';
-
-    res.status(upstream.status);
-    res.setHeader('Content-Type', contentType);
-    res.setHeader('Accept-Ranges', acceptRanges);
-    if (contentLength) {
-      res.setHeader('Content-Length', contentLength);
-    }
-    if (contentRange) {
-      res.setHeader('Content-Range', contentRange);
-    }
-    // Strip upstream Content-Disposition (which contains the spoiler anime filename!)
-    res.setHeader('Content-Disposition', 'inline');
-    res.setHeader('Cache-Control', 'private, max-age=3600');
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
-
-    const nodeStream = Readable.fromWeb(
-      upstream.body as unknown as WebReadableStream<Uint8Array>,
-    );
-
-    const handleClose = () => {
-      nodeStream.destroy();
-      activeController?.abort();
-    };
-    res.once('close', handleClose);
-
-    await new Promise<void>((resolve) => {
-      nodeStream.on('error', (err) => {
-        if (!res.headersSent) {
-          res.status(502).end();
-        } else if (!res.writableEnded) {
-          res.end();
-        }
-        this.logger.debug(
-          `Audio stream aborted for token=${token.slice(0, 8)}: ${err.message}`,
-        );
-        resolve();
-      });
-      res.once('finish', () => {
-        res.off('close', handleClose);
-        resolve();
-      });
-      res.once('close', () => {
-        resolve();
-      });
-      nodeStream.pipe(res);
-    });
   }
 
   private buildResponse(
@@ -885,12 +1207,29 @@ export class OpeningGameService {
     return `opening_game:session:${userId}`;
   }
 
-  private recentKey(userId: string): string {
-    return `opening_game:recent:${userId}`;
+  private recentKey(userId: string, category = 'all'): string {
+    return `opening_game:recent:${userId}:${normalizeOpeningCategory(category)}`;
+  }
+
+  private recentOpeningIdsKey(userId: string, category = 'all'): string {
+    return `opening_game:recent_openings:${userId}:${normalizeOpeningCategory(category)}`;
   }
 
   private audioTokenKey(token: string): string {
     return `opening_game:audio:${token}`;
+  }
+
+  private dedupePositiveIntsPreserveRecency(ids: number[]): number[] {
+    const seen = new Set<number>();
+    const out: number[] = [];
+    for (let i = ids.length - 1; i >= 0; i--) {
+      const id = ids[i];
+      if (Number.isInteger(id) && id > 0 && !seen.has(id)) {
+        seen.add(id);
+        out.push(id);
+      }
+    }
+    return out.reverse();
   }
 
   private async getSessionState(
@@ -921,15 +1260,135 @@ export class OpeningGameService {
       );
   }
 
-  private async getRecentRootIds(userId: string): Promise<number[]> {
-    const raw = await this.redisService.getClient().get(this.recentKey(userId));
+  /**
+   * Reads the user's last 80 played `rootAnilistId` values per `(userId, category)` from Redis.
+   * Falls back to recent persisted `GameSession` rows in PostgreSQL when Redis is cold.
+   */
+  private async getRecentRootIds(
+    userId: string,
+    category = 'all',
+  ): Promise<number[]> {
+    const normalizedCategory = normalizeOpeningCategory(category);
+    const raw = await this.redisService
+      .getClient()
+      .get(this.recentKey(userId, normalizedCategory));
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw) as unknown;
+        if (Array.isArray(parsed)) {
+          const valid = this.dedupePositiveIntsPreserveRecency(
+            parsed.filter(
+              (id): id is number =>
+                typeof id === 'number' && Number.isInteger(id) && id > 0,
+            ),
+          );
+          if (valid.length > 0) {
+            return valid.slice(
+              -OpeningGameService.RECENT_FRANCHISE_HISTORY_LIMIT,
+            );
+          }
+        }
+      } catch {
+        // Fall through to DB fallback
+      }
+    }
+
+    // Fallback to recent DB rounds if Redis key is absent or expired
+    if (typeof this.prisma.gameSession?.findMany !== 'function') {
+      return [];
+    }
+    try {
+      const recentSessions = await this.prisma.gameSession.findMany({
+        where: {
+          userId,
+          mode: GameMode.OPENING,
+        },
+        orderBy: { createdAt: 'desc' },
+        take: OpeningGameService.RECENT_FRANCHISE_HISTORY_LIMIT,
+        select: {
+          targetAnimeId: true,
+          targetAnime: {
+            select: {
+              rootAnilistId: true,
+              anilistId: true,
+            },
+          },
+        },
+      });
+      if (recentSessions.length === 0) {
+        return [];
+      }
+
+      // Reverse so oldest is first and most recent is last (`.slice(-5)` = last 5 rounds)
+      const chronologicalRoots: number[] = [];
+      for (let i = recentSessions.length - 1; i >= 0; i--) {
+        const row = recentSessions[i];
+        const rawRoot =
+          this.animeService.resolveFranchiseRootAnilistId?.(
+            row.targetAnimeId,
+          ) ??
+          row.targetAnime?.rootAnilistId ??
+          row.targetAnime?.anilistId ??
+          null;
+        if (rawRoot != null && Number.isInteger(rawRoot) && rawRoot > 0) {
+          const canonical =
+            this.animeService.resolveRootAnilistIdByAnilistId(rawRoot) ??
+            rawRoot;
+          chronologicalRoots.push(canonical);
+        }
+      }
+
+      const deduped = this.dedupePositiveIntsPreserveRecency(
+        chronologicalRoots,
+      ).slice(-OpeningGameService.RECENT_FRANCHISE_HISTORY_LIMIT);
+
+      if (deduped.length > 0) {
+        void this.saveRecentRootIds(userId, normalizedCategory, deduped);
+      }
+      return deduped;
+    } catch (err) {
+      this.logger.debug(
+        `DB fallback for recent opening franchises failed: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+      return [];
+    }
+  }
+
+  private async saveRecentRootIds(
+    userId: string,
+    category: string,
+    rootIds: number[],
+  ): Promise<void> {
+    await this.redisService
+      .getClient()
+      .set(
+        this.recentKey(userId, category),
+        JSON.stringify(
+          rootIds.slice(-OpeningGameService.RECENT_FRANCHISE_HISTORY_LIMIT),
+        ),
+        'EX',
+        OpeningGameService.RECENT_HISTORY_TTL_SECONDS,
+      );
+  }
+
+  private async getRecentOpeningIds(
+    userId: string,
+    category = 'all',
+  ): Promise<string[]> {
+    const raw = await this.redisService
+      .getClient()
+      .get(this.recentOpeningIdsKey(userId, category));
     if (!raw) return [];
     try {
       const parsed = JSON.parse(raw) as unknown;
       if (Array.isArray(parsed)) {
-        return parsed.filter(
-          (id): id is number => typeof id === 'number' && Number.isInteger(id),
-        );
+        return parsed
+          .filter(
+            (id): id is string => typeof id === 'string' && id.trim().length > 0,
+          )
+          .slice(-OpeningGameService.RECENT_OPENING_HISTORY_LIMIT);
       }
       return [];
     } catch {
@@ -937,17 +1396,20 @@ export class OpeningGameService {
     }
   }
 
-  private async saveRecentRootIds(
+  private async saveRecentOpeningIds(
     userId: string,
-    rootIds: number[],
+    category: string,
+    openingIds: string[],
   ): Promise<void> {
     await this.redisService
       .getClient()
       .set(
-        this.recentKey(userId),
-        JSON.stringify(rootIds),
+        this.recentOpeningIdsKey(userId, category),
+        JSON.stringify(
+          openingIds.slice(-OpeningGameService.RECENT_OPENING_HISTORY_LIMIT),
+        ),
         'EX',
-        OpeningGameService.SESSION_TTL_SECONDS,
+        OpeningGameService.RECENT_HISTORY_TTL_SECONDS,
       );
   }
 

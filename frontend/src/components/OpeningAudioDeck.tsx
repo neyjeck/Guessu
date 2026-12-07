@@ -12,6 +12,10 @@ import {
 } from 'lucide-react';
 import { resolveBackendUrl } from '../api/client';
 import { useLanguage } from '../context/LanguageContext';
+import {
+  applyAudioSettingsToElement,
+  useAudioSettings,
+} from '../hooks/useAudioSettings';
 
 export interface OpeningAudioTierSpec {
   step: 1 | 2 | 3 | 4;
@@ -28,24 +32,7 @@ export const OPENING_TIERS: readonly OpeningAudioTierSpec[] = [
   { step: 4, startSec: 10, endSec: 15, soloPoints: 7, mpBasePoints: 300 },
 ] as const;
 
-const VOLUME_STORAGE_KEY = 'guessu_opening_volume';
-const MUTED_STORAGE_KEY = 'guessu_opening_muted';
 const LOCKED_TIMELINE_MAX_SEC = 15;
-
-function readStoredVolume(): number {
-  if (typeof window === 'undefined') return 0.75;
-  const raw = window.localStorage.getItem(VOLUME_STORAGE_KEY);
-  const parsed = raw ? Number.parseFloat(raw) : Number.NaN;
-  if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 1) {
-    return parsed;
-  }
-  return 0.75;
-}
-
-function readStoredMuted(): boolean {
-  if (typeof window === 'undefined') return false;
-  return window.localStorage.getItem(MUTED_STORAGE_KEY) === 'true';
-}
 
 function formatDeckTimestamp(seconds: number): string {
   const safe = Number.isFinite(seconds) && seconds >= 0 ? seconds : 0;
@@ -97,8 +84,14 @@ export function OpeningAudioDeck({
   const [activeSegmentOnly, setActiveSegmentOnly] = useState<number | null>(
     null,
   );
-  const [volume, setVolume] = useState<number>(readStoredVolume);
-  const [muted, setMuted] = useState<boolean>(readStoredMuted);
+  const {
+    volume,
+    muted,
+    effectiveVolumePercent,
+    isHardwareVolumeOnly,
+    setVolumePercent,
+    toggleMuted,
+  } = useAudioSettings();
 
   const clampedStep = Math.min(4, Math.max(1, Math.floor(currentStep || 1)));
   const currentTier = OPENING_TIERS[clampedStep - 1] ?? OPENING_TIERS[0];
@@ -106,20 +99,10 @@ export function OpeningAudioDeck({
 
   const resolvedAudioSrc = audioUrl ? resolveBackendUrl(audioUrl) : '';
 
-  // Sync volume & mute to audio element and localStorage
+  // Sync shared global audio settings to audio element immediately (with iOS Safari fallback)
   useEffect(() => {
-    const audio = audioRef.current;
-    if (audio) {
-      audio.volume = volume;
-      audio.muted = muted;
-    }
-    try {
-      window.localStorage.setItem(VOLUME_STORAGE_KEY, String(volume));
-      window.localStorage.setItem(MUTED_STORAGE_KEY, String(muted));
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [volume, muted]);
+    applyAudioSettingsToElement(audioRef.current, { volume, muted });
+  }, [volume, muted, resolvedAudioSrc]);
 
   // Pause audio cleanly if the tab/view becomes inactive
   useEffect(() => {
@@ -197,6 +180,7 @@ export function OpeningAudioDeck({
       stopAtSecRef.current = effectiveEnd;
       setActiveSegmentOnly(segmentStep);
       setHasAudioError(false);
+      applyAudioSettingsToElement(audio, { volume, muted });
 
       try {
         audio.currentTime = effectiveStart;
@@ -217,7 +201,7 @@ export function OpeningAudioDeck({
         setIsPlaying(false);
       }
     },
-    [isLocked, unlockedEndSec, resolvedAudioSrc],
+    [isLocked, unlockedEndSec, resolvedAudioSrc, volume, muted],
   );
 
   // Reset & optionally autoplay when round changes or step unlocks
@@ -349,6 +333,7 @@ export function OpeningAudioDeck({
         playsInline
         onLoadedMetadata={(e) => {
           const el = e.currentTarget;
+          applyAudioSettingsToElement(el, { volume, muted });
           if (Number.isFinite(el.duration) && el.duration > 0) {
             setDuration(el.duration);
           }
@@ -435,6 +420,8 @@ export function OpeningAudioDeck({
           <button
             type="button"
             className="op-retry-audio-btn"
+            aria-label={t.opRetryAudioAria}
+            title={t.opRetryAudioAria}
             onClick={() => {
               setHasAudioError(false);
               audioRef.current?.load();
@@ -511,33 +498,40 @@ export function OpeningAudioDeck({
           )}
         </div>
 
-        {/* Volume + Mute Control (persisted in localStorage) */}
-        <div className="op-volume-control">
+        {/* Volume + Mute Control (synced globally with Settings & persisted in localStorage) */}
+        <div
+          className="op-volume-control"
+          title={isHardwareVolumeOnly ? t.settingsAudioIosHint : undefined}
+        >
           <button
             type="button"
             className="op-mute-btn"
             aria-label={muted ? t.opUnmuteAria : t.opMuteAria}
+            aria-pressed={muted}
             title={muted ? t.opUnmuteAria : t.opMuteAria}
-            onClick={() => setMuted((prev) => !prev)}
+            onClick={toggleMuted}
           >
             <VolumeIcon size={15} strokeWidth={1.75} />
           </button>
           <input
             type="range"
             min={0}
-            max={1}
-            step={0.05}
-            value={muted ? 0 : volume}
+            max={100}
+            step={1}
+            value={effectiveVolumePercent}
             aria-label={t.opVolumeLabel}
+            aria-valuetext={`${effectiveVolumePercent}%`}
             className="op-volume-slider"
             onChange={(e) => {
-              const nextVol = Number.parseFloat(e.target.value);
-              if (Number.isFinite(nextVol)) {
-                setVolume(nextVol);
-                if (nextVol > 0 && muted) setMuted(false);
+              const nextPct = Number.parseInt(e.target.value, 10);
+              if (Number.isFinite(nextPct)) {
+                setVolumePercent(nextPct);
               }
             }}
           />
+          <span className="op-volume-pct font-mono" aria-hidden="true">
+            {effectiveVolumePercent}%
+          </span>
         </div>
       </div>
 
@@ -609,7 +603,11 @@ export function OpeningAudioDeck({
       </div>
 
       {/* 4-Segment Stepped Timeline Cards (0-2s, 2-5s, 5-10s, 10-15s) */}
-      <div className="op-segments-grid" role="group" aria-label="Audio tiers">
+      <div
+        className="op-segments-grid"
+        role="group"
+        aria-label={t.opAudioTiersAria}
+      >
         {OPENING_TIERS.map((tier) => {
           const isUnlocked = !isLocked || tier.step <= clampedStep;
           const isCurrentTier = isLocked && tier.step === clampedStep;

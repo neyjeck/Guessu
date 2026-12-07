@@ -230,7 +230,7 @@ export function App() {
           </button>
 
           {user && (
-            <nav className="editorial-nav" aria-label="Main navigation">
+            <nav className="editorial-nav" aria-label={t.navMainAria}>
               <button
                 type="button"
                 className={`editorial-nav-link ${activeSection === 'play' ? 'active' : ''}`}
@@ -294,7 +294,7 @@ export function App() {
                 {incomingRequestCount > 0 && (
                   <span
                     className="editorial-nav-dot"
-                    aria-label={`${incomingRequestCount} pending`}
+                    aria-label={`${incomingRequestCount} ${t.pendingRequestsAria}`}
                   >
                     {incomingRequestCount}
                   </span>
@@ -491,7 +491,7 @@ export function App() {
           <div
             className="verify-email-banner"
             role="region"
-            aria-label="Email verification notice"
+            aria-label={t.verifyNoticeAria}
           >
             <div className="verify-email-banner-text">
               <AlertTriangle size={17} strokeWidth={1.75} />
@@ -615,7 +615,7 @@ export function App() {
       {showMobileBottomNav && (
         <nav
           className="mobile-bottom-nav"
-          aria-label="Mobile primary navigation"
+          aria-label={t.navMobileAria}
         >
           <button
             type="button"
@@ -679,7 +679,7 @@ export function App() {
               {incomingRequestCount > 0 && (
                 <span
                   className="mobile-nav-badge-dot"
-                  aria-label={`${incomingRequestCount} pending`}
+                  aria-label={`${incomingRequestCount} ${t.pendingRequestsAria}`}
                 />
               )}
             </span>
