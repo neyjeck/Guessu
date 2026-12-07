@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { IsIn, IsNotEmpty, IsString } from 'class-validator';
+import { IsBoolean, IsIn, IsNotEmpty, IsOptional, IsString } from 'class-validator';
 
 export const IMAGE_GAME_CATEGORIES = [
   'characters',
@@ -41,6 +41,19 @@ export class StartImageGameDto {
     message: 'category must be one of: characters, female, male',
   })
   category!: ImageGameCategory;
+
+  @IsOptional()
+  @IsBoolean()
+  forceNew?: boolean = false;
+}
+
+export class ImageGameActionDto {
+  @IsOptional()
+  @IsString()
+  @IsIn(IMAGE_GAME_CATEGORIES, {
+    message: 'category must be one of: characters, female, male',
+  })
+  category?: ImageGameCategory;
 }
 
 export class ImageGuessDto {
@@ -50,4 +63,11 @@ export class ImageGuessDto {
   @IsString()
   @IsNotEmpty({ message: 'animeId is required' })
   animeId!: string;
+
+  @IsOptional()
+  @IsString()
+  @IsIn(IMAGE_GAME_CATEGORIES, {
+    message: 'category must be one of: characters, female, male',
+  })
+  category?: ImageGameCategory;
 }

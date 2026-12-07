@@ -21,10 +21,44 @@ interface AnimeAutocompleteInputProps {
   onSelect?: (anime: AnimeSearchResultItem) => void;
   onClear?: () => void;
   onSubmitSelection?: () => void;
+  inputRef?: React.MutableRefObject<HTMLInputElement | null>;
   placeholder?: string;
   disabled?: boolean;
   dropdownDirection?: 'down' | 'up';
   inputId?: string;
+}
+
+const MAX_CLIENT_CACHE_ENTRIES = 60;
+const SEARCH_DEBOUNCE_MS = 90;
+const SEARCH_RESULT_LIMIT = 12;
+
+// Shared in-memory LRU cache (last 60 queries) for 0ms backspacing & repeat typing
+const clientSearchCache = new Map<string, AnimeSearchResultItem[]>();
+
+function getCachedSearchResults(
+  cacheKey: string,
+): AnimeSearchResultItem[] | undefined {
+  const hit = clientSearchCache.get(cacheKey);
+  if (!hit) return undefined;
+  // Refresh LRU recency
+  clientSearchCache.delete(cacheKey);
+  clientSearchCache.set(cacheKey, hit);
+  return hit;
+}
+
+function setCachedSearchResults(
+  cacheKey: string,
+  items: AnimeSearchResultItem[],
+): void {
+  if (clientSearchCache.has(cacheKey)) {
+    clientSearchCache.delete(cacheKey);
+  } else if (clientSearchCache.size >= MAX_CLIENT_CACHE_ENTRIES) {
+    const oldestKey = clientSearchCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      clientSearchCache.delete(oldestKey);
+    }
+  }
+  clientSearchCache.set(cacheKey, items);
 }
 
 /**
@@ -112,6 +146,7 @@ export function AnimeAutocompleteInput({
   onSelect,
   onClear,
   onSubmitSelection,
+  inputRef: externalInputRef,
   placeholder,
   disabled = false,
   dropdownDirection = 'down',
@@ -122,10 +157,18 @@ export function AnimeAutocompleteInput({
   const listboxId = `${generatedId}-listbox`;
   const resolvedInputId = inputId ?? `${generatedId}-input`;
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  const internalInputRef = useRef<HTMLInputElement | null>(null);
+  const listRef = useRef<HTMLUListElement | null>(null);
   const skipNextSearchRef = useRef(false);
   const debounceTimerRef = useRef<number | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+
+  const assignInputRef = (node: HTMLInputElement | null) => {
+    internalInputRef.current = node;
+    if (externalInputRef) {
+      externalInputRef.current = node;
+    }
+  };
 
   const [query, setQuery] = useState('');
   const [selectedAnime, setSelectedAnime] =
@@ -163,7 +206,7 @@ export function AnimeAutocompleteInput({
       document.removeEventListener('pointerdown', handlePointerDownOutside);
   }, []);
 
-  // Debounced (200ms) search calling GET /api/anime/search?q=...
+  // Instant LRU cache hit (0ms) or 90ms debounced search with AbortController
   useEffect(() => {
     cancelPendingSearch();
 
@@ -185,6 +228,16 @@ export function AnimeAutocompleteInput({
       return;
     }
 
+    const cacheKey = trimmed.toLowerCase();
+    const cached = getCachedSearchResults(cacheKey);
+    if (cached) {
+      setResults(cached);
+      setIsLoading(false);
+      setIsOpen(true);
+      setActiveIndex(cached.length > 0 ? 0 : -1);
+      return;
+    }
+
     const abortController = new AbortController();
     abortControllerRef.current = abortController;
 
@@ -195,13 +248,14 @@ export function AnimeAutocompleteInput({
         const response = await apiClient.get<AnimeSearchResultItem[]>(
           '/anime/search',
           {
-            params: { q: trimmed, limit: 15 },
+            params: { q: trimmed, limit: SEARCH_RESULT_LIMIT },
             signal: abortController.signal,
           },
         );
         if (abortController.signal.aborted) {
           return;
         }
+        setCachedSearchResults(cacheKey, response.data);
         setResults(response.data);
         setIsOpen(true);
         setActiveIndex(response.data.length > 0 ? 0 : -1);
@@ -214,12 +268,21 @@ export function AnimeAutocompleteInput({
           setIsLoading(false);
         }
       }
-    }, 200);
+    }, SEARCH_DEBOUNCE_MS);
 
     return () => {
       cancelPendingSearch();
     };
   }, [query, selectedAnime, selectedTitle]);
+
+  // Keep keyboard-highlighted option scrolled into view
+  useEffect(() => {
+    if (!isOpen || activeIndex < 0 || !listRef.current) return;
+    const activeEl = listRef.current.children[activeIndex] as
+      | HTMLElement
+      | undefined;
+    activeEl?.scrollIntoView({ block: 'nearest' });
+  }, [activeIndex, isOpen]);
 
   const handleSelect = (item: AnimeSearchResultItem) => {
     cancelPendingSearch();
@@ -233,6 +296,8 @@ export function AnimeAutocompleteInput({
     setIsOpen(false);
     setActiveIndex(-1);
     onSelect?.(item);
+    // Keep input focused so pressing Enter immediately submits purely via keyboard
+    internalInputRef.current?.focus({ preventScroll: true });
   };
 
   const handleInputChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -295,7 +360,7 @@ export function AnimeAutocompleteInput({
     setIsOpen(false);
     setActiveIndex(-1);
     onClear?.();
-    inputRef.current?.focus();
+    internalInputRef.current?.focus();
   };
 
   return (
@@ -310,7 +375,7 @@ export function AnimeAutocompleteInput({
           <Search size={16} strokeWidth={1.75} />
         )}
         <input
-          ref={inputRef}
+          ref={assignInputRef}
           id={resolvedInputId}
           type="text"
           role="combobox"
@@ -353,6 +418,7 @@ export function AnimeAutocompleteInput({
           {results.length > 0 ? (
             <>
               <ul
+                ref={listRef}
                 id={listboxId}
                 role="listbox"
                 className="autocomplete-list"
@@ -374,9 +440,10 @@ export function AnimeAutocompleteInput({
                       className={`autocomplete-option ${isActive ? 'active' : ''}`}
                       onMouseEnter={() => setActiveIndex(idx)}
                       onMouseDown={(e) => {
+                        // Prevent input blur so first click/tap always registers cleanly
                         e.preventDefault();
-                        handleSelect(item);
                       }}
+                      onClick={() => handleSelect(item)}
                     >
                       {item.coverUrl && (
                         <img

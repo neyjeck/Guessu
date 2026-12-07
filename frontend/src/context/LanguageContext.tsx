@@ -390,6 +390,14 @@ export interface TranslationDictionary {
   chatErrGuess: string;
   chatErrSkip: string;
   chatErrGiveUp: string;
+  // Solo Anti-Abuse Forfeit & Optimistic Feedback
+  newRoundPenaltyBadge: string;
+  newRoundForfeitTooltip: string;
+  newRoundForfeitConfirmPrompt: string;
+  newRoundForfeitConfirmBtn: string;
+  newRoundForfeitCancelBtn: string;
+  newRoundForfeitedNotice: string;
+  guessSendingStatus: string;
   // 35mm Contact Sheet / Character Dossier (Image Mode Redesign)
   imgFrameCounterPrefix: string;
   imgNextFrameBtn: string;
@@ -833,6 +841,16 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     chatErrGuess: 'Не вдалося надіслати відповідь.',
     chatErrSkip: 'Не вдалося відкрити наступну підказку.',
     chatErrGiveUp: 'Не вдалося завершити раунд.',
+    newRoundPenaltyBadge: '-10',
+    newRoundForfeitTooltip:
+      'Перезапуск активного раунду зараховується як поразка (-10 MMR та скидання серії)',
+    newRoundForfeitConfirmPrompt:
+      'Покинути поточний раунд? Це зарахується як здача (-10 MMR і скидання серії).',
+    newRoundForfeitConfirmBtn: 'Здатися (-10)',
+    newRoundForfeitCancelBtn: 'Скасувати',
+    newRoundForfeitedNotice:
+      'Попередній раунд завершено як поразку (-10 MMR, серію скинуто).',
+    guessSendingStatus: 'Перевіряємо...',
     imgFrameCounterPrefix: 'КАДР',
     imgNextFrameBtn: 'Наступний кадр',
     imgContactSheetLabel: 'КОНТАКТНИЙ ЛИСТ // 35MM',
@@ -1274,6 +1292,16 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     chatErrGuess: 'Failed to submit guess.',
     chatErrSkip: 'Failed to unlock next clue.',
     chatErrGiveUp: 'Failed to end round.',
+    newRoundPenaltyBadge: '-10',
+    newRoundForfeitTooltip:
+      'Starting a new round while unsolved counts as a forfeit (-10 MMR & resets streak)',
+    newRoundForfeitConfirmPrompt:
+      'Abandon this round? Counts as a forfeit (-10 MMR & resets your streak).',
+    newRoundForfeitConfirmBtn: 'Forfeit (-10)',
+    newRoundForfeitCancelBtn: 'Cancel',
+    newRoundForfeitedNotice:
+      'Previous round forfeited (-10 MMR, streak reset).',
+    guessSendingStatus: 'Checking...',
     imgFrameCounterPrefix: 'FRAME',
     imgNextFrameBtn: 'Next Frame',
     imgContactSheetLabel: 'CONTACT SHEET // 35MM',
@@ -1713,6 +1741,16 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     chatErrGuess: 'Не удалось отправить ответ.',
     chatErrSkip: 'Не удалось открыть следующую подсказку.',
     chatErrGiveUp: 'Не удалось завершить раунд.',
+    newRoundPenaltyBadge: '-10',
+    newRoundForfeitTooltip:
+      'Перезапуск активного раунда засчитывается как поражение (-10 MMR и сброс серии)',
+    newRoundForfeitConfirmPrompt:
+      'Покинуть текущий раунд? Это засчитается как сдача (-10 MMR и сброс серии).',
+    newRoundForfeitConfirmBtn: 'Сдаться (-10)',
+    newRoundForfeitCancelBtn: 'Отмена',
+    newRoundForfeitedNotice:
+      'Предыдущий раунд завершён как поражение (-10 MMR, серия сброшена).',
+    guessSendingStatus: 'Проверяем...',
     imgFrameCounterPrefix: 'КАДР',
     imgNextFrameBtn: 'Следующий кадр',
     imgContactSheetLabel: 'КОНТАКТНЫЙ ЛИСТ // 35MM',

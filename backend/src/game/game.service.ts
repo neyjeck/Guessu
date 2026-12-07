@@ -1,22 +1,21 @@
+import * as crypto from 'crypto';
 import {
   BadRequestException,
   Injectable,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { Anime } from '@prisma/client';
+import { Anime, GameMode, GameStatus } from '@prisma/client';
 import {
   AiClueService,
   GeneratedClueSet,
   SupportedLanguage,
 } from '../ai/ai-clue.service';
 import { AnimeEnrichmentService } from '../anime/anime-enrichment.service';
-import {
-  hasExplicitSequelIndicator,
-  matchesAnimeFranchise,
-} from '../anime/anime-franchise.util';
+import { hasExplicitSequelIndicator } from '../anime/anime-franchise.util';
 import { AnimeService } from '../anime/anime.service';
 import { RatingService } from '../leaderboard/rating.service';
+import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
 import { UsersService } from '../users/users.service';
 import { StartGameDto } from './dto/start-game.dto';
@@ -35,6 +34,7 @@ export interface GameGuessEntry {
   animeId: string;
   title: string;
   isCorrect: boolean;
+  step?: number;
 }
 
 export interface UserGameStats {
@@ -57,7 +57,14 @@ export interface RevealedAnimeAnswer {
   coverUrl: string | null;
 }
 
+export interface ForfeitedRoundPenalty {
+  ratingDelta: number;
+  newRating: number;
+  previousAnswer?: RevealedAnimeAnswer | null;
+}
+
 export interface RedisSoloGameState {
+  sessionId?: string;
   targetAnimeId: string;
   lang: SupportedLanguage;
   isFallback?: boolean;
@@ -73,9 +80,11 @@ export interface RedisSoloGameState {
 }
 
 export interface SoloGameResponse {
+  sessionId?: string;
   status: RoundStatus;
   lang: SupportedLanguage;
   isFallback?: boolean;
+  restored?: boolean;
   unlockedStep: number;
   maxSteps: number;
   unlockedClues: GameClueItem[];
@@ -84,8 +93,14 @@ export interface SoloGameResponse {
   earnedPoints?: number;
   ratingDelta?: number;
   newRating?: number;
+  forfeitedPrevious?: ForfeitedRoundPenalty;
   userStats: UserGameStats;
   answer: RevealedAnimeAnswer | null;
+}
+
+export interface ActiveSoloGameResponse {
+  active: boolean;
+  session: SoloGameResponse | null;
 }
 
 interface BufferedRoundPayload {
@@ -100,7 +115,7 @@ interface BufferedRoundPayload {
 export class GameService {
   private readonly logger = new Logger(GameService.name);
   private static readonly MAX_STEPS = 6;
-  private static readonly SOLO_SESSION_TTL_SECONDS = 2 * 60 * 60; // 2 hours
+  private static readonly SOLO_SESSION_TTL_SECONDS = 24 * 60 * 60; // 24 hours
   private static readonly RECENT_HISTORY_LIMIT = 30;
 
   constructor(
@@ -110,7 +125,66 @@ export class GameService {
     private readonly aiClueService: AiClueService,
     private readonly redisService: RedisService,
     private readonly ratingService: RatingService,
+    private readonly prisma: PrismaService,
   ) {}
+
+  /**
+   * Returns the user's currently active IN_PROGRESS solo text round, if any,
+   * so page reloads (F5) always restore the exact same anime, clues, and guesses.
+   */
+  async getActiveSoloRound(
+    userId: string,
+    rawLang?: string,
+  ): Promise<ActiveSoloGameResponse> {
+    const [user, existingState] = await Promise.all([
+      this.usersService.findById(userId),
+      this.getSoloStateFromRedis(userId),
+    ]);
+
+    if (!existingState || existingState.status !== 'IN_PROGRESS') {
+      return { active: false, session: null };
+    }
+
+    const requestedLang: SupportedLanguage | null =
+      rawLang === 'uk' || rawLang === 'ru' || rawLang === 'en' ? rawLang : null;
+
+    if (requestedLang && requestedLang !== existingState.lang) {
+      const switched = await this.switchSoloRoundLanguage(userId, {
+        lang: requestedLang,
+      });
+      return {
+        active: true,
+        session: {
+          ...switched,
+          sessionId: existingState.sessionId,
+          restored: true,
+        },
+      };
+    }
+
+    return {
+      active: true,
+      session: {
+        sessionId: existingState.sessionId,
+        status: existingState.status,
+        lang: existingState.lang,
+        isFallback: existingState.isFallback === true,
+        restored: true,
+        unlockedStep: existingState.unlockedStep,
+        maxSteps: GameService.MAX_STEPS,
+        unlockedClues: existingState.clues.slice(0, existingState.unlockedStep),
+        guesses: existingState.guesses,
+        userStats: {
+          currentStreak: user.currentStreak,
+          maxStreak: user.maxStreak,
+          rating: user.rating,
+          gamesPlayed: user.gamesPlayed,
+          gamesWon: user.gamesWon,
+        },
+        answer: null,
+      },
+    };
+  }
 
   /**
    * Alias for `startSoloRound` so both callers and internal references resolve consistently.
@@ -123,10 +197,16 @@ export class GameService {
   }
 
   /**
-   * Starts a new solo anime-guessing round for the authenticated user.
-   * Ensures the chosen anime is lazily enriched via AniList/Wikipedia/Fandom before
-   * generating 6 clues in the requested language, stores state in Redis (`game:solo:<userId>`,
-   * TTL 2h, 30-item recent history), and returns ONLY Clue #1 (zero answer leakage).
+   * Starts a new solo anime-guessing round for the authenticated user, OR restores
+   * the active unsolved round if one already exists and `forceNew` is not true.
+   *
+   * Anti-abuse enforcement (100% server-side):
+   *  - Calling `POST /api/game/start` while an `IN_PROGRESS` round exists WITHOUT
+   *    `forceNew: true` returns the exact active round (never rolls a free anime).
+   *  - Calling `POST /api/game/start` WITH `forceNew: true` while an `IN_PROGRESS`
+   *    round exists strictly treats it as a forfeit/surrender: deducts the standard
+   *    loss rating penalty (-10), resets streak to 0, records the abandoned round as
+   *    LOST, and only then issues the next round.
    */
   async startSoloRound(
     userId: string,
@@ -136,12 +216,86 @@ export class GameService {
       dto.lang === 'uk' || dto.lang === 'ru' || dto.lang === 'en'
         ? dto.lang
         : 'en';
+    const forceNew = dto.forceNew === true;
 
-    const user = await this.usersService.findById(userId);
-    const existingState = await this.getSoloStateFromRedis(userId);
+    const [user, existingState] = await Promise.all([
+      this.usersService.findById(userId),
+      this.getSoloStateFromRedis(userId),
+    ]);
+
+    let effectiveStats: UserGameStats = {
+      currentStreak: user.currentStreak,
+      maxStreak: user.maxStreak,
+      rating: user.rating,
+      gamesPlayed: user.gamesPlayed,
+      gamesWon: user.gamesWon,
+    };
+    let forfeitedPrevious: ForfeitedRoundPenalty | undefined;
+
+    if (existingState && existingState.status === 'IN_PROGRESS') {
+      if (!forceNew) {
+        // Reload / implicit start while unsolved: ALWAYS restore the exact same active round
+        if (existingState.lang !== lang) {
+          const switched = await this.switchSoloRoundLanguage(userId, { lang });
+          return {
+            ...switched,
+            sessionId: existingState.sessionId,
+            restored: true,
+          };
+        }
+
+        return {
+          sessionId: existingState.sessionId,
+          status: existingState.status,
+          lang: existingState.lang,
+          isFallback: existingState.isFallback === true,
+          restored: true,
+          unlockedStep: existingState.unlockedStep,
+          maxSteps: GameService.MAX_STEPS,
+          unlockedClues: existingState.clues.slice(0, existingState.unlockedStep),
+          guesses: existingState.guesses,
+          userStats: effectiveStats,
+          answer: null,
+        };
+      }
+
+      // Explicit abandon/new round while unsolved -> strict forfeit penalty
+      const lossDelta = this.ratingService.calculateSoloTextDelta(
+        false,
+        existingState.unlockedStep,
+      );
+      const [outcome, previousAnswer] = await Promise.all([
+        this.ratingService.applySoloOutcome(userId, false, lossDelta),
+        this.buildRevealedAnswer(existingState.targetAnimeId).catch(() => null),
+      ]);
+
+      void this.persistSessionOutcome(
+        existingState.sessionId,
+        userId,
+        existingState.targetAnimeId,
+        GameMode.CLUES,
+        GameStatus.LOST,
+        existingState.unlockedStep,
+        existingState.guesses.length,
+      );
+
+      effectiveStats = {
+        currentStreak: outcome.currentStreak,
+        maxStreak: outcome.maxStreak,
+        rating: outcome.newRating,
+        gamesPlayed: outcome.gamesPlayed,
+        gamesWon: outcome.gamesWon,
+      };
+      forfeitedPrevious = {
+        ratingDelta: outcome.ratingDelta,
+        newRating: outcome.newRating,
+        previousAnswer,
+      };
+    }
+
     const prevRecentIds = existingState?.recentAnimeIds ?? [];
     const currentPoolLimit = this.animeService.getPopularityPoolLimit(
-      user.currentStreak,
+      effectiveStats.currentStreak,
     );
 
     let targetAnimeId: string;
@@ -161,7 +315,7 @@ export class GameService {
     } else {
       const randomAnime = await this.animeService.getRandomAnime(
         prevRecentIds,
-        user.currentStreak,
+        effectiveStats.currentStreak,
       );
       const enrichedAnime = await this.animeEnrichmentService.ensureEnriched(
         String(randomAnime.id),
@@ -175,12 +329,14 @@ export class GameService {
       isFallback = generated.isFallback === true;
     }
 
+    const sessionId = crypto.randomUUID();
     const updatedRecentIds = [
       ...prevRecentIds.filter((id) => id !== targetAnimeId),
       targetAnimeId,
     ].slice(-GameService.RECENT_HISTORY_LIMIT);
 
     const newState: RedisSoloGameState = {
+      sessionId,
       targetAnimeId,
       lang,
       isFallback,
@@ -197,29 +353,34 @@ export class GameService {
 
     await this.saveSoloStateToRedis(userId, newState);
 
+    // Record session creation in PostgreSQL without blocking start response
+    void this.persistSessionStart(
+      sessionId,
+      userId,
+      targetAnimeId,
+      GameMode.CLUES,
+    );
+
     // Pre-warm the next round in the background matching the user's current streak tier
     void this.prewarmNextRound(
       userId,
       lang,
       updatedRecentIds,
-      user.currentStreak,
+      effectiveStats.currentStreak,
     );
 
     return {
+      sessionId,
       status: 'IN_PROGRESS',
       lang,
       isFallback,
+      restored: false,
       unlockedStep: 1,
       maxSteps: GameService.MAX_STEPS,
       unlockedClues: newState.clues.slice(0, 1),
       guesses: [],
-      userStats: {
-        currentStreak: user.currentStreak,
-        maxStreak: user.maxStreak,
-        rating: user.rating,
-        gamesPlayed: user.gamesPlayed,
-        gamesWon: user.gamesWon,
-      },
+      ...(forfeitedPrevious ? { forfeitedPrevious } : {}),
+      userStats: effectiveStats,
       answer: null,
     };
   }
@@ -268,7 +429,7 @@ export class GameService {
 
     if (!isSkip && guessedId) {
       const { displayTitle, matchesFranchise } =
-        await this.evaluateGuessedAnime(
+        await this.animeService.evaluateGuessFast(
           guessedId,
           state.targetAnimeId,
           state.lang,
@@ -280,6 +441,7 @@ export class GameService {
         animeId: guessedId,
         title: displayTitle,
         isCorrect,
+        step: state.unlockedStep,
       });
     }
 
@@ -290,15 +452,23 @@ export class GameService {
         true,
         state.unlockedStep,
       );
-      const outcome = await this.ratingService.applySoloOutcome(
+      const [outcome, , answer] = await Promise.all([
+        this.ratingService.applySoloOutcome(userId, true, ratingDelta),
+        this.saveSoloStateToRedis(userId, state),
+        this.buildRevealedAnswer(state.targetAnimeId),
+      ]);
+      void this.persistSessionOutcome(
+        state.sessionId,
         userId,
-        true,
-        ratingDelta,
+        state.targetAnimeId,
+        GameMode.CLUES,
+        GameStatus.WON,
+        state.unlockedStep,
+        state.guesses.length,
       );
-      await this.saveSoloStateToRedis(userId, state);
-      const answer = await this.buildRevealedAnswer(state.targetAnimeId);
 
       return {
+        sessionId: state.sessionId,
         status: 'WON',
         lang: state.lang,
         isFallback: state.isFallback === true,
@@ -324,10 +494,13 @@ export class GameService {
     // Case 2: Wrong guess or Skip while unlockedStep < 6 -> unlock next clue, keep streak intact
     if (state.unlockedStep < GameService.MAX_STEPS) {
       state.unlockedStep += 1;
-      await this.saveSoloStateToRedis(userId, state);
-      const user = await this.usersService.findById(userId);
+      const [, user] = await Promise.all([
+        this.saveSoloStateToRedis(userId, state),
+        this.usersService.findById(userId),
+      ]);
 
       return {
+        sessionId: state.sessionId,
         status: 'IN_PROGRESS',
         lang: state.lang,
         isFallback: state.isFallback === true,
@@ -350,15 +523,23 @@ export class GameService {
       false,
       state.unlockedStep,
     );
-    const outcome = await this.ratingService.applySoloOutcome(
+    const [outcome, , answer] = await Promise.all([
+      this.ratingService.applySoloOutcome(userId, false, lossDelta),
+      this.saveSoloStateToRedis(userId, state),
+      this.buildRevealedAnswer(state.targetAnimeId),
+    ]);
+    void this.persistSessionOutcome(
+      state.sessionId,
       userId,
-      false,
-      lossDelta,
+      state.targetAnimeId,
+      GameMode.CLUES,
+      GameStatus.LOST,
+      state.unlockedStep,
+      state.guesses.length,
     );
-    await this.saveSoloStateToRedis(userId, state);
-    const answer = await this.buildRevealedAnswer(state.targetAnimeId);
 
     return {
+      sessionId: state.sessionId,
       status: 'LOST',
       lang: state.lang,
       isFallback: state.isFallback === true,
@@ -402,15 +583,23 @@ export class GameService {
       false,
       state.unlockedStep,
     );
-    const outcome = await this.ratingService.applySoloOutcome(
+    const [outcome, , answer] = await Promise.all([
+      this.ratingService.applySoloOutcome(userId, false, lossDelta),
+      this.saveSoloStateToRedis(userId, state),
+      this.buildRevealedAnswer(state.targetAnimeId),
+    ]);
+    void this.persistSessionOutcome(
+      state.sessionId,
       userId,
-      false,
-      lossDelta,
+      state.targetAnimeId,
+      GameMode.CLUES,
+      GameStatus.LOST,
+      state.unlockedStep,
+      state.guesses.length,
     );
-    await this.saveSoloStateToRedis(userId, state);
-    const answer = await this.buildRevealedAnswer(state.targetAnimeId);
 
     return {
+      sessionId: state.sessionId,
       status: 'LOST',
       lang: state.lang,
       isFallback: state.isFallback === true,
@@ -654,59 +843,63 @@ export class GameService {
     }
   }
 
-  /**
-   * Resolves the guessed anime's localized display title and performs forgiving
-   * franchise-level matching: counts as correct if `guessedAnime.id === targetAnime.id`
-   * OR if `guessedAnime.rootAnilistId === targetAnime.anilistId` (or both belong to the
-   * same franchise root).
-   */
-  private async evaluateGuessedAnime(
-    guessedAnimeId: string,
+  private async persistSessionStart(
+    sessionId: string,
+    userId: string,
     targetAnimeId: string,
-    lang: SupportedLanguage,
-  ): Promise<{ displayTitle: string; matchesFranchise: boolean }> {
-    const guessedNumericId = Number.parseInt(guessedAnimeId, 10);
-    const targetNumericId = Number.parseInt(targetAnimeId, 10);
-
-    if (!Number.isInteger(guessedNumericId) || guessedNumericId <= 0) {
-      return { displayTitle: 'Unknown Anime', matchesFranchise: false };
-    }
-
-    if (guessedAnimeId === targetAnimeId) {
-      const displayTitle = await this.resolveAnimeDisplayTitle(
-        guessedAnimeId,
-        lang,
-      );
-      return { displayTitle, matchesFranchise: true };
-    }
-
+    mode: GameMode,
+  ): Promise<void> {
+    const numericTarget = Number.parseInt(targetAnimeId, 10);
+    if (!Number.isInteger(numericTarget) || numericTarget <= 0) return;
     try {
-      const [guessedAnime, targetAnime] = await Promise.all([
-        this.animeService.findPublicById(guessedNumericId),
-        Number.isInteger(targetNumericId) && targetNumericId > 0
-          ? this.animeService.findPublicById(targetNumericId)
-          : Promise.resolve(null),
-      ]);
-
-      const displayTitle =
-        (lang === 'uk' && guessedAnime.titleUk) ||
-        (lang === 'ru' && guessedAnime.titleRu) ||
-        guessedAnime.titleEn ||
-        guessedAnime.titleRomaji ||
-        `Anime #${guessedAnimeId}`;
-
-      if (!targetAnime) {
-        return { displayTitle, matchesFranchise: false };
-      }
-
-      const matchesFranchise = matchesAnimeFranchise(guessedAnime, targetAnime);
-
-      return { displayTitle, matchesFranchise };
+      await this.prisma.gameSession.create({
+        data: {
+          id: sessionId,
+          userId,
+          mode,
+          targetAnimeId: numericTarget,
+          currentStep: 1,
+          status: GameStatus.IN_PROGRESS,
+          attempts: 0,
+        },
+      });
     } catch {
-      return {
-        displayTitle: `Anime #${guessedAnimeId}`,
-        matchesFranchise: false,
-      };
+      // Non-critical audit write failure
+    }
+  }
+
+  private async persistSessionOutcome(
+    sessionId: string | undefined,
+    userId: string,
+    targetAnimeId: string,
+    mode: GameMode,
+    status: GameStatus,
+    currentStep: number,
+    attempts: number,
+  ): Promise<void> {
+    const numericTarget = Number.parseInt(targetAnimeId, 10);
+    if (!Number.isInteger(numericTarget) || numericTarget <= 0) return;
+    try {
+      if (sessionId) {
+        const updated = await this.prisma.gameSession.updateMany({
+          where: { id: sessionId },
+          data: { status, currentStep, attempts },
+        });
+        if (updated.count > 0) return;
+      }
+      await this.prisma.gameSession.create({
+        data: {
+          ...(sessionId ? { id: sessionId } : {}),
+          userId,
+          mode,
+          targetAnimeId: numericTarget,
+          currentStep,
+          status,
+          attempts,
+        },
+      });
+    } catch {
+      // Non-critical audit write failure
     }
   }
 
@@ -717,6 +910,13 @@ export class GameService {
     const numericId = Number.parseInt(animeId, 10);
     if (!Number.isInteger(numericId) || numericId <= 0) {
       return 'Unknown Anime';
+    }
+    const fastTitle = this.animeService.getDisplayTitleFromIndex(
+      numericId,
+      lang,
+    );
+    if (fastTitle) {
+      return fastTitle;
     }
     try {
       const anime = await this.animeService.findPublicById(numericId);

@@ -15,10 +15,7 @@ import {
   SupportedLanguage,
 } from '../ai/ai-clue.service';
 import { AnimeEnrichmentService } from '../anime/anime-enrichment.service';
-import {
-  hasExplicitSequelIndicator,
-  matchesAnimeFranchise,
-} from '../anime/anime-franchise.util';
+import { hasExplicitSequelIndicator } from '../anime/anime-franchise.util';
 import { AnimeService } from '../anime/anime.service';
 import type { GameClueItem, RevealedAnimeAnswer } from '../game/game.service';
 import type {
@@ -398,8 +395,10 @@ export class MultiplayerService implements OnModuleDestroy {
       createdAt: Date.now(),
     };
 
-    await this.saveLobby(lobby);
-    await this.setUserLobbyCode(user.userId, code);
+    await Promise.all([
+      this.saveLobby(lobby),
+      this.setUserLobbyCode(user.userId, code),
+    ]);
     return this.sanitizeLobbyForClient(lobby);
   }
 
@@ -430,8 +429,10 @@ export class MultiplayerService implements OnModuleDestroy {
         existingPlayer.connected = true;
         existingPlayer.nickname = user.nickname;
         existingPlayer.avatarUrl = user.avatarUrl;
-        await this.saveLobby(lobby);
-        await this.setUserLobbyCode(user.userId, code);
+        await Promise.all([
+          this.saveLobby(lobby),
+          this.setUserLobbyCode(user.userId, code),
+        ]);
         return this.broadcastLobbyState(lobby);
       }
 
@@ -452,8 +453,10 @@ export class MultiplayerService implements OnModuleDestroy {
         connected: true,
       });
 
-      await this.saveLobby(lobby);
-      await this.setUserLobbyCode(user.userId, code);
+      await Promise.all([
+        this.saveLobby(lobby),
+        this.setUserLobbyCode(user.userId, code),
+      ]);
       return this.broadcastLobbyState(lobby);
     });
   }
@@ -1319,9 +1322,10 @@ export class MultiplayerService implements OnModuleDestroy {
     rs.nextStepVotes = [];
     rs.roundEndsAt = roundEndsAt;
 
-    await this.saveLobby(lobby);
-
-    const targetAnime = await this.buildRevealedAnswer(rs.targetAnimeId);
+    const [, targetAnime] = await Promise.all([
+      this.saveLobby(lobby),
+      this.buildRevealedAnswer(rs.targetAnimeId),
+    ]);
     const leaderboard = this.buildSortedLeaderboard(lobby.players);
 
     const imageLabels = rs.images
@@ -1604,41 +1608,11 @@ export class MultiplayerService implements OnModuleDestroy {
     targetAnimeId: string,
     lang: SupportedLanguage,
   ): Promise<{ displayTitle: string; matchesFranchise: boolean }> {
-    const guessedNumericId = Number.parseInt(guessedAnimeId, 10);
-    const targetNumericId = Number.parseInt(targetAnimeId, 10);
-
-    if (!Number.isInteger(guessedNumericId) || guessedNumericId <= 0) {
-      return { displayTitle: 'Unknown Anime', matchesFranchise: false };
-    }
-
-    try {
-      const [guessedAnime, targetAnime] = await Promise.all([
-        this.animeService.findPublicById(guessedNumericId),
-        Number.isInteger(targetNumericId) && targetNumericId > 0
-          ? this.animeService.findPublicById(targetNumericId)
-          : Promise.resolve(null),
-      ]);
-
-      const displayTitle =
-        (lang === 'uk' && guessedAnime.titleUk) ||
-        (lang === 'ru' && guessedAnime.titleRu) ||
-        guessedAnime.titleEn ||
-        guessedAnime.titleRomaji ||
-        `Anime #${guessedAnimeId}`;
-
-      if (!targetAnime) {
-        return { displayTitle, matchesFranchise: false };
-      }
-
-      const matchesFranchise = matchesAnimeFranchise(guessedAnime, targetAnime);
-
-      return { displayTitle, matchesFranchise };
-    } catch {
-      return {
-        displayTitle: `Anime #${guessedAnimeId}`,
-        matchesFranchise: false,
-      };
-    }
+    return this.animeService.evaluateGuessFast(
+      guessedAnimeId,
+      targetAnimeId,
+      lang,
+    );
   }
 
   private async buildRevealedAnswer(

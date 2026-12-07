@@ -5222,6 +5222,103 @@ select {
   cursor: not-allowed;
 }
 
+.new-round-penalty-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.05rem 0.34rem;
+  border-radius: 2px;
+  background-color: var(--state-danger-soft);
+  border: 1px solid var(--state-danger);
+  color: var(--state-danger);
+  font-size: 0.68rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.forfeit-confirm-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  padding: 0.55rem 0.9rem;
+  background-color: var(--state-danger-soft);
+  border-bottom: 1px solid var(--state-danger);
+  color: var(--text-primary);
+  font-size: 0.8rem;
+  flex-shrink: 0;
+}
+
+.forfeit-confirm-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.forfeit-confirm-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.forfeit-confirm-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.28rem 0.62rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--state-danger);
+  background-color: var(--state-danger);
+  color: #fff;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.forfeit-confirm-btn:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.forfeit-cancel-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.28rem 0.58rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background-color: transparent;
+  color: var(--text-primary);
+  font-size: 0.74rem;
+  cursor: pointer;
+}
+
+.forfeit-cancel-btn:hover {
+  background-color: var(--bg-elevated);
+}
+
+.forfeit-notice-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.45rem 0.9rem;
+  background-color: var(--bg-elevated);
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  flex-shrink: 0;
+}
+
+.dossier-attempt-chip.pending,
+.mp-strip-chip.pending {
+  opacity: 0.78;
+  border-style: dashed;
+}
+
+.mp-party-attempt-bubble.pending {
+  opacity: 0.78;
+  border-style: dashed;
+}
+
 .archivist-error-strip {
   display: flex;
   align-items: center;

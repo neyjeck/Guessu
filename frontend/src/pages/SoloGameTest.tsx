@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Archive,
   ArrowRight,
   Award,
@@ -23,6 +24,7 @@ import {
 } from '../components/AnimeAutocompleteInput';
 import { useAuth } from '../context/AuthContext';
 import { AppLanguage, useLanguage } from '../context/LanguageContext';
+import { useGlobalTypeToSearch } from '../hooks/useGlobalTypeToSearch';
 import { formatRatingDelta } from '../utils/rating';
 
 export type ClueDifficulty = 'HARD' | 'MEDIUM' | 'EASY';
@@ -38,6 +40,7 @@ export interface GameGuessEntry {
   animeId: string;
   title: string;
   isCorrect: boolean;
+  step?: number;
 }
 
 export interface UserGameStats {
@@ -58,9 +61,17 @@ export interface RevealedAnimeAnswer {
   coverUrl: string | null;
 }
 
+export interface ForfeitedRoundPenalty {
+  ratingDelta: number;
+  newRating: number;
+  previousAnswer?: RevealedAnimeAnswer | null;
+}
+
 export interface SoloGameResponse {
+  sessionId?: string;
   status: RoundStatus;
   lang?: AppLanguage;
+  restored?: boolean;
   unlockedStep: number;
   maxSteps: number;
   unlockedClues: GameClueItem[];
@@ -69,8 +80,14 @@ export interface SoloGameResponse {
   earnedPoints?: number;
   ratingDelta?: number;
   newRating?: number;
+  forfeitedPrevious?: ForfeitedRoundPenalty;
   userStats: UserGameStats;
   answer: RevealedAnimeAnswer | null;
+}
+
+interface ActiveSoloGameResponse {
+  active: boolean;
+  session: SoloGameResponse | null;
 }
 
 type ChatStreamEvent =
@@ -86,6 +103,7 @@ type ChatStreamEvent =
   | { id: string; kind: 'skip'; step: number };
 
 interface SoloGameTestProps {
+  isViewActive?: boolean;
   onStatsUpdate?: (stats: UserGameStats) => void;
 }
 
@@ -104,7 +122,10 @@ function getLocalizedAnimeTitle(
   return item.titleEn || item.titleRomaji || item.titleUk || item.titleRu || item.titleJa || 'Unknown';
 }
 
-export function SoloGameTest({ onStatsUpdate }: SoloGameTestProps) {
+export function SoloGameTest({
+  isViewActive = true,
+  onStatsUpdate,
+}: SoloGameTestProps) {
   const { refreshProfile } = useAuth();
   const { lang, t } = useLanguage();
 
@@ -117,17 +138,84 @@ export function SoloGameTest({ onStatsUpdate }: SoloGameTestProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSwitchingLang, setIsSwitchingLang] = useState(false);
   const [showUnrevealed, setShowUnrevealed] = useState(false);
+  const [confirmingForfeit, setConfirmingForfeit] = useState(false);
+  const [forfeitNotice, setForfeitNotice] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const lastSyncedLangRef = useRef<AppLanguage | null>(null);
   const langRequestSeqRef = useRef(0);
   const streamEndRef = useRef<HTMLDivElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const submittingRef = useRef(false);
   const eventSeqRef = useRef(0);
 
   const nextEventId = (prefix: string) => {
     eventSeqRef.current += 1;
     return `${prefix}-${eventSeqRef.current}`;
   };
+
+  const buildChatEventsFromSession = useCallback(
+    (data: SoloGameResponse): ChatStreamEvent[] => {
+      const events: ChatStreamEvent[] = [];
+      const guessesByStep = new Map<number, GameGuessEntry[]>();
+      const fallbackGuesses: GameGuessEntry[] = [];
+
+      data.guesses.forEach((guess, idx) => {
+        const assignedStep =
+          typeof guess.step === 'number' && guess.step >= 1
+            ? guess.step
+            : idx + 1;
+        if (assignedStep <= data.unlockedStep) {
+          const list = guessesByStep.get(assignedStep) ?? [];
+          list.push(guess);
+          guessesByStep.set(assignedStep, list);
+        } else {
+          fallbackGuesses.push(guess);
+        }
+      });
+
+      for (const clue of data.unlockedClues) {
+        events.push({
+          id: nextEventId(`clue-${clue.step}`),
+          kind: 'clue',
+          step: clue.step,
+        });
+        const stepGuesses = guessesByStep.get(clue.step) ?? [];
+        for (const g of stepGuesses) {
+          events.push({
+            id: nextEventId('guess'),
+            kind: 'guess',
+            animeId: g.animeId,
+            title: g.title,
+            coverUrl: null,
+            status: g.isCorrect
+              ? 'correct'
+              : data.status === 'LOST'
+                ? 'wrong-final'
+                : 'wrong',
+          });
+        }
+      }
+
+      for (const g of fallbackGuesses) {
+        events.push({
+          id: nextEventId('guess'),
+          kind: 'guess',
+          animeId: g.animeId,
+          title: g.title,
+          coverUrl: null,
+          status: g.isCorrect
+            ? 'correct'
+            : data.status === 'LOST'
+              ? 'wrong-final'
+              : 'wrong',
+        });
+      }
+
+      return events;
+    },
+    [],
+  );
 
   const difficultyLabelMap: Record<ClueDifficulty, string> = {
     HARD: t.mpClueHard,
@@ -138,7 +226,11 @@ export function SoloGameTest({ onStatsUpdate }: SoloGameTestProps) {
   const syncUserStats = useCallback(
     (data: SoloGameResponse) => {
       onStatsUpdate?.(data.userStats);
-      if (data.status === 'WON' || data.status === 'LOST') {
+      if (
+        data.status === 'WON' ||
+        data.status === 'LOST' ||
+        data.forfeitedPrevious
+      ) {
         void refreshProfile();
       }
     },
@@ -151,11 +243,13 @@ export function SoloGameTest({ onStatsUpdate }: SoloGameTestProps) {
   }, [chatEvents.length, isStarting, isSubmitting, gameState?.status, showUnrevealed]);
 
   const handleStartRound = useCallback(
-    async (explicitLang?: AppLanguage) => {
+    async (explicitLang?: AppLanguage, forceNew = false) => {
       const activeLang: AppLanguage = explicitLang ?? lang;
       lastSyncedLangRef.current = activeLang;
       setIsStarting(true);
+      setConfirmingForfeit(false);
       setErrorMessage(null);
+      setForfeitNotice(null);
       setSelectedAnime(null);
       setShowUnrevealed(false);
       setChatEvents([]);
@@ -164,17 +258,15 @@ export function SoloGameTest({ onStatsUpdate }: SoloGameTestProps) {
       try {
         const response = await apiClient.post<SoloGameResponse>('/game/start', {
           lang: activeLang,
+          forceNew,
         });
         const data = response.data;
         setGameState(data);
-        setChatEvents(
-          data.unlockedClues.map((clue) => ({
-            id: nextEventId(`clue-${clue.step}`),
-            kind: 'clue',
-            step: clue.step,
-          })),
-        );
+        setChatEvents(buildChatEventsFromSession(data));
         lastSyncedLangRef.current = data.lang ?? activeLang;
+        if (data.forfeitedPrevious) {
+          setForfeitNotice(t.newRoundForfeitedNotice);
+        }
         syncUserStats(data);
       } catch (err: unknown) {
         const msg =
@@ -185,14 +277,61 @@ export function SoloGameTest({ onStatsUpdate }: SoloGameTestProps) {
         setIsStarting(false);
       }
     },
-    [lang, syncUserStats, t.chatErrStart],
+    [
+      buildChatEventsFromSession,
+      lang,
+      syncUserStats,
+      t.chatErrStart,
+      t.newRoundForfeitedNotice,
+    ],
   );
 
-  // Automatically start the first round on mount using the active UI language
+  // On mount, restore any active unsolved round from server (F5 protection); otherwise start fresh
   useEffect(() => {
-    void handleStartRound(lang);
+    let cancelled = false;
+    const bootstrapRound = async () => {
+      setIsStarting(true);
+      setErrorMessage(null);
+      try {
+        const activeRes = await apiClient.get<ActiveSoloGameResponse>(
+          '/game/active',
+          { params: { lang } },
+        );
+        if (cancelled) return;
+        if (activeRes.data.active && activeRes.data.session) {
+          const restored = activeRes.data.session;
+          setGameState(restored);
+          setChatEvents(buildChatEventsFromSession(restored));
+          lastSyncedLangRef.current = restored.lang ?? lang;
+          syncUserStats(restored);
+          setIsStarting(false);
+          return;
+        }
+      } catch {
+        // Fall through to POST /game/start (which also restores active state server-side)
+      }
+      if (!cancelled) {
+        await handleStartRound(lang, false);
+      }
+    };
+    void bootstrapRound();
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Dismiss forfeit confirmation bar on Escape
+  useEffect(() => {
+    if (!confirmingForfeit) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setConfirmingForfeit(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [confirmingForfeit]);
 
   // Refresh the current round's clues in the newly selected language without resetting chat or streak
   useEffect(() => {
@@ -236,7 +375,8 @@ export function SoloGameTest({ onStatsUpdate }: SoloGameTestProps) {
       !selectedAnime ||
       !gameState ||
       gameState.status !== 'IN_PROGRESS' ||
-      isSubmitting
+      isSubmitting ||
+      submittingRef.current
     ) {
       return;
     }
@@ -246,7 +386,10 @@ export function SoloGameTest({ onStatsUpdate }: SoloGameTestProps) {
     const prevUnlockedStep = gameState.unlockedStep;
     const pendingEventId = nextEventId('guess');
 
+    submittingRef.current = true;
     setIsSubmitting(true);
+    setConfirmingForfeit(false);
+    setForfeitNotice(null);
     setErrorMessage(null);
     setSelectedAnime(null);
     setAutocompleteKey((prev) => prev + 1);
@@ -307,6 +450,7 @@ export function SoloGameTest({ onStatsUpdate }: SoloGameTestProps) {
           ?.response?.data?.message ?? t.chatErrGuess;
       setErrorMessage(Array.isArray(msg) ? msg.join(', ') : String(msg));
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -351,6 +495,7 @@ export function SoloGameTest({ onStatsUpdate }: SoloGameTestProps) {
           ?.response?.data?.message ?? t.chatErrSkip;
       setErrorMessage(Array.isArray(msg) ? msg.join(', ') : String(msg));
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -372,6 +517,7 @@ export function SoloGameTest({ onStatsUpdate }: SoloGameTestProps) {
           ?.response?.data?.message ?? t.chatErrGiveUp;
       setErrorMessage(Array.isArray(msg) ? msg.join(', ') : String(msg));
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -395,6 +541,24 @@ export function SoloGameTest({ onStatsUpdate }: SoloGameTestProps) {
   const remainingSteps = Math.max(0, maxSteps - unlockedStep);
   const currentStreak = gameState?.userStats?.currentStreak ?? 0;
   const showTypingIndicator = isStarting || isSubmitting || isSwitchingLang;
+
+  useGlobalTypeToSearch(searchInputRef, {
+    enabled:
+      isViewActive &&
+      isPlaying &&
+      !isStarting &&
+      !isSubmitting &&
+      !confirmingForfeit,
+  });
+
+  const handleNewRoundClick = () => {
+    if (isStarting || isSubmitting) return;
+    if (isPlaying) {
+      setConfirmingForfeit((prev) => !prev);
+      return;
+    }
+    void handleStartRound(lang, false);
+  };
 
   return (
     <section className="archivist-chat-shell" aria-label={t.modeAiClues}>
@@ -442,13 +606,61 @@ export function SoloGameTest({ onStatsUpdate }: SoloGameTestProps) {
             type="button"
             className="archivist-new-round-btn"
             disabled={isStarting || isSubmitting}
-            onClick={() => void handleStartRound(lang)}
+            title={isPlaying ? t.newRoundForfeitTooltip : undefined}
+            onClick={handleNewRoundClick}
           >
             <RotateCcw size={13} strokeWidth={1.75} />
             <span>{t.chatNewRoundBtn}</span>
+            {isPlaying && (
+              <span className="new-round-penalty-pill font-mono">
+                {t.newRoundPenaltyBadge}
+              </span>
+            )}
           </button>
         </div>
       </header>
+
+      {/* Compact Forfeit Confirmation Bar when abandoning an unsolved round */}
+      {confirmingForfeit && isPlaying && (
+        <div className="forfeit-confirm-strip" role="alert">
+          <span className="forfeit-confirm-copy">
+            <AlertTriangle size={14} strokeWidth={1.75} />
+            <span>{t.newRoundForfeitConfirmPrompt}</span>
+          </span>
+          <div className="forfeit-confirm-actions">
+            <button
+              type="button"
+              className="forfeit-confirm-btn font-mono"
+              disabled={isStarting || isSubmitting}
+              onClick={() => void handleStartRound(lang, true)}
+            >
+              {t.newRoundForfeitConfirmBtn}
+            </button>
+            <button
+              type="button"
+              className="forfeit-cancel-btn"
+              onClick={() => setConfirmingForfeit(false)}
+            >
+              {t.newRoundForfeitCancelBtn}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Brief Notice after forfeiting previous unsolved round */}
+      {forfeitNotice && !confirmingForfeit && (
+        <div className="forfeit-notice-strip" role="status">
+          <span className="font-mono">{forfeitNotice}</span>
+          <button
+            type="button"
+            className="archivist-error-close"
+            onClick={() => setForfeitNotice(null)}
+            aria-label={t.modalCloseBtn}
+          >
+            <X size={13} strokeWidth={1.75} />
+          </button>
+        </div>
+      )}
 
       {/* Inline Error Banner */}
       {errorMessage && (
@@ -709,7 +921,7 @@ export function SoloGameTest({ onStatsUpdate }: SoloGameTestProps) {
                   type="button"
                   className="verdict-next-btn"
                   disabled={isStarting}
-                  onClick={() => void handleStartRound(lang)}
+                  onClick={() => void handleStartRound(lang, false)}
                 >
                   <span>{t.imgNextRoundBtn}</span>
                   <ArrowRight size={16} strokeWidth={1.75} />
@@ -727,6 +939,7 @@ export function SoloGameTest({ onStatsUpdate }: SoloGameTestProps) {
           <div className="composer-autocomplete-wrap">
             <AnimeAutocompleteInput
               key={autocompleteKey}
+              inputRef={searchInputRef}
               dropdownDirection="up"
               placeholder={t.chatInputPlaceholder}
               disabled={!isPlaying || isStarting || isSubmitting}
@@ -744,7 +957,11 @@ export function SoloGameTest({ onStatsUpdate }: SoloGameTestProps) {
             title={t.guessBtn}
             onClick={() => void handleGuessSubmit()}
           >
-            <SendHorizontal size={16} strokeWidth={1.75} />
+            {isSubmitting ? (
+              <Loader2 size={16} strokeWidth={1.75} className="spin-icon" />
+            ) : (
+              <SendHorizontal size={16} strokeWidth={1.75} />
+            )}
             <span className="composer-send-label">{t.guessBtn}</span>
           </button>
         </div>

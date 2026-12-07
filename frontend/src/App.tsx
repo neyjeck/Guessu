@@ -193,7 +193,8 @@ export function App() {
     playTogetherOpen ||
     friendsMenuOpen ||
     Boolean(viewingProfileUserId) ||
-    verifyModalOpen;
+    verifyModalOpen ||
+    mobileAccountMenuOpen;
   const showMobileBottomNav = Boolean(
     user && !isInActiveMpMatch && !hasBlockingModal,
   );
@@ -544,6 +545,9 @@ export function App() {
                   />
                 ) : (
                   <MultiplayerGame
+                    isViewActive={
+                      activeSection === 'multiplayer' && !hasBlockingModal
+                    }
                     onViewProfile={(id) => setViewingProfileUserId(id)}
                     onLeftLobby={() => setActiveSection('play')}
                   />
@@ -562,14 +566,22 @@ export function App() {
                   display: activeSection === 'play' ? 'block' : 'none',
                 }}
               >
-                <SoloGameTest onStatsUpdate={(stats) => setLiveStats(stats)} />
+                <SoloGameTest
+                  isViewActive={activeSection === 'play' && !hasBlockingModal}
+                  onStatsUpdate={(stats) => setLiveStats(stats)}
+                />
               </div>
               <div
                 style={{
                   display: activeSection === 'image-game' ? 'block' : 'none',
                 }}
               >
-                <ImageGameTest onStatsUpdate={(stats) => setLiveStats(stats)} />
+                <ImageGameTest
+                  isViewActive={
+                    activeSection === 'image-game' && !hasBlockingModal
+                  }
+                  onStatsUpdate={(stats) => setLiveStats(stats)}
+                />
               </div>
             </>
           )}
