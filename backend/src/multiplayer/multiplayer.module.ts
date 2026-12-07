@@ -5,6 +5,7 @@ import { AuthModule } from '../auth/auth.module';
 import { FriendsModule } from '../friends/friends.module';
 import { ImageGameModule } from '../image-game/image-game.module';
 import { LeaderboardModule } from '../leaderboard/leaderboard.module';
+import { OpeningGameModule } from '../opening-game/opening-game.module';
 import { UsersModule } from '../users/users.module';
 import { MultiplayerController } from './multiplayer.controller';
 import { MultiplayerGateway } from './multiplayer.gateway';
@@ -18,6 +19,7 @@ import { MultiplayerService } from './multiplayer.service';
     AnimeModule,
     AiModule,
     ImageGameModule,
+    OpeningGameModule,
     LeaderboardModule,
   ],
   controllers: [MultiplayerController],

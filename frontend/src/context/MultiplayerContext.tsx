@@ -16,9 +16,10 @@ import type {
   ImageDifficultyTier,
   ImageGameCategory,
 } from '../pages/ImageGameTest';
+import type { OpeningMetadata } from '../pages/OpeningGamePage';
 import type { GameClueItem, RevealedAnimeAnswer } from '../pages/SoloGameTest';
 
-export type MultiplayerMode = 'text' | 'image';
+export type MultiplayerMode = 'text' | 'image' | 'opening';
 export type MultiplayerLobbyStatus =
   | 'WAITING'
   | 'PLAYING'
@@ -76,6 +77,9 @@ export interface ClientMultiplayerRoundState {
   clues?: GameClueItem[];
   images?: ClientMultiplayerImageItem[];
   imageLabels?: Array<{ step: number; tier: ImageDifficultyTier; label: string }>;
+  openingAudioUrl?: string;
+  unlockedEndSec?: number;
+  openingMeta?: OpeningMetadata | null;
   targetAnime?: RevealedAnimeAnswer | null;
   answer?: RevealedAnimeAnswer | null;
   roundEndsAt?: number;
@@ -109,6 +113,8 @@ export interface RoundLoadingInfo {
   nextRound: number;
   roundsCount: number;
   mode: MultiplayerMode;
+  preloadAudioUrl?: string;
+  preloadMs?: number;
 }
 
 export interface WrongGuessEntry {
@@ -467,7 +473,18 @@ export function MultiplayerProvider({ children }: { children: ReactNode }) {
 
     socket.on('lobby:round-loading', (info: RoundLoadingInfo) => {
       setIsRoundLoading(true);
-      setRoundLoadingInfo(info);
+      setRoundLoadingInfo((prev) => ({
+        ...prev,
+        ...info,
+      }));
+    });
+
+    socket.on('lobby:audio-preload', (info: RoundLoadingInfo) => {
+      setIsRoundLoading(true);
+      setRoundLoadingInfo((prev) => ({
+        ...prev,
+        ...info,
+      }));
     });
 
     socket.on(
@@ -528,6 +545,8 @@ export function MultiplayerProvider({ children }: { children: ReactNode }) {
         votesRequired?: number;
         clues?: GameClueItem[];
         images?: ClientMultiplayerImageItem[];
+        openingAudioUrl?: string;
+        unlockedEndSec?: number;
       }) => {
         const required = payload.votesRequired ?? payload.requiredVotes;
         const count = payload.votesCount ?? 0;
@@ -562,6 +581,12 @@ export function MultiplayerProvider({ children }: { children: ReactNode }) {
               votesRequired: nextRequired,
               ...(payload.clues ? { clues: payload.clues } : {}),
               ...(payload.images ? { images: payload.images } : {}),
+              ...(payload.openingAudioUrl
+                ? { openingAudioUrl: payload.openingAudioUrl }
+                : {}),
+              ...(payload.unlockedEndSec !== undefined
+                ? { unlockedEndSec: payload.unlockedEndSec }
+                : {}),
             },
           };
         });
@@ -611,6 +636,8 @@ export function MultiplayerProvider({ children }: { children: ReactNode }) {
           tier: ImageDifficultyTier;
           label: string;
         }>;
+        openingAudioUrl?: string;
+        openingMeta?: OpeningMetadata | null;
         leaderboard?: MultiplayerPlayer[];
         roundEndsAt?: number;
       }) => {
@@ -641,6 +668,12 @@ export function MultiplayerProvider({ children }: { children: ReactNode }) {
               ...(payload.images ? { images: payload.images } : {}),
               ...(payload.imageLabels
                 ? { imageLabels: payload.imageLabels }
+                : {}),
+              ...(payload.openingAudioUrl
+                ? { openingAudioUrl: payload.openingAudioUrl }
+                : {}),
+              ...(payload.openingMeta !== undefined
+                ? { openingMeta: payload.openingMeta }
                 : {}),
             },
           };

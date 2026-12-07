@@ -5,8 +5,9 @@ import type {
   ImageGameCategory,
   ImagePackItem,
 } from '../image-game/dto/image-game.dto';
+import type { OpeningMetadata } from '../opening-game/dto/opening-game.dto';
 
-export type MultiplayerMode = 'text' | 'image';
+export type MultiplayerMode = 'text' | 'image' | 'opening';
 export type MultiplayerLobbyStatus =
   | 'WAITING'
   | 'PLAYING'
@@ -41,10 +42,20 @@ export interface MultiplayerRoundWinner {
   pointsAwarded: number;
 }
 
+export interface MultiplayerOpeningRoundData {
+  audioToken: string;
+  audioUrl: string;
+  slug: string;
+  songTitle: string;
+  artistName: string | null;
+  sourceAnilistId: number;
+}
+
 export interface MultiplayerRoundState {
   roundToken: string;
   targetAnimeId: string;
   targetAnilistId: number | null;
+  targetRootAnilistId?: number | null;
   clueLang?: SupportedLanguage;
   currentStep: number;
   totalSteps: number;
@@ -58,6 +69,7 @@ export interface MultiplayerRoundState {
   clues?: GameClueItem[];
   images?: ImagePackItem[];
   imageCategory?: ImageGameCategory;
+  opening?: MultiplayerOpeningRoundData;
   roundEndsAt?: number;
 }
 
@@ -96,6 +108,9 @@ export interface ClientMultiplayerRoundState {
   clues?: GameClueItem[];
   images?: ClientMultiplayerImageItem[];
   imageLabels?: Array<{ step: number; tier: ImageDifficultyTier; label: string }>;
+  openingAudioUrl?: string;
+  unlockedEndSec?: number;
+  openingMeta?: OpeningMetadata | null;
   targetAnime?: RevealedAnimeAnswer | null;
   answer?: RevealedAnimeAnswer | null;
   roundEndsAt?: number;

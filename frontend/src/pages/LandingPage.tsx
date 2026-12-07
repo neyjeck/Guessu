@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
+  Disc3,
   Film,
   LogIn,
   MessageSquareText,
@@ -168,12 +169,18 @@ export function LandingPage({
     },
     {
       index: '03',
+      icon: Disc3,
+      title: t.landingFeature5Title,
+      desc: t.landingFeature5Desc,
+    },
+    {
+      index: '04',
       icon: Users,
       title: t.landingFeature3Title,
       desc: t.landingFeature3Desc,
     },
     {
-      index: '04',
+      index: '05',
       icon: Trophy,
       title: t.landingFeature4Title,
       desc: t.landingFeature4Desc,

@@ -521,15 +521,28 @@ export class AnimeService implements OnModuleInit {
   }
 
   /**
-   * Resolves any anime DB ID (root or sequel) to its franchise root AniList ID
-   * (or root DB ID fallback) in O(1) from RAM.
+   * Resolves any anime DB ID (root or sequel) to its canonical franchise root AniList ID
+   * in O(1) from RAM, following chained root relations if present.
    */
   resolveFranchiseRootAnilistId(animeId: number): number | null {
     const rootEntry = this.indexById.get(animeId);
-    if (rootEntry) {
-      return rootEntry.rootAnilistId ?? rootEntry.anilistId ?? null;
+    let candidate = rootEntry
+      ? (rootEntry.rootAnilistId ?? rootEntry.anilistId ?? null)
+      : (this.sequelIdToRootAnilistId.get(animeId) ?? null);
+
+    if (candidate == null) {
+      const seq = this.sequelCompactById.get(animeId);
+      candidate = seq?.rootAnilistId ?? seq?.anilistId ?? null;
     }
-    return this.sequelIdToRootAnilistId.get(animeId) ?? null;
+
+    // Follow up to 4 hops in case of chained rootAnilistId relations
+    for (let hop = 0; hop < 4 && candidate != null; hop += 1) {
+      const next = this.resolveRootAnilistIdByAnilistId(candidate);
+      if (next == null || next === candidate) break;
+      candidate = next;
+    }
+
+    return candidate;
   }
 
   /**
@@ -577,11 +590,15 @@ export class AnimeService implements OnModuleInit {
    * Ultra-fast O(1) franchise-forgiving guess evaluator backed by in-memory Maps.
    * Performs ZERO PostgreSQL queries on the hot path; falls back to DB only if
    * the index has not finished loading or an ID is missing from RAM.
+   *
+   * Optionally accepts an explicit `targetRootAnilistId` (e.g. from `AnimeOpening`)
+   * so franchise clusters match reliably even if a player submits any season row.
    */
   async evaluateGuessFast(
     guessedAnimeId: string | number,
     targetAnimeId: string | number,
     lang: 'uk' | 'en' | 'ru' = 'en',
+    targetRootAnilistId?: number | null,
   ): Promise<{ displayTitle: string; matchesFranchise: boolean }> {
     const guessedNumericId =
       typeof guessedAnimeId === 'number'
@@ -620,6 +637,32 @@ export class AnimeService implements OnModuleInit {
           return { displayTitle, matchesFranchise: true };
         }
 
+        const guessedCanonicalRoot =
+          this.resolveFranchiseRootAnilistId(guessedNumericId);
+        const resolvedTargetRoot =
+          targetRootAnilistId != null
+            ? (this.resolveRootAnilistIdByAnilistId(targetRootAnilistId) ??
+              targetRootAnilistId)
+            : Number.isInteger(targetNumericId) && targetNumericId > 0
+              ? this.resolveFranchiseRootAnilistId(targetNumericId)
+              : null;
+
+        if (
+          guessedCanonicalRoot != null &&
+          resolvedTargetRoot != null &&
+          guessedCanonicalRoot === resolvedTargetRoot
+        ) {
+          return { displayTitle, matchesFranchise: true };
+        }
+
+        if (
+          targetRootAnilistId != null &&
+          (guessedEntry.anilistId === targetRootAnilistId ||
+            guessedEntry.rootAnilistId === targetRootAnilistId)
+        ) {
+          return { displayTitle, matchesFranchise: true };
+        }
+
         if (targetEntry) {
           const matchesFranchise = matchesAnimeFranchise(
             guessedEntry,
@@ -647,6 +690,14 @@ export class AnimeService implements OnModuleInit {
         guessedAnime.titleUk ||
         guessedAnime.titleRu ||
         `Anime #${guessedNumericId}`;
+
+      if (
+        targetRootAnilistId != null &&
+        (guessedAnime.anilistId === targetRootAnilistId ||
+          guessedAnime.rootAnilistId === targetRootAnilistId)
+      ) {
+        return { displayTitle, matchesFranchise: true };
+      }
 
       if (!targetAnime) {
         return {

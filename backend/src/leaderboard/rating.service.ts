@@ -57,6 +57,13 @@ const SOLO_IMAGE_WIN_DELTAS: Record<number, number> = {
   4: 7,
 };
 
+const SOLO_OPENING_WIN_DELTAS: Record<number, number> = {
+  1: 25,
+  2: 18,
+  3: 12,
+  4: 7,
+};
+
 const LOSS_PENALTY = -10;
 
 export function getRatingTier(rating: number): RatingTier {
@@ -101,6 +108,19 @@ export class RatingService {
     }
     const clampedStep = Math.min(4, Math.max(1, Math.floor(step)));
     return SOLO_IMAGE_WIN_DELTAS[clampedStep] ?? 7;
+  }
+
+  /**
+   * Computes rating delta for Solo Opening mode.
+   * Win: Step 1 (0-2s)=+25, Step 2 (2-5s)=+18, Step 3 (5-10s)=+12, Step 4 (10-15s)=+7.
+   * Loss / Surrender: -10.
+   */
+  calculateSoloOpeningDelta(won: boolean, step: number): number {
+    if (!won) {
+      return LOSS_PENALTY;
+    }
+    const clampedStep = Math.min(4, Math.max(1, Math.floor(step)));
+    return SOLO_OPENING_WIN_DELTAS[clampedStep] ?? 7;
   }
 
   /**

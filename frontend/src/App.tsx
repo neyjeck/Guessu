@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Bell,
+  Disc3,
   Image as ImageIcon,
   Loader2,
   LogIn,
@@ -32,6 +33,7 @@ import { useMultiplayer } from './context/MultiplayerContext';
 import { ImageGameTest } from './pages/ImageGameTest';
 import { LandingPage } from './pages/LandingPage';
 import { LeaderboardPage } from './pages/LeaderboardPage';
+import { OpeningGamePage } from './pages/OpeningGamePage';
 import { ProfilePage } from './pages/ProfilePage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SoloGameTest, UserGameStats } from './pages/SoloGameTest';
@@ -39,6 +41,7 @@ import { SoloGameTest, UserGameStats } from './pages/SoloGameTest';
 export type NavSection =
   | 'play'
   | 'image-game'
+  | 'opening-game'
   | 'multiplayer'
   | 'leaderboard'
   | 'profile'
@@ -243,6 +246,14 @@ export function App() {
               >
                 <ImageIcon size={15} strokeWidth={1.75} />
                 <span>{t.navImageMode}</span>
+              </button>
+              <button
+                type="button"
+                className={`editorial-nav-link ${activeSection === 'opening-game' ? 'active' : ''}`}
+                onClick={() => setActiveSection('opening-game')}
+              >
+                <Disc3 size={15} strokeWidth={1.75} />
+                <span>{t.navOpenings}</span>
               </button>
               <button
                 type="button"
@@ -583,6 +594,18 @@ export function App() {
                   onStatsUpdate={(stats) => setLiveStats(stats)}
                 />
               </div>
+              <div
+                style={{
+                  display: activeSection === 'opening-game' ? 'block' : 'none',
+                }}
+              >
+                <OpeningGamePage
+                  isViewActive={
+                    activeSection === 'opening-game' && !hasBlockingModal
+                  }
+                  onStatsUpdate={(stats) => setLiveStats(stats)}
+                />
+              </div>
             </>
           )}
         </main>
@@ -610,6 +633,15 @@ export function App() {
           >
             <ImageIcon size={18} strokeWidth={1.75} />
             <span>{t.navShortImages}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`mobile-bottom-nav-btn ${activeSection === 'opening-game' && !friendsMenuOpen && !playTogetherOpen ? 'active' : ''}`}
+            onClick={() => setActiveSection('opening-game')}
+          >
+            <Disc3 size={18} strokeWidth={1.75} />
+            <span>{t.navShortOpenings}</span>
           </button>
 
           <button
@@ -674,7 +706,12 @@ export function App() {
           <p className="mp-invite-toast-body">
             <strong>{pendingInvite.from.nickname}</strong>{' '}
             {t.mpInviteFromSuffix} (
-            {pendingInvite.mode === 'image' ? t.mpModeImage : t.mpModeText},{' '}
+            {pendingInvite.mode === 'image'
+              ? t.mpModeImage
+              : pendingInvite.mode === 'opening'
+                ? t.mpModeOpening
+                : t.mpModeText}
+            ,{' '}
             {pendingInvite.roundsCount} {t.mpRoundLabel.toLowerCase()} •{' '}
             <code>{pendingInvite.code}</code>)
           </p>

@@ -6,6 +6,7 @@ import {
   Logger,
   NotFoundException,
   OnModuleDestroy,
+  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import type { Server } from 'socket.io';
@@ -27,6 +28,11 @@ import type {
 } from '../image-game/dto/image-game.dto';
 import { ImageSourceService, STEP_TIERS } from '../image-game/image-source.service';
 import { RatingService } from '../leaderboard/rating.service';
+import {
+  getOpeningTierForStep,
+  OpeningMetadata,
+} from '../opening-game/dto/opening-game.dto';
+import { OpeningGameService } from '../opening-game/opening-game.service';
 import { PresenceService } from '../presence/presence.service';
 import { RedisService } from '../redis/redis.service';
 import {
@@ -37,6 +43,7 @@ import {
   MultiplayerLobby,
   MultiplayerLobbySettings,
   MultiplayerMode,
+  MultiplayerOpeningRoundData,
   MultiplayerPlayer,
   MultiplayerPlayerAttemptedPayload,
   MultiplayerRoundState,
@@ -70,6 +77,8 @@ export class MultiplayerService implements OnModuleDestroy {
   private static readonly LOBBY_TTL_SECONDS = 3 * 60 * 60; // 3 hours
   private static readonly DEFAULT_TEXT_STEP_SEC = 15;
   private static readonly DEFAULT_IMAGE_STEP_SEC = 10;
+  private static readonly DEFAULT_OPENING_STEP_SEC = 12;
+  private static readonly OPENING_PRELOAD_INTERMISSION_MS = 3_000;
   private static readonly ROUND_RESULT_DELAY_MS = 7_000;
   private static readonly DISCONNECT_GRACE_MS = 30_000;
   private static readonly GUESS_COOLDOWN_MS = 1_500;
@@ -94,6 +103,7 @@ export class MultiplayerService implements OnModuleDestroy {
     private readonly imageSourceService: ImageSourceService,
     private readonly presenceService: PresenceService,
     private readonly ratingService: RatingService,
+    @Optional() private readonly openingGameService?: OpeningGameService,
   ) {}
 
   setServer(server: Server): void {
@@ -212,12 +222,19 @@ export class MultiplayerService implements OnModuleDestroy {
     input: Partial<MultiplayerLobbySettings>,
     fallback?: MultiplayerLobbySettings,
   ): MultiplayerLobbySettings {
+    const normalizedModeInput =
+      typeof input.mode === 'string'
+        ? input.mode.trim().toLowerCase()
+        : undefined;
     const mode: MultiplayerMode =
-      input.mode === 'image' || input.mode === 'text'
-        ? input.mode
+      normalizedModeInput === 'image' ||
+      normalizedModeInput === 'text' ||
+      normalizedModeInput === 'opening'
+        ? normalizedModeInput
         : (fallback?.mode ?? 'text');
 
-    const modeChanged = fallback && input.mode && input.mode !== fallback.mode;
+    const modeChanged =
+      fallback && normalizedModeInput && mode !== fallback.mode;
 
     const imageCategory: ImageGameCategory =
       input.imageCategory && ALLOWED_CATEGORIES.has(input.imageCategory)
@@ -243,7 +260,9 @@ export class MultiplayerService implements OnModuleDestroy {
     const defaultStepForMode =
       mode === 'image'
         ? MultiplayerService.DEFAULT_IMAGE_STEP_SEC
-        : MultiplayerService.DEFAULT_TEXT_STEP_SEC;
+        : mode === 'opening'
+          ? MultiplayerService.DEFAULT_OPENING_STEP_SEC
+          : MultiplayerService.DEFAULT_TEXT_STEP_SEC;
 
     let stepTimeSec: number;
     if (typeof input.stepTimeSec === 'number' && Number.isFinite(input.stepTimeSec)) {
@@ -440,6 +459,21 @@ export class MultiplayerService implements OnModuleDestroy {
         'uk',
       );
 
+      const openingAudioUrl = rs.opening?.audioUrl;
+      const unlockedEndSec = rs.opening
+        ? getOpeningTierForStep(rs.currentStep).endSec
+        : undefined;
+      const openingMeta: OpeningMetadata | null | undefined = rs.opening
+        ? revealAll
+          ? {
+              slug: rs.opening.slug,
+              songTitle: rs.opening.songTitle,
+              artistName: rs.opening.artistName,
+              sourceAnilistId: rs.opening.sourceAnilistId,
+            }
+          : null
+        : undefined;
+
       clientRound = {
         roundToken: rs.roundToken,
         clueLang: authoritativeClueLang,
@@ -456,6 +490,9 @@ export class MultiplayerService implements OnModuleDestroy {
         ...(clues ? { clues } : {}),
         ...(images ? { images } : {}),
         ...(imageLabels ? { imageLabels } : {}),
+        ...(openingAudioUrl ? { openingAudioUrl } : {}),
+        ...(unlockedEndSec !== undefined ? { unlockedEndSec } : {}),
+        ...(openingMeta !== undefined ? { openingMeta } : {}),
         ...(revealAll
           ? { targetAnime, answer: targetAnime }
           : { targetAnime: null, answer: null }),
@@ -1039,6 +1076,7 @@ export class MultiplayerService implements OnModuleDestroy {
         trimmedAnimeId,
         lobby.roundState.targetAnimeId,
         authoritativeLang,
+        lobby.roundState.targetRootAnilistId ?? null,
       );
 
       if (!matchesFranchise) {
@@ -1063,10 +1101,19 @@ export class MultiplayerService implements OnModuleDestroy {
       this.clearStepTimer(code);
 
       const rs = lobby.roundState;
-      const pointsAwarded = Math.max(
-        10,
-        (rs.totalSteps - rs.currentStep + 1) * 10,
-      );
+      let pointsAwarded: number;
+      if (lobby.settings.mode === 'opening' || rs.opening) {
+        const tier = getOpeningTierForStep(rs.currentStep);
+        const stepDurationMs = Math.max(1000, rs.stepEndsAt - rs.stepStartedAt);
+        const remainingMs = Math.max(0, rs.stepEndsAt - Date.now());
+        const speedBonus = Math.round((remainingMs / stepDurationMs) * 250);
+        pointsAwarded = tier.mpBasePoints + speedBonus;
+      } else {
+        pointsAwarded = Math.max(
+          10,
+          (rs.totalSteps - rs.currentStep + 1) * 10,
+        );
+      }
       player.roundsWon += 1;
       player.score += pointsAwarded;
 
@@ -1250,6 +1297,7 @@ export class MultiplayerService implements OnModuleDestroy {
             mode: 'text';
             targetAnimeId: string;
             targetAnilistId: number | null;
+            targetRootAnilistId?: number | null;
             clues: GameClueItem[];
             clueLang: SupportedLanguage;
           }
@@ -1257,13 +1305,57 @@ export class MultiplayerService implements OnModuleDestroy {
             mode: 'image';
             targetAnimeId: string;
             targetAnilistId: number | null;
+            targetRootAnilistId?: number | null;
             images: ImagePackItem[];
             imageCategory: ImageGameCategory;
+            clueLang: SupportedLanguage;
+          }
+        | {
+            mode: 'opening';
+            targetAnimeId: string;
+            targetAnilistId: number | null;
+            targetRootAnilistId: number;
+            opening: MultiplayerOpeningRoundData;
             clueLang: SupportedLanguage;
           };
 
       try {
-        if (prep.settings.mode === 'image') {
+        if (prep.settings.mode === 'opening') {
+          const opRound = await this.generateOpeningRound(prep.usedAnimeIds);
+          generatedRound = {
+            mode: 'opening',
+            targetAnimeId: opRound.targetAnimeId,
+            targetAnilistId: opRound.targetAnilistId,
+            targetRootAnilistId: opRound.targetRootAnilistId,
+            opening: opRound.opening,
+            clueLang: prep.clueLang,
+          };
+
+          // Emit obfuscated proxy audio URL immediately so all clients buffer
+          // the opening BEFORE the round countdown timer starts (3s intermission)
+          const preloadPayload = {
+            code: normalizedCode,
+            nextRound: prep.nextRoundNumber,
+            roundsCount: prep.settings.roundsCount,
+            mode: 'opening' as const,
+            clueLang: prep.clueLang,
+            preloadAudioUrl: opRound.opening.audioUrl,
+            preloadMs: MultiplayerService.OPENING_PRELOAD_INTERMISSION_MS,
+          };
+          this.server
+            ?.to(this.roomName(normalizedCode))
+            .emit('lobby:round-loading', preloadPayload);
+          this.server
+            ?.to(this.roomName(normalizedCode))
+            .emit('lobby:audio-preload', preloadPayload);
+
+          await new Promise<void>((resolve) =>
+            setTimeout(
+              resolve,
+              MultiplayerService.OPENING_PRELOAD_INTERMISSION_MS,
+            ),
+          );
+        } else if (prep.settings.mode === 'image') {
           const imgRound = await this.generateImageRound(
             prep.settings.imageCategory,
             prep.usedAnimeIds,
@@ -1323,13 +1415,16 @@ export class MultiplayerService implements OnModuleDestroy {
 
         const now = Date.now();
         const roundToken = crypto.randomBytes(16).toString('hex');
-        const totalSteps = generatedRound.mode === 'image' ? 4 : 6;
+        const totalSteps = generatedRound.mode === 'text' ? 6 : 4;
         const stepEndsAt = now + lobby.settings.stepTimeSec * 1000;
 
         const roundState: MultiplayerRoundState = {
           roundToken,
           targetAnimeId: generatedRound.targetAnimeId,
           targetAnilistId: generatedRound.targetAnilistId,
+          ...(generatedRound.targetRootAnilistId != null
+            ? { targetRootAnilistId: generatedRound.targetRootAnilistId }
+            : {}),
           clueLang: generatedRound.clueLang,
           currentStep: 1,
           totalSteps,
@@ -1342,10 +1437,12 @@ export class MultiplayerService implements OnModuleDestroy {
           targetAnime: null,
           ...(generatedRound.mode === 'text'
             ? { clues: generatedRound.clues }
-            : {
-                images: generatedRound.images,
-                imageCategory: generatedRound.imageCategory,
-              }),
+            : generatedRound.mode === 'opening'
+              ? { opening: generatedRound.opening }
+              : {
+                  images: generatedRound.images,
+                  imageCategory: generatedRound.imageCategory,
+                }),
         };
 
         lobby.currentRound = prep.nextRoundNumber;
@@ -1502,6 +1599,12 @@ export class MultiplayerService implements OnModuleDestroy {
         requiredVotes,
         votesCount: 0,
         votesRequired: requiredVotes,
+        ...(rs.opening
+          ? {
+              openingAudioUrl: rs.opening.audioUrl,
+              unlockedEndSec: getOpeningTierForStep(rs.currentStep).endSec,
+            }
+          : {}),
         ...(unlockedClues
           ? {
               clue: unlockedClues[unlockedClues.length - 1],
@@ -1585,6 +1688,15 @@ export class MultiplayerService implements OnModuleDestroy {
         }))
       : undefined;
 
+    const openingMeta: OpeningMetadata | undefined = rs.opening
+      ? {
+          slug: rs.opening.slug,
+          songTitle: rs.opening.songTitle,
+          artistName: rs.opening.artistName,
+          sourceAnilistId: rs.opening.sourceAnilistId,
+        }
+      : undefined;
+
     this.server?.to(this.roomName(lobby.code)).emit('lobby:round-ended', {
       code: lobby.code,
       roundToken: rs.roundToken,
@@ -1596,6 +1708,8 @@ export class MultiplayerService implements OnModuleDestroy {
       answer: targetAnime,
       ...(imageLabels ? { imageLabels } : {}),
       ...(images ? { images } : {}),
+      ...(rs.opening ? { openingAudioUrl: rs.opening.audioUrl } : {}),
+      ...(openingMeta ? { openingMeta } : {}),
       ...(rs.clues ? { clues: rs.clues } : {}),
       leaderboard,
       roundEndsAt,
@@ -1847,15 +1961,64 @@ export class MultiplayerService implements OnModuleDestroy {
     ];
   }
 
+  private async generateOpeningRound(usedAnimeIds: string[]): Promise<{
+    targetAnimeId: string;
+    targetAnilistId: number | null;
+    targetRootAnilistId: number;
+    opening: MultiplayerOpeningRoundData;
+  }> {
+    if (!this.openingGameService) {
+      throw new ServiceUnavailableException(
+        'Opening mode service is not configured.',
+      );
+    }
+
+    const numericUsedIds = usedAnimeIds
+      .map((id) => Number.parseInt(id, 10))
+      .filter((id) => Number.isInteger(id) && id > 0);
+    const excludeRoots = numericUsedIds
+      .map((id) => this.animeService.resolveFranchiseRootAnilistId(id))
+      .filter((id): id is number => id != null);
+
+    // Use popular tier (streak = 4 -> top 400 franchises) for engaging multiplayer rounds
+    const selected = await this.openingGameService.pickRandomOpening(
+      excludeRoots,
+      numericUsedIds,
+      4,
+    );
+    const { token, proxyUrl } =
+      await this.openingGameService.registerAudioToken(
+        selected.audioUrl,
+        selected.videoUrl,
+        MultiplayerService.LOBBY_TTL_SECONDS,
+      );
+
+    return {
+      targetAnimeId: String(selected.animeId),
+      targetAnilistId: selected.rootAnilistId,
+      targetRootAnilistId: selected.rootAnilistId,
+      opening: {
+        audioToken: token,
+        audioUrl: proxyUrl,
+        slug: selected.slug,
+        songTitle: selected.songTitle,
+        artistName: selected.artistName,
+        sourceAnilistId: selected.sourceAnilistId,
+      },
+    };
+  }
+
   private async evaluateGuess(
     guessedAnimeId: string,
     targetAnimeId: string,
     lang: SupportedLanguage,
+    targetRootAnilistId?: number | null,
   ): Promise<{ displayTitle: string; matchesFranchise: boolean }> {
     return this.animeService.evaluateGuessFast(
       guessedAnimeId,
       targetAnimeId,
       lang,
+      targetRootAnilistId,
     );
   }
 
