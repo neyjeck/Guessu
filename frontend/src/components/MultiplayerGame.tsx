@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Archive,
   ArrowRight,
@@ -100,7 +100,9 @@ export function MultiplayerGame({
   const [guessError, setGuessError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [activeFrameStep, setActiveFrameStep] = useState<number>(1);
+  const [failedCoverUrl, setFailedCoverUrl] = useState<string | null>(null);
 
+  const streamRef = useRef<HTMLDivElement | null>(null);
   const streamEndRef = useRef<HTMLDivElement | null>(null);
   const prevImageStepRef = useRef<number>(1);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -127,10 +129,19 @@ export function MultiplayerGame({
   useEffect(() => {
     setSelectedAnime(null);
     setGuessError(null);
+    setFailedCoverUrl(null);
     setAutocompleteKey((prev) => prev + 1);
     setActiveFrameStep(1);
     prevImageStepRef.current = 1;
   }, [roundToken]);
+
+  const scrollTextStreamToBottom = useCallback(() => {
+    const stream = streamRef.current;
+    if (stream) {
+      stream.scrollTo({ top: stream.scrollHeight, behavior: 'smooth' });
+    }
+    streamEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, []);
 
   // Auto-focus newly unlocked image frame in Image Mode
   const currentStep = lobby?.roundState?.currentStep ?? 1;
@@ -141,16 +152,25 @@ export function MultiplayerGame({
     prevImageStepRef.current = currentStep;
   }, [currentStep, lobby?.settings.mode]);
 
-  // Auto-scroll party text chat stream
+  const revealedAnswerId =
+    lobby?.roundState?.targetAnime?.id ?? lobby?.roundState?.answer?.id ?? '';
+
+  // Auto-scroll party text chat stream whenever messages, step, pending guess, or verdict update
   useEffect(() => {
-    if (lobby?.settings.mode === 'text') {
-      streamEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-    }
+    if (lobby?.settings.mode !== 'text') return;
+    const rafId = window.requestAnimationFrame(() => {
+      scrollTextStreamToBottom();
+    });
+    return () => window.cancelAnimationFrame(rafId);
   }, [
     partyFeed.length,
+    currentStep,
+    pendingGuessTitle,
     lobby?.status,
     lobby?.settings.mode,
+    revealedAnswerId,
     isRoundLoading,
+    scrollTextStreamToBottom,
   ]);
 
   const sortedPlayers = useMemo(() => {
@@ -438,12 +458,21 @@ export function MultiplayerGame({
       : 0;
 
   const isFinalStep = rs ? rs.currentStep >= rs.totalSteps : false;
-  const voteCount = rs?.nextStepVotes.length ?? 0;
-  const voteRequired = rs?.nextStepVotesRequired ?? 2;
+  const connectedPlayerCount = Math.max(
+    1,
+    lobby.players.filter((p) => p.connected).length || lobby.players.length,
+  );
+  const voteCount = rs?.votesCount ?? rs?.nextStepVotes.length ?? 0;
+  const voteRequired =
+    rs?.votesRequired ?? rs?.nextStepVotesRequired ?? connectedPlayerCount;
   const hasUserVoted = rs ? rs.nextStepVotes.includes(user.id) : false;
   const isFinalRound = lobby.currentRound >= lobby.settings.roundsCount;
   const isPlaying = lobby.status === 'PLAYING';
   const isRoundResult = lobby.status === 'ROUND_RESULT';
+  const revealedAnswer = rs?.targetAnime ?? rs?.answer ?? null;
+  const roomClueLang = rs?.clueLang ?? lobby.settings.language;
+  const roomClueLangBadge =
+    roomClueLang === 'uk' ? 'UA' : roomClueLang === 'ru' ? 'RU' : 'EN';
 
   // Ensure text mode always renders all unlocked clues even if client reconnected mid-round
   const effectiveTextFeed = (() => {
@@ -537,6 +566,13 @@ export function MultiplayerGame({
           </div>
 
           <div className="archivist-header-controls">
+            <span
+              className="archivist-meta-chip font-mono"
+              title={t.mpClueLangHint}
+            >
+              <strong>{roomClueLangBadge}</strong>
+            </span>
+
             {rs && (
               <span className="archivist-meta-chip font-mono">
                 <span className="archivist-chip-prefix">
@@ -603,7 +639,12 @@ export function MultiplayerGame({
         )}
 
         {/* Scrollable Party Chat Stream */}
-        <div className="archivist-chat-stream" role="log" aria-live="polite">
+        <div
+          ref={streamRef}
+          className="archivist-chat-stream"
+          role="log"
+          aria-live="polite"
+        >
           {isRoundLoading ? (
             <div className="chat-msg-row incoming">
               <div className="chat-typing-bubble" role="status">
@@ -779,48 +820,61 @@ export function MultiplayerGame({
                     </div>
                   )}
 
-                  {rs.targetAnime && (
+                  {revealedAnswer && (
                     <div className="verdict-dossier-body">
-                      {rs.targetAnime.coverUrl && (
+                      {revealedAnswer.coverUrl &&
+                      failedCoverUrl !== revealedAnswer.coverUrl ? (
                         <img
-                          src={rs.targetAnime.coverUrl}
-                          alt={getLocalizedTitle(rs.targetAnime, lang)}
+                          src={revealedAnswer.coverUrl}
+                          alt={getLocalizedTitle(revealedAnswer, lang)}
+                          referrerPolicy="no-referrer"
+                          onLoad={scrollTextStreamToBottom}
+                          onError={() =>
+                            setFailedCoverUrl(revealedAnswer.coverUrl ?? null)
+                          }
                           className="verdict-poster"
                         />
+                      ) : (
+                        <div
+                          className="verdict-poster-fallback"
+                          aria-hidden="true"
+                        >
+                          <Archive size={22} strokeWidth={1.6} />
+                        </div>
                       )}
                       <div className="verdict-titles">
                         <h3 className="verdict-primary-title">
-                          {getLocalizedTitle(rs.targetAnime, lang)}
+                          {getLocalizedTitle(revealedAnswer, lang)}
                         </h3>
                         <div className="verdict-alt-list">
-                          {rs.targetAnime.titleRomaji && (
+                          {revealedAnswer.titleRomaji && (
                             <span>
                               <strong className="font-mono">ROMAJI</strong>{' '}
-                              {rs.targetAnime.titleRomaji}
+                              {revealedAnswer.titleRomaji}
                             </span>
                           )}
-                          {rs.targetAnime.titleEn &&
-                            rs.targetAnime.titleEn !==
-                              getLocalizedTitle(rs.targetAnime, lang) && (
+                          {revealedAnswer.titleEn &&
+                            revealedAnswer.titleEn !==
+                              getLocalizedTitle(revealedAnswer, lang) && (
                               <span>
                                 <strong className="font-mono">EN</strong>{' '}
-                                {rs.targetAnime.titleEn}
+                                {revealedAnswer.titleEn}
                               </span>
                             )}
-                          {rs.targetAnime.titleUk &&
-                            rs.targetAnime.titleUk !==
-                              getLocalizedTitle(rs.targetAnime, lang) && (
+                          {revealedAnswer.titleUk &&
+                            revealedAnswer.titleUk !==
+                              getLocalizedTitle(revealedAnswer, lang) && (
                               <span>
                                 <strong className="font-mono">UA</strong>{' '}
-                                {rs.targetAnime.titleUk}
+                                {revealedAnswer.titleUk}
                               </span>
                             )}
-                          {rs.targetAnime.titleRu &&
-                            rs.targetAnime.titleRu !==
-                              getLocalizedTitle(rs.targetAnime, lang) && (
+                          {revealedAnswer.titleRu &&
+                            revealedAnswer.titleRu !==
+                              getLocalizedTitle(revealedAnswer, lang) && (
                               <span>
                                 <strong className="font-mono">RU</strong>{' '}
-                                {rs.targetAnime.titleRu}
+                                {revealedAnswer.titleRu}
                               </span>
                             )}
                         </div>
@@ -858,7 +912,7 @@ export function MultiplayerGame({
             </>
           )}
 
-          <div ref={streamEndRef} />
+          <div ref={streamEndRef} className="chat-stream-end-sentinel" />
         </div>
 
         {/* Fixed Bottom Composer */}
@@ -905,7 +959,7 @@ export function MultiplayerGame({
                 {isFinalStep ? t.mpSkipRoundVoteBtn : t.mpNextClueVoteBtn}
               </span>
               <span className="composer-step-rem font-mono">
-                {voteCount}/{voteRequired}
+                ({voteCount}/{voteRequired})
               </span>
               {hasUserVoted && (
                 <span className="mp-voted-tag font-mono">{t.mpVotedState}</span>
@@ -1129,21 +1183,33 @@ export function MultiplayerGame({
                       </div>
                     )}
 
-                    {rs.targetAnime && (
+                    {revealedAnswer && (
                       <div className="mp-overlay-answer">
-                        {rs.targetAnime.coverUrl && (
+                        {revealedAnswer.coverUrl &&
+                        failedCoverUrl !== revealedAnswer.coverUrl ? (
                           <img
-                            src={rs.targetAnime.coverUrl}
-                            alt={getLocalizedTitle(rs.targetAnime, lang)}
+                            src={revealedAnswer.coverUrl}
+                            alt={getLocalizedTitle(revealedAnswer, lang)}
+                            referrerPolicy="no-referrer"
+                            onError={() =>
+                              setFailedCoverUrl(revealedAnswer.coverUrl ?? null)
+                            }
                             className="mp-overlay-poster"
                           />
+                        ) : (
+                          <div
+                            className="mp-overlay-poster-fallback"
+                            aria-hidden="true"
+                          >
+                            <Archive size={18} strokeWidth={1.6} />
+                          </div>
                         )}
                         <div className="mp-overlay-answer-text">
-                          <h3>{getLocalizedTitle(rs.targetAnime, lang)}</h3>
-                          {rs.targetAnime.titleRomaji &&
-                            rs.targetAnime.titleRomaji !==
-                              getLocalizedTitle(rs.targetAnime, lang) && (
-                              <span>{rs.targetAnime.titleRomaji}</span>
+                          <h3>{getLocalizedTitle(revealedAnswer, lang)}</h3>
+                          {revealedAnswer.titleRomaji &&
+                            revealedAnswer.titleRomaji !==
+                              getLocalizedTitle(revealedAnswer, lang) && (
+                              <span>{revealedAnswer.titleRomaji}</span>
                             )}
                         </div>
                       </div>

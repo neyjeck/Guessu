@@ -12,7 +12,7 @@ tags:
 > **Note:** Keep this file strictly under 100 lines. Read at the start of every session and update upon task completion.
 
 ## Current Context
-- **Active Branch:** `staging` (merged `fix/perf-typeahead-and-anti-abuse` on top of `dev` / `chore/production-docker-deploy` milestones)
+- **Active Branch:** `staging` (merged `fix/online-clues-verdict-and-votes` on top of `fix/perf-typeahead-and-anti-abuse` / `chore/production-docker-deploy` milestones)
 - **Latest Release Branch:** `main` (initial scaffolding synced)
 - **CI Pipeline:** `.github/workflows/ci.yml` configured for `main`, `dev`, and `feat/**`
 - **Database Status:** Prisma migrations through `add_user_rating` applied (`User.rating` DESC index `User_rating_idx`, `Friendship` model, `AnimeImagePack` `version: 2` tiered pools, `User` profile/favorites/theme/privacy/stats fields, 30,549-row catalog consolidated into 21,444 roots / 9,105 sequels, `pg_trgm` & all 6 GIN indexes active).
@@ -75,16 +75,14 @@ tags:
   - Added `lobby:player-attempted` room broadcast (`{ userId, nickname, guessedTitle, timestamp }`) in `MultiplayerService` on incorrect guesses without leaking the target answer; wired chronological `partyFeed` & `partyAttempts` in `MultiplayerContext`.
   - Upgraded `MultiplayerGame.tsx` with party Archivist Chat (round indicator, flat timer bar, player ticker, live peer miss bubbles, vote divider pills, inline stamped Winner Card), synced Contact Sheet + live activity strip + stamped Winner Overlay for Image Mode, and editorial Final Standings table (`01`/`02`/`03` typographic ranks + rating deltas).
   - Redesigned `PlayTogetherModal.tsx` (sharp dark dialog, segmented selectors, spaced mono code input), `MultiplayerLobby.tsx` (Archival Ticket room code pass, live roster + collapsible Invite Friends drawer, Rules Manifesto), `LeaderboardPage.tsx` (Top 3 Showcase Strip with gold/silver/bronze hairline accents + high-density `#04..#100` table + sticky My Rank bar), `FriendsMenu.tsx`, `UserProfileModal.tsx`, `ProfilePage.tsx`, and `SettingsPage.tsx` — verified zero duplicate language switchers and 100% `uk`/`en`/`ru` localization.
-- [x] Guessu Rebrand & Rookie Badge Removal (`refactor/rebrand-guessu-remove-rookie-badge`):
-  - Rebranded frontend wordmark (`Guessu` across Header, Landing footer, Auth screens, `index.html`, and `uk`/`en`/`ru` i18n), backend email templates & `SMTP_FROM` defaults, and docs (`DESIGN_SYSTEM.md`, `API_CONTRACT.md`, `STATE.md`).
-  - Removed all `Rookie Guesser` / `badgeTitle` UI badges and unused CSS across Profile, `UserProfileModal`, Leaderboard, and Header while keeping numeric rating, rank, and tier intact.
-- [x] Full Mobile (`360px–639px`) & Tablet (`640px–1023px`) Responsive Frontend (`feat/responsive-mobile-tablet-ui`):
-  - Added `viewport-fit=cover`, `overflow-x: clip`, `100dvh` containers, safe-area insets, single-row tablet header, compact mobile top bar + 5-tab bottom nav, and responsive layouts across all pages/modals with strictly **one** `UA · EN · RU` language switcher.
+- [x] Guessu Rebrand & Rookie Badge Removal (`refactor/rebrand-guessu-remove-rookie-badge`): rebranded wordmark, email templates, and docs to `Guessu`; removed all `Rookie Guesser` / `badgeTitle` UI badges while retaining rating, rank, and tier.
+- [x] Full Mobile (`360px–639px`) & Tablet (`640px–1023px`) Responsive Frontend (`feat/responsive-mobile-tablet-ui`): `viewport-fit=cover`, `100dvh` containers, safe-area insets, single-row tablet header, mobile bottom nav, and strictly **one** `UA · EN · RU` switcher.
 - [x] Production Docker Compose + Caddy HTTPS Deployment & Security Hardening (`chore/production-docker-deploy`): relative same-origin API/Socket.IO resolution, multi-stage `frontend`/`backend` Dockerfiles, `GET /api/health`, `trust proxy`, strict `CORS_ORIGIN`, `docker-compose.prod.yml`, `Caddyfile`, and `docs/DEPLOY.md`.
-- [x] Performance, Global Type-to-Search & Solo Anti-Abuse (`fix/perf-typeahead-and-anti-abuse`):
-  - Loaded compact in-memory anime search index (`OnModuleInit` + `refreshSearchIndex()`) with 1-byte Latin1 / Unicode blobs, LRU query cache, and O(1) root/sequel franchise maps in `AnimeService` (0 DB queries per keystroke, `< 15ms` search & O(1) guess validation across Solo & Multiplayer + parallelized Redis/DB writes).
-  - Upgraded `AnimeAutocompleteInput` (`90ms` debounce, 60-query LRU cache, `AbortController`, click/blur race fix, keyboard navigation) and added `useGlobalTypeToSearch` + optimistic pending guess states across all 4 gameplay modes.
-  - Enforced server-side active round persistence (`GET /api/game/active`, `GET /api/image-game/active`, 24h Redis + `GameSession` audit) so F5 always restores the active round, and treated `forceNew: true` on unsolved rounds as a strict `-10 MMR` forfeit & streak reset with clear UI confirmation.
+- [x] Performance, Global Type-to-Search & Solo Anti-Abuse (`fix/perf-typeahead-and-anti-abuse`): compact in-memory anime search index (`< 15ms` search & O(1) franchise guess validation), upgraded `AnimeAutocompleteInput` (`90ms` debounce + LRU cache), `useGlobalTypeToSearch`, server-side active round persistence (`GET /api/game/active`, `GET /api/image-game/active`), and `-10 MMR` forfeit enforcement on `forceNew: true`.
+- [x] Text Clues Verdict Card, Online Clue Language Sync & Unanimous Skip Votes (`fix/online-clues-verdict-and-votes`):
+  - Fixed CSS Flexbox height collapse on `.archival-verdict-card` (`flex-shrink: 0; min-height: fit-content; overflow: visible;`), added `referrerPolicy="no-referrer"` + fallback tiles and `requestAnimationFrame` auto-scroll in `SoloGameTest` & `MultiplayerGame`, and persisted full `targetAnime`/`answer` across `lobby:round-ended`, `lobby:guess-result`, and reconnect `lobby:state`.
+  - Enforced authoritative room `clueLang` (`lobby.settings.language` / `roundState.clueLang`), guarded concurrent round starts (`generatingLobbies`), hardened `AiClueService` Cyrillic/English validation + Redis backup eviction, and eliminated English leaks from `uk`/`ru` offline fallback clues.
+  - Replaced hardcoded 2-vote skip cap with unanimous active unguessed player threshold (`votesCount`/`votesRequired` in all vote/state payloads, duplicate-vote guard, and live disconnect/leave/kick recalculation with immediate auto-advance); added Jest suites for `MultiplayerService` and `AiClueService`.
 
 ## Tasks In Progress
 - [ ] Ready for production deployment (`docs/DEPLOY.md`) and release cut (`dev` -> `main` upon user approval).

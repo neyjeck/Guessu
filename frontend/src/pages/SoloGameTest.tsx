@@ -141,9 +141,11 @@ export function SoloGameTest({
   const [confirmingForfeit, setConfirmingForfeit] = useState(false);
   const [forfeitNotice, setForfeitNotice] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [failedCoverUrl, setFailedCoverUrl] = useState<string | null>(null);
 
   const lastSyncedLangRef = useRef<AppLanguage | null>(null);
   const langRequestSeqRef = useRef(0);
+  const streamRef = useRef<HTMLDivElement | null>(null);
   const streamEndRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const submittingRef = useRef(false);
@@ -237,10 +239,33 @@ export function SoloGameTest({
     [onStatsUpdate, refreshProfile],
   );
 
+  const scrollStreamToBottom = useCallback(() => {
+    const stream = streamRef.current;
+    if (stream) {
+      stream.scrollTo({ top: stream.scrollHeight, behavior: 'smooth' });
+    }
+    streamEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, []);
+
   // Smoothly auto-scroll the chat stream whenever messages, typing state, or verdict change
   useEffect(() => {
-    streamEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [chatEvents.length, isStarting, isSubmitting, gameState?.status, showUnrevealed]);
+    const rafId = window.requestAnimationFrame(() => {
+      scrollStreamToBottom();
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [
+    chatEvents.length,
+    isStarting,
+    isSubmitting,
+    gameState?.status,
+    gameState?.answer?.id,
+    showUnrevealed,
+    scrollStreamToBottom,
+  ]);
+
+  useEffect(() => {
+    setFailedCoverUrl(null);
+  }, [gameState?.sessionId, gameState?.answer?.coverUrl]);
 
   const handleStartRound = useCallback(
     async (explicitLang?: AppLanguage, forceNew = false) => {
@@ -678,7 +703,12 @@ export function SoloGameTest({
       )}
 
       {/* Scrollable Chat Message Stream */}
-      <div className="archivist-chat-stream" role="log" aria-live="polite">
+      <div
+        ref={streamRef}
+        className="archivist-chat-stream"
+        role="log"
+        aria-live="polite"
+      >
         {chatEvents.map((event) => {
           if (event.kind === 'clue') {
             const clue = cluesByStep.get(event.step);
@@ -722,6 +752,7 @@ export function SoloGameTest({
                     <img
                       src={event.coverUrl}
                       alt={event.title}
+                      referrerPolicy="no-referrer"
                       className="chat-guess-thumb"
                     />
                   )}
@@ -827,12 +858,25 @@ export function SoloGameTest({
 
               {gameState.answer && (
                 <div className="verdict-dossier-body">
-                  {gameState.answer.coverUrl && (
+                  {gameState.answer.coverUrl &&
+                  failedCoverUrl !== gameState.answer.coverUrl ? (
                     <img
                       src={gameState.answer.coverUrl}
                       alt={getLocalizedAnimeTitle(gameState.answer, lang)}
+                      referrerPolicy="no-referrer"
+                      onLoad={scrollStreamToBottom}
+                      onError={() =>
+                        setFailedCoverUrl(gameState.answer?.coverUrl ?? null)
+                      }
                       className="verdict-poster"
                     />
+                  ) : (
+                    <div
+                      className="verdict-poster-fallback"
+                      aria-hidden="true"
+                    >
+                      <Archive size={22} strokeWidth={1.6} />
+                    </div>
                   )}
                   <div className="verdict-titles">
                     <h3 className="verdict-primary-title">
@@ -930,7 +974,7 @@ export function SoloGameTest({
             </article>
           )}
 
-        <div ref={streamEndRef} />
+        <div ref={streamEndRef} className="chat-stream-end-sentinel" />
       </div>
 
       {/* Fixed Bottom Chat Composer Bar */}

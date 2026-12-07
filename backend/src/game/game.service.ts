@@ -9,6 +9,7 @@ import { Anime, GameMode, GameStatus } from '@prisma/client';
 import {
   AiClueService,
   GeneratedClueSet,
+  normalizeSupportedLanguage,
   SupportedLanguage,
 } from '../ai/ai-clue.service';
 import { AnimeEnrichmentService } from '../anime/anime-enrichment.service';
@@ -146,7 +147,7 @@ export class GameService {
     }
 
     const requestedLang: SupportedLanguage | null =
-      rawLang === 'uk' || rawLang === 'ru' || rawLang === 'en' ? rawLang : null;
+      rawLang ? normalizeSupportedLanguage(rawLang, existingState.lang) : null;
 
     if (requestedLang && requestedLang !== existingState.lang) {
       const switched = await this.switchSoloRoundLanguage(userId, {
@@ -212,10 +213,7 @@ export class GameService {
     userId: string,
     dto: StartGameDto,
   ): Promise<SoloGameResponse> {
-    const lang: SupportedLanguage =
-      dto.lang === 'uk' || dto.lang === 'ru' || dto.lang === 'en'
-        ? dto.lang
-        : 'en';
+    const lang: SupportedLanguage = normalizeSupportedLanguage(dto.lang, 'en');
     const forceNew = dto.forceNew === true;
 
     const [user, existingState] = await Promise.all([
@@ -630,10 +628,10 @@ export class GameService {
     userId: string,
     dto: StartGameDto,
   ): Promise<SoloGameResponse> {
-    const targetLang: SupportedLanguage =
-      dto.lang === 'uk' || dto.lang === 'ru' || dto.lang === 'en'
-        ? dto.lang
-        : 'en';
+    const targetLang: SupportedLanguage = normalizeSupportedLanguage(
+      dto.lang,
+      'en',
+    );
 
     const state = await this.getSoloStateFromRedis(userId);
     if (!state) {

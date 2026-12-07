@@ -82,8 +82,9 @@ export function PlayTogetherModal({
   useEffect(() => {
     if (isOpen) {
       setError(null);
+      setClueLang(lang);
     }
-  }, [isOpen]);
+  }, [isOpen, lang]);
 
   if (!isOpen) return null;
 

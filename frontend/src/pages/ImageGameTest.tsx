@@ -789,6 +789,7 @@ export function ImageGameTest({
                 <img
                   src={gameState.answer.coverUrl}
                   alt={getLocalizedAnswerTitle(gameState.answer, lang)}
+                  referrerPolicy="no-referrer"
                   className="dossier-verdict-poster"
                 />
               )}

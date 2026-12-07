@@ -12,6 +12,37 @@ import { DEFAULT_GROQ_MODEL, resolveGroqModels } from './groq-model.util';
 export type SupportedLanguage = 'uk' | 'en' | 'ru';
 export type ClueProvider = 'groq' | 'gemini' | 'redis-backup' | 'fallback';
 
+export function normalizeSupportedLanguage(
+  raw: unknown,
+  fallback: SupportedLanguage = 'en',
+): SupportedLanguage {
+  if (typeof raw !== 'string') return fallback;
+  const cleaned = raw.trim().toLowerCase();
+  if (
+    cleaned === 'uk' ||
+    cleaned === 'ua' ||
+    cleaned.startsWith('uk-') ||
+    cleaned.startsWith('uk_')
+  ) {
+    return 'uk';
+  }
+  if (
+    cleaned === 'ru' ||
+    cleaned.startsWith('ru-') ||
+    cleaned.startsWith('ru_')
+  ) {
+    return 'ru';
+  }
+  if (
+    cleaned === 'en' ||
+    cleaned.startsWith('en-') ||
+    cleaned.startsWith('en_')
+  ) {
+    return 'en';
+  }
+  return fallback;
+}
+
 export interface GeneratedClueSet {
   hard: [string, string];
   medium: [string, string];
@@ -41,11 +72,67 @@ export interface AnimeDossier {
 }
 
 const CYRILLIC_RE = /[А-Яа-яЁёІіЇїЄєҐґ]/;
-const LEAKED_ENGLISH_SENTENCE_RE = /\b[a-z]{3,}(?:\s+[a-z]{2,}){5,}\b/;
+const CYRILLIC_LETTER_GLOBAL_RE = /[А-Яа-яЁёІіЇїЄєҐґ]/g;
+const LATIN_LETTER_GLOBAL_RE = /[A-Za-z]/g;
+const LEAKED_ENGLISH_SENTENCE_RE = /\b[a-z]{2,}(?:[\s,'"-]+[a-z]{2,}){5,}\b/i;
+const LEAKED_ENGLISH_PHRASE_RE =
+  /\b(?:the|and|with|from|that|this|into|after|when|while|who|where|his|her|their|about|through|against|between|without|becomes|discovers|student|world|story|series|anime)\b[\s,'"-]+(?:[a-z]+[\s,'"-]+){2,}\b(?:the|and|with|from|that|this|into|after|when|while|who|where|his|her|their|about|is|are|was|were|has|have|to|of|in|a|an)\b/i;
 const BANNED_GENRE_TEMPLATE_RE =
   /(?:у жанрах\s*:|в жанрах\s*:|core genre blend\s*:|primary genres\s*:|основні жанри\s*:|основные жанры\s*:)/i;
 const SCRAPER_ARTIFACT_RE =
   /(?:\[\*{3}\]|\(\s*Source\s*:|\(\s*Japanese\s*:|Hepburn\s*:)/i;
+
+const FORMAT_LABELS_UK: Record<string, string> = {
+  TV: 'телевізійного серіалу',
+  MOVIE: 'повнометражного фільму',
+  OVA: 'OVA-випуску',
+  ONA: 'веб-серіалу',
+  SPECIAL: 'спеціального випуску',
+};
+
+const FORMAT_LABELS_RU: Record<string, string> = {
+  TV: 'телевизионного сериала',
+  MOVIE: 'полнометражного фильма',
+  OVA: 'OVA-выпуска',
+  ONA: 'веб-сериала',
+  SPECIAL: 'специального выпуска',
+};
+
+const GENRE_THEMES_UK: Record<string, string> = {
+  action: 'динамічні бої та протистояння',
+  adventure: 'подорож незвіданими землями',
+  comedy: 'комедійні ситуації та дотепний гумор',
+  drama: 'напружена особиста драма',
+  fantasy: 'фентезійний світ із магічними законами',
+  horror: 'моторошна атмосфера небезпеки',
+  mystery: 'загадкові події та розслідування',
+  psychological: 'психологічна гра розуму',
+  romance: 'емоційна романтична лінія',
+  'sci-fi': 'науково-фантастичні технології',
+  'slice of life': 'повсякденні історії та стосунки героїв',
+  sports: 'запеклі спортивні змагання',
+  supernatural: 'надприродні явища й таємничі сили',
+  thriller: 'висока напруга та постійні ставки на виживання',
+  mecha: 'пілотування бойових машин',
+};
+
+const GENRE_THEMES_RU: Record<string, string> = {
+  action: 'динамичные сражения и противостояния',
+  adventure: 'путешествие по неизведанным землям',
+  comedy: 'комедийные ситуации и остроумный юмор',
+  drama: 'напряжённая личная драма',
+  fantasy: 'фэнтезийный мир с особыми законами',
+  horror: 'мрачная атмосфера опасности',
+  mystery: 'загадочные события и расследование',
+  psychological: 'психологическая игра разума',
+  romance: 'эмоциональная романтическая линия',
+  'sci-fi': 'научно-фантастические технологии',
+  'slice of life': 'повседневные истории и отношения героев',
+  sports: 'напряжённые спортивные состязания',
+  supernatural: 'сверхъестественные явления и тайные силы',
+  thriller: 'высокое напряжение и ставки на выживание',
+  mecha: 'пилотирование боевых машин',
+};
 
 @Injectable()
 export class AiClueService implements OnModuleInit {
@@ -99,8 +186,7 @@ export class AiClueService implements OnModuleInit {
     anime: Anime,
     lang: SupportedLanguage = 'en',
   ): Promise<GeneratedClueSet> {
-    const normalizedLang: SupportedLanguage =
-      lang === 'uk' || lang === 'ru' || lang === 'en' ? lang : 'en';
+    const normalizedLang = normalizeSupportedLanguage(lang, 'en');
     const dossier = this.extractDossier(anime);
     const forbiddenTitles = this.collectForbiddenTitles(anime);
     const mainCharacterNames = this.extractMainCharacterNames(dossier);
@@ -748,23 +834,44 @@ export class AiClueService implements OnModuleInit {
       throw new Error(`Empty clue string in "${tier}" tier`);
     }
 
-    // Ensure Ukrainian and Russian responses use Cyrillic script and do not leak raw English sentences
+    // Ensure Ukrainian and Russian responses are genuinely written in Cyrillic with no leaked English sentences
     if (lang === 'uk' || lang === 'ru') {
       for (const clue of [first, second]) {
-        if (!CYRILLIC_RE.test(clue)) {
-          throw new Error(
-            `AI returned non-Cyrillic text for target language "${lang}" in "${tier}" tier`,
-          );
-        }
-        if (LEAKED_ENGLISH_SENTENCE_RE.test(clue)) {
-          throw new Error(
-            `AI leaked untranslated English sentence for target language "${lang}" in "${tier}" tier`,
-          );
+        const langViolation = this.checkClueLanguageIntegrity(clue, lang);
+        if (langViolation) {
+          throw new Error(`${langViolation} in "${tier}" tier`);
         }
       }
     }
 
     return [first, second];
+  }
+
+  private checkClueLanguageIntegrity(
+    clue: string,
+    lang: SupportedLanguage,
+  ): string | null {
+    if (lang !== 'uk' && lang !== 'ru') {
+      return null;
+    }
+    if (!CYRILLIC_RE.test(clue)) {
+      return `AI returned non-Cyrillic text for target language "${lang}"`;
+    }
+    const cyrillicCount = (clue.match(CYRILLIC_LETTER_GLOBAL_RE) ?? []).length;
+    const latinCount = (clue.match(LATIN_LETTER_GLOBAL_RE) ?? []).length;
+    if (cyrillicCount < 8) {
+      return `AI returned insufficient Cyrillic text for target language "${lang}"`;
+    }
+    if (latinCount > cyrillicCount) {
+      return `AI returned predominantly Latin/English text for target language "${lang}"`;
+    }
+    if (
+      LEAKED_ENGLISH_SENTENCE_RE.test(clue) ||
+      LEAKED_ENGLISH_PHRASE_RE.test(clue)
+    ) {
+      return `AI leaked untranslated English sentence for target language "${lang}"`;
+    }
+    return null;
   }
 
   /**
@@ -793,7 +900,17 @@ export class AiClueService implements OnModuleInit {
     return sanitized.replace(/\s+/g, ' ').trim();
   }
 
-  private scrubMainNames(text: string, mainCharacterNames: string[]): string {
+  private scrubMainNames(
+    text: string,
+    mainCharacterNames: string[],
+    lang: SupportedLanguage = 'en',
+  ): string {
+    const replacement =
+      lang === 'uk'
+        ? 'головний герой'
+        : lang === 'ru'
+          ? 'главный герой'
+          : 'the protagonist';
     let scrubbed = text;
     for (const fullName of mainCharacterNames) {
       const tokens = fullName
@@ -804,7 +921,7 @@ export class AiClueService implements OnModuleInit {
         const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         scrubbed = scrubbed.replace(
           new RegExp(`\\b${escaped}\\b`, 'gi'),
-          'the protagonist',
+          replacement,
         );
       }
     }
@@ -922,7 +1039,9 @@ export class AiClueService implements OnModuleInit {
       if (
         all.some(
           (c) =>
-            BANNED_GENRE_TEMPLATE_RE.test(c) || SCRAPER_ARTIFACT_RE.test(c),
+            BANNED_GENRE_TEMPLATE_RE.test(c) ||
+            SCRAPER_ARTIFACT_RE.test(c) ||
+            this.checkClueLanguageIntegrity(c, lang) !== null,
         )
       ) {
         await this.redisService.getClient().del(key);
@@ -999,7 +1118,7 @@ export class AiClueService implements OnModuleInit {
         lang,
       );
     const sanitizeNoMain = (s: string) =>
-      sanitize(this.scrubMainNames(s, mainChars));
+      sanitize(this.scrubMainNames(s, mainChars, lang));
 
     const plot1 = plotSentences[0] ?? '';
     const plot2 = plotSentences[1] ?? '';
@@ -1012,35 +1131,44 @@ export class AiClueService implements OnModuleInit {
     const rawMed2 = plot2 || plot4 || '';
     const rawEasyGiveawayPlot = plot4 || plot3 || plot1 || '';
 
-    if (lang === 'uk') {
-      const hard1 = rawHard1
-        ? `Деталь світу: ${sanitizeNoMain(rawHard1)}`
-        : studioText
-          ? `Над виробництвом цього тайтлу (${formatText}) працювала студія ${studioText}.`
-          : `Цей тайтл формату ${formatText} вирізняється незвичними правилами свого всесвіту та впізнаваною атмосферою.`;
+    const normalizedGenres = (dossier.genres ?? [])
+      .map((g) => g.trim().toLowerCase())
+      .filter(Boolean);
 
-      const hard2 = rawHard2
-        ? `Факт зі світу історії: ${sanitizeNoMain(rawHard2)}`
-        : supportingChars.length > 0
-          ? `Серед другорядних персонажів історії з'являються: ${supportingChars.join(', ')}.`
+    if (lang === 'uk') {
+      const formatLabelUk =
+        FORMAT_LABELS_UK[formatText.toUpperCase()] ?? 'аніме-проєкту';
+      const localizedThemesUk = normalizedGenres
+        .map((g) => GENRE_THEMES_UK[g])
+        .filter((v): v is string => Boolean(v));
+      const primaryThemeUk = localizedThemesUk[0] ?? null;
+      const secondaryThemeUk = localizedThemesUk[1] ?? null;
+
+      const hard1 = studioText
+        ? `Над виробництвом цього ${formatLabelUk} працювала студія ${studioText}.`
+        : `Цей тайтл у форматі ${formatLabelUk} вирізняється незвичними правилами свого всесвіту та впізнаваною атмосферою.`;
+
+      const hard2 =
+        supportingChars.length > 0
+          ? `Серед другорядних персонажів цієї історії з'являються ${supportingChars.join(', ')}.`
           : seasonYear
-            ? `Прем'єра цього серіалу (${formatText}) відбулася у ${seasonYear} році.`
+            ? `Оригінальна прем'єра цього ${formatLabelUk} відбулася у ${seasonYear} році.`
             : `У центрі подій стоїть незвичний конфлікт із нестандартними правилами протистояння.`;
 
-      const med1 = rawMed1
-        ? `Сюжетна зав'язка: ${sanitizeNoMain(rawMed1)}`
+      const med1 = primaryThemeUk
+        ? `Оповідь тримається на такій основі, як ${primaryThemeUk}, поступово розкриваючи таємниці світу.`
         : `Головний герой опиняється у центрі кризи, яка змушує його по-новому розкрити власні можливості.`;
 
-      const med2 = rawMed2
-        ? `Розвиток подій: ${sanitizeNoMain(rawMed2)}`
-        : `Ключова механіка історії поступово змінює баланс сил між ворогуючими сторонами.`;
+      const med2 = secondaryThemeUk
+        ? `Окрім головного конфлікту, важливу роль у сюжеті відіграє ${secondaryThemeUk}.`
+        : seasonYear
+          ? `Історія цього тайтлу ${seasonYear} року поступово змінює баланс сил між ворогуючими сторонами.`
+          : `Ключова механіка історії поступово змінює баланс сил між ворогуючими сторонами.`;
 
       const easy1 =
-        mainCharDetails.length > 0
-          ? `Ключові герої цієї історії: ${sanitize(mainCharDetails.join(' | '))}`
-          : mainChars.length > 0
-            ? `Головними дійовими особами цієї історії є ${mainChars.join(', ')}.`
-            : `Сюжетний поворот із головним героєм став однією з найвідоміших сцен цього аніме.`;
+        mainChars.length > 0
+          ? `Ключовими дійовими особами цієї історії є ${mainChars.join(', ')}.`
+          : `Сюжетний поворот із головним героєм став однією з найвідоміших сцен цього аніме.`;
 
       const giveawayParts: string[] = [];
       if (seasonYear) giveawayParts.push(`рік виходу — ${seasonYear}`);
@@ -1050,8 +1178,8 @@ export class AiClueService implements OnModuleInit {
       }
       const easy2 = sanitize(
         giveawayParts.length > 0
-          ? `Фінальна підказка: ${giveawayParts.join('; ')}.${rawEasyGiveawayPlot ? ` Сюжет: ${rawEasyGiveawayPlot.slice(0, 220)}` : ''}`
-          : `Фінальна підказка (${formatText}): ${rawEasyGiveawayPlot.slice(0, 260) || 'відома історія з яскравим головним героєм і впізнаваною розвʼязкою.'}`,
+          ? `Фінальна підказка щодо цього ${formatLabelUk}: ${giveawayParts.join('; ')}.`
+          : `Фінальна підказка: це впізнаване аніме у форматі ${formatLabelUk} із яскравим головним героєм і пам'ятною розв'язкою.`,
       );
 
       return {
@@ -1062,34 +1190,39 @@ export class AiClueService implements OnModuleInit {
     }
 
     if (lang === 'ru') {
-      const hard1 = rawHard1
-        ? `Деталь мира: ${sanitizeNoMain(rawHard1)}`
-        : studioText
-          ? `Над созданием этого тайтла (${formatText}) работала студия ${studioText}.`
-          : `Этот тайтл формата ${formatText} выделяется необычными правилами своей вселенной и узнаваемой атмосферой.`;
+      const formatLabelRu =
+        FORMAT_LABELS_RU[formatText.toUpperCase()] ?? 'аниме-проекта';
+      const localizedThemesRu = normalizedGenres
+        .map((g) => GENRE_THEMES_RU[g])
+        .filter((v): v is string => Boolean(v));
+      const primaryThemeRu = localizedThemesRu[0] ?? null;
+      const secondaryThemeRu = localizedThemesRu[1] ?? null;
 
-      const hard2 = rawHard2
-        ? `Факт из мира истории: ${sanitizeNoMain(rawHard2)}`
-        : supportingChars.length > 0
-          ? `Среди второстепенных персонажей истории фигурируют: ${supportingChars.join(', ')}.`
+      const hard1 = studioText
+        ? `Над производством этого ${formatLabelRu} работала студия ${studioText}.`
+        : `Этот тайтл в формате ${formatLabelRu} выделяется необычными правилами своей вселенной и узнаваемой атмосферой.`;
+
+      const hard2 =
+        supportingChars.length > 0
+          ? `Среди второстепенных персонажей этой истории фигурируют ${supportingChars.join(', ')}.`
           : seasonYear
-            ? `Премьера этого аниме (${formatText}) состоялась в ${seasonYear} году.`
+            ? `Оригинальная премьера этого ${formatLabelRu} состоялась в ${seasonYear} году.`
             : `В центре событий лежит нестандартный конфликт с особыми правилами противостояния.`;
 
-      const med1 = rawMed1
-        ? `Завязка сюжета: ${sanitizeNoMain(rawMed1)}`
+      const med1 = primaryThemeRu
+        ? `Повествование строится вокруг таких элементов, как ${primaryThemeRu}, постепенно раскрывая тайны мира.`
         : `Главный герой оказывается в центре кризиса, который заставляет его раскрыть необычные способности.`;
 
-      const med2 = rawMed2
-        ? `Развитие событий: ${sanitizeNoMain(rawMed2)}`
-        : `Ключевая механика истории постепенно меняет расстановку сил между сторонами конфликта.`;
+      const med2 = secondaryThemeRu
+        ? `Помимо главного конфликта, важную роль в сюжете играет ${secondaryThemeRu}.`
+        : seasonYear
+          ? `История этого тайтла ${seasonYear} года постепенно меняет расстановку сил между сторонами конфликта.`
+          : `Ключевая механика истории постепенно меняет расстановку сил между сторонами конфликта.`;
 
       const easy1 =
-        mainCharDetails.length > 0
-          ? `Ключевые герои этой истории: ${sanitize(mainCharDetails.join(' | '))}`
-          : mainChars.length > 0
-            ? `Главными действующими лицами этой истории являются ${mainChars.join(', ')}.`
-            : `Кульминационный поворот с главным героем стал одной из самых узнаваемых сцен этого аниме.`;
+        mainChars.length > 0
+          ? `Ключевыми действующими лицами этой истории являются ${mainChars.join(', ')}.`
+          : `Кульминационный поворот с главным героем стал одной из самых узнаваемых сцен этого аниме.`;
 
       const giveawayParts: string[] = [];
       if (seasonYear) giveawayParts.push(`год выхода — ${seasonYear}`);
@@ -1099,8 +1232,8 @@ export class AiClueService implements OnModuleInit {
       }
       const easy2 = sanitize(
         giveawayParts.length > 0
-          ? `Финальная подсказка: ${giveawayParts.join('; ')}.${rawEasyGiveawayPlot ? ` Сюжет: ${rawEasyGiveawayPlot.slice(0, 220)}` : ''}`
-          : `Финальная подсказка (${formatText}): ${rawEasyGiveawayPlot.slice(0, 260) || 'известная история с ярким протагонистом и запоминающейся развязкой.'}`,
+          ? `Финальная подсказка для этого ${formatLabelRu}: ${giveawayParts.join('; ')}.`
+          : `Финальная подсказка: это известное аниме в формате ${formatLabelRu} с ярким протагонистом и запоминающейся развязкой.`,
       );
 
       return {
