@@ -16,9 +16,10 @@ import type {
   ImageDifficultyTier,
   ImageGameCategory,
 } from '../pages/ImageGameTest';
+import type { OpeningMetadata } from '../pages/OpeningGamePage';
 import type { GameClueItem, RevealedAnimeAnswer } from '../pages/SoloGameTest';
 
-export type MultiplayerMode = 'text' | 'image';
+export type MultiplayerMode = 'text' | 'image' | 'opening';
 export type MultiplayerLobbyStatus =
   | 'WAITING'
   | 'PLAYING'
@@ -62,18 +63,25 @@ export interface ClientMultiplayerImageItem {
 
 export interface ClientMultiplayerRoundState {
   roundToken: string;
+  clueLang?: AppLanguage;
   currentStep: number;
   totalSteps: number;
   stepStartedAt: number;
   stepEndsAt: number;
   nextStepVotes: string[];
   nextStepVotesRequired: number;
+  votesCount?: number;
+  votesRequired?: number;
   winnerUserId: string | null;
   winner: MultiplayerRoundWinner | null;
   clues?: GameClueItem[];
   images?: ClientMultiplayerImageItem[];
   imageLabels?: Array<{ step: number; tier: ImageDifficultyTier; label: string }>;
+  openingAudioUrl?: string;
+  unlockedEndSec?: number;
+  openingMeta?: OpeningMetadata | null;
   targetAnime?: RevealedAnimeAnswer | null;
+  answer?: RevealedAnimeAnswer | null;
   roundEndsAt?: number;
 }
 
@@ -105,6 +113,8 @@ export interface RoundLoadingInfo {
   nextRound: number;
   roundsCount: number;
   mode: MultiplayerMode;
+  preloadAudioUrl?: string;
+  preloadMs?: number;
 }
 
 export interface WrongGuessEntry {
@@ -397,9 +407,13 @@ export function MultiplayerProvider({ children }: { children: ReactNode }) {
       }
     });
 
-    socket.on('lobby:state', (nextLobby: ClientMultiplayerLobby) => {
+    const applyIncomingLobbyState = (nextLobby: ClientMultiplayerLobby) => {
       setLobby(nextLobby);
-      if (nextLobby.status === 'PLAYING' || nextLobby.status === 'FINISHED') {
+      if (
+        nextLobby.status === 'PLAYING' ||
+        nextLobby.status === 'ROUND_RESULT' ||
+        nextLobby.status === 'FINISHED'
+      ) {
         setIsRoundLoading(false);
         setRoundLoadingInfo(null);
       }
@@ -453,19 +467,219 @@ export function MultiplayerProvider({ children }: { children: ReactNode }) {
         setPartyAttempts([]);
         setPartyFeed([]);
       }
-    });
+    };
+
+    socket.on('lobby:state', applyIncomingLobbyState);
 
     socket.on('lobby:round-loading', (info: RoundLoadingInfo) => {
       setIsRoundLoading(true);
-      setRoundLoadingInfo(info);
+      setRoundLoadingInfo((prev) => ({
+        ...prev,
+        ...info,
+      }));
     });
 
-    socket.on('lobby:round-started', () => {
-      setIsRoundLoading(false);
-      setRoundLoadingInfo(null);
-      setWrongGuesses([]);
-      setPartyAttempts([]);
+    socket.on('lobby:audio-preload', (info: RoundLoadingInfo) => {
+      setIsRoundLoading(true);
+      setRoundLoadingInfo((prev) => ({
+        ...prev,
+        ...info,
+      }));
     });
+
+    socket.on(
+      'lobby:round-started',
+      (payload?: {
+        currentRound?: number;
+        roundState?: ClientMultiplayerRoundState | null;
+      }) => {
+        setIsRoundLoading(false);
+        setRoundLoadingInfo(null);
+        setWrongGuesses([]);
+        setPartyAttempts([]);
+        if (payload?.roundState) {
+          const nextRoundState = payload.roundState;
+          if (
+            nextRoundState.roundToken &&
+            nextRoundState.roundToken !== lastRoundTokenRef.current
+          ) {
+            lastRoundTokenRef.current = nextRoundState.roundToken;
+            lastStepRef.current = nextRoundState.currentStep;
+            const initialClueSteps = (nextRoundState.clues ?? [])
+              .filter((c) => c.step <= nextRoundState.currentStep)
+              .map((c) => {
+                feedSeqRef.current += 1;
+                return {
+                  id: `clue-${nextRoundState.roundToken}-${c.step}-${feedSeqRef.current}`,
+                  kind: 'clue' as const,
+                  step: c.step,
+                  timestamp: Date.now(),
+                };
+              });
+            setPartyFeed(initialClueSteps);
+          }
+          setLobby((prev) => {
+            if (!prev) return prev;
+            return {
+              ...prev,
+              status: 'PLAYING',
+              currentRound: payload.currentRound ?? prev.currentRound,
+              roundState: nextRoundState,
+            };
+          });
+        }
+      },
+    );
+
+    socket.on(
+      'lobby:step-unlocked',
+      (payload: {
+        roundToken?: string;
+        clueLang?: AppLanguage;
+        currentStep: number;
+        totalSteps: number;
+        stepStartedAt: number;
+        stepEndsAt: number;
+        requiredVotes?: number;
+        votesCount?: number;
+        votesRequired?: number;
+        clues?: GameClueItem[];
+        images?: ClientMultiplayerImageItem[];
+        openingAudioUrl?: string;
+        unlockedEndSec?: number;
+      }) => {
+        const required = payload.votesRequired ?? payload.requiredVotes;
+        const count = payload.votesCount ?? 0;
+
+        setLobby((prev) => {
+          if (!prev?.roundState) return prev;
+          if (
+            payload.roundToken &&
+            prev.roundState.roundToken !== payload.roundToken
+          ) {
+            return prev;
+          }
+          if (payload.currentStep < prev.roundState.currentStep) {
+            return prev;
+          }
+          const nextRequired =
+            required ??
+            prev.roundState.votesRequired ??
+            prev.roundState.nextStepVotesRequired;
+          return {
+            ...prev,
+            roundState: {
+              ...prev.roundState,
+              clueLang: payload.clueLang ?? prev.roundState.clueLang,
+              currentStep: payload.currentStep,
+              totalSteps: payload.totalSteps,
+              stepStartedAt: payload.stepStartedAt,
+              stepEndsAt: payload.stepEndsAt,
+              nextStepVotes: [],
+              nextStepVotesRequired: nextRequired,
+              votesCount: count,
+              votesRequired: nextRequired,
+              ...(payload.clues ? { clues: payload.clues } : {}),
+              ...(payload.images ? { images: payload.images } : {}),
+              ...(payload.openingAudioUrl
+                ? { openingAudioUrl: payload.openingAudioUrl }
+                : {}),
+              ...(payload.unlockedEndSec !== undefined
+                ? { unlockedEndSec: payload.unlockedEndSec }
+                : {}),
+            },
+          };
+        });
+
+        if (
+          payload.currentStep > lastStepRef.current &&
+          payload.clues &&
+          payload.clues.length > 0
+        ) {
+          const prevStep = lastStepRef.current;
+          const token = payload.roundToken ?? lastRoundTokenRef.current ?? 'step';
+          lastStepRef.current = payload.currentStep;
+          setPartyFeed((prev) => {
+            const existingSteps = new Set(
+              prev.filter((e) => e.kind === 'clue').map((e) => e.step),
+            );
+            const appended: PartyFeedEvent[] = [];
+            for (let s = prevStep + 1; s <= payload.currentStep; s += 1) {
+              if (!existingSteps.has(s)) {
+                feedSeqRef.current += 1;
+                appended.push({
+                  id: `clue-${token}-${s}-${feedSeqRef.current}`,
+                  kind: 'clue',
+                  step: s,
+                  timestamp: Date.now(),
+                });
+              }
+            }
+            return appended.length > 0 ? [...prev, ...appended] : prev;
+          });
+        }
+      },
+    );
+
+    socket.on(
+      'lobby:round-ended',
+      (payload: {
+        roundToken?: string;
+        clueLang?: AppLanguage;
+        winner: MultiplayerRoundWinner | null;
+        targetAnime?: RevealedAnimeAnswer | null;
+        answer?: RevealedAnimeAnswer | null;
+        clues?: GameClueItem[];
+        images?: ClientMultiplayerImageItem[];
+        imageLabels?: Array<{
+          step: number;
+          tier: ImageDifficultyTier;
+          label: string;
+        }>;
+        openingAudioUrl?: string;
+        openingMeta?: OpeningMetadata | null;
+        leaderboard?: MultiplayerPlayer[];
+        roundEndsAt?: number;
+      }) => {
+        const revealed = payload.targetAnime ?? payload.answer ?? null;
+        setLobby((prev) => {
+          if (!prev?.roundState) return prev;
+          if (
+            payload.roundToken &&
+            prev.roundState.roundToken !== payload.roundToken
+          ) {
+            return prev;
+          }
+          return {
+            ...prev,
+            status: 'ROUND_RESULT',
+            players: payload.leaderboard ?? prev.players,
+            roundState: {
+              ...prev.roundState,
+              clueLang: payload.clueLang ?? prev.roundState.clueLang,
+              winnerUserId: payload.winner?.userId ?? null,
+              winner: payload.winner,
+              nextStepVotes: [],
+              votesCount: 0,
+              targetAnime: revealed ?? prev.roundState.targetAnime ?? null,
+              answer: revealed ?? prev.roundState.answer ?? null,
+              roundEndsAt: payload.roundEndsAt ?? prev.roundState.roundEndsAt,
+              ...(payload.clues ? { clues: payload.clues } : {}),
+              ...(payload.images ? { images: payload.images } : {}),
+              ...(payload.imageLabels
+                ? { imageLabels: payload.imageLabels }
+                : {}),
+              ...(payload.openingAudioUrl
+                ? { openingAudioUrl: payload.openingAudioUrl }
+                : {}),
+              ...(payload.openingMeta !== undefined
+                ? { openingMeta: payload.openingMeta }
+                : {}),
+            },
+          };
+        });
+      },
+    );
 
     socket.on('lobby:game-finished', () => {
       void refreshProfile();
@@ -473,7 +687,17 @@ export function MultiplayerProvider({ children }: { children: ReactNode }) {
 
     socket.on(
       'lobby:next-step-votes',
-      (payload: { count: number; required: number; voterIds: string[] }) => {
+      (payload: {
+        count?: number;
+        required?: number;
+        votesCount?: number;
+        votesRequired?: number;
+        voterIds: string[];
+      }) => {
+        const votesCount =
+          payload.votesCount ?? payload.count ?? payload.voterIds.length;
+        const votesRequired = payload.votesRequired ?? payload.required ?? 1;
+
         setLobby((prev) => {
           if (!prev?.roundState) return prev;
           return {
@@ -481,12 +705,14 @@ export function MultiplayerProvider({ children }: { children: ReactNode }) {
             roundState: {
               ...prev.roundState,
               nextStepVotes: payload.voterIds,
-              nextStepVotesRequired: payload.required,
+              nextStepVotesRequired: votesRequired,
+              votesCount,
+              votesRequired,
             },
           };
         });
 
-        if (payload.count > 0) {
+        if (votesCount > 0) {
           const activeStep = lastStepRef.current;
           setPartyFeed((prev) => {
             const last = prev[prev.length - 1];
@@ -494,8 +720,8 @@ export function MultiplayerProvider({ children }: { children: ReactNode }) {
               last &&
               last.kind === 'vote' &&
               last.step === activeStep &&
-              last.count === payload.count &&
-              last.required === payload.required
+              last.count === votesCount &&
+              last.required === votesRequired
             ) {
               return prev;
             }
@@ -506,8 +732,8 @@ export function MultiplayerProvider({ children }: { children: ReactNode }) {
                 id: `vote-${feedSeqRef.current}`,
                 kind: 'vote',
                 step: activeStep,
-                count: payload.count,
-                required: payload.required,
+                count: votesCount,
+                required: votesRequired,
                 timestamp: Date.now(),
               },
             ];
@@ -552,12 +778,38 @@ export function MultiplayerProvider({ children }: { children: ReactNode }) {
 
     socket.on(
       'lobby:guess-result',
-      (payload: { correct: boolean; animeId: string; title: string }) => {
+      (payload: {
+        correct: boolean;
+        animeId: string;
+        title: string;
+        winner?: MultiplayerRoundWinner | null;
+        targetAnime?: RevealedAnimeAnswer | null;
+        answer?: RevealedAnimeAnswer | null;
+      }) => {
         if (!payload.correct) {
           setWrongGuesses((prev) => [
             ...prev,
             { animeId: payload.animeId, title: payload.title },
           ]);
+          return;
+        }
+        const revealed = payload.targetAnime ?? payload.answer ?? null;
+        if (revealed) {
+          setLobby((prev) => {
+            if (!prev?.roundState) return prev;
+            return {
+              ...prev,
+              status: 'ROUND_RESULT',
+              roundState: {
+                ...prev.roundState,
+                winner: payload.winner ?? prev.roundState.winner,
+                winnerUserId:
+                  payload.winner?.userId ?? prev.roundState.winnerUserId,
+                targetAnime: revealed,
+                answer: revealed,
+              },
+            };
+          });
         }
       },
     );

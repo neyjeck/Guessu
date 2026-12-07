@@ -6,6 +6,7 @@ import {
   HttpStatus,
   Param,
   Post,
+  Query,
   Req,
   Res,
   UseGuards,
@@ -14,8 +15,16 @@ import { SkipThrottle } from '@nestjs/throttler';
 import { User } from '@prisma/client';
 import { Request, Response } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { ImageGuessDto, StartImageGameDto } from './dto/image-game.dto';
-import { ImageGameResponse, ImageGameService } from './image-game.service';
+import {
+  ImageGameActionDto,
+  ImageGuessDto,
+  StartImageGameDto,
+} from './dto/image-game.dto';
+import {
+  ActiveImageGameResponse,
+  ImageGameResponse,
+  ImageGameService,
+} from './image-game.service';
 
 interface AuthenticatedRequest extends Request {
   user: User;
@@ -24,6 +33,15 @@ interface AuthenticatedRequest extends Request {
 @Controller('image-game')
 export class ImageGameController {
   constructor(private readonly imageGameService: ImageGameService) {}
+
+  @Get('active')
+  @UseGuards(JwtAuthGuard)
+  async getActiveRound(
+    @Req() req: AuthenticatedRequest,
+    @Query('category') category?: string,
+  ): Promise<ActiveImageGameResponse> {
+    return this.imageGameService.getActiveRound(req.user.id, category);
+  }
 
   @Post('start')
   @UseGuards(JwtAuthGuard)
@@ -40,8 +58,9 @@ export class ImageGameController {
   @HttpCode(HttpStatus.OK)
   async revealNext(
     @Req() req: AuthenticatedRequest,
+    @Body() dto?: ImageGameActionDto,
   ): Promise<ImageGameResponse> {
-    return this.imageGameService.revealNextImage(req.user.id);
+    return this.imageGameService.revealNextImage(req.user.id, dto?.category);
   }
 
   @Post('guess')
@@ -59,8 +78,9 @@ export class ImageGameController {
   @HttpCode(HttpStatus.OK)
   async surrender(
     @Req() req: AuthenticatedRequest,
+    @Body() dto?: ImageGameActionDto,
   ): Promise<ImageGameResponse> {
-    return this.imageGameService.surrender(req.user.id);
+    return this.imageGameService.surrender(req.user.id, dto?.category);
   }
 
   @Get('media/:roundToken/:step')

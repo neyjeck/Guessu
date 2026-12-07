@@ -1,4 +1,5 @@
 import { Controller, Get, Param, ParseIntPipe, Query } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import {
   AnimeSearchResult,
   AnimeService,
@@ -11,6 +12,7 @@ export class AnimeController {
   constructor(private readonly animeService: AnimeService) {}
 
   @Get('search')
+  @Throttle({ default: { limit: 240, ttl: 60_000 } })
   async search(@Query() dto: SearchAnimeDto): Promise<AnimeSearchResult[]> {
     return this.animeService.searchMultilingual(dto);
   }

@@ -6,19 +6,18 @@ import {
   Logger,
   NotFoundException,
   OnModuleDestroy,
+  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import type { Server } from 'socket.io';
 import {
   AiClueService,
   GeneratedClueSet,
+  normalizeSupportedLanguage,
   SupportedLanguage,
 } from '../ai/ai-clue.service';
 import { AnimeEnrichmentService } from '../anime/anime-enrichment.service';
-import {
-  hasExplicitSequelIndicator,
-  matchesAnimeFranchise,
-} from '../anime/anime-franchise.util';
+import { hasExplicitSequelIndicator } from '../anime/anime-franchise.util';
 import { AnimeService } from '../anime/anime.service';
 import type { GameClueItem, RevealedAnimeAnswer } from '../game/game.service';
 import type {
@@ -29,6 +28,11 @@ import type {
 } from '../image-game/dto/image-game.dto';
 import { ImageSourceService, STEP_TIERS } from '../image-game/image-source.service';
 import { RatingService } from '../leaderboard/rating.service';
+import {
+  getOpeningTierForStep,
+  OpeningMetadata,
+} from '../opening-game/dto/opening-game.dto';
+import { OpeningGameService } from '../opening-game/opening-game.service';
 import { PresenceService } from '../presence/presence.service';
 import { RedisService } from '../redis/redis.service';
 import {
@@ -39,6 +43,7 @@ import {
   MultiplayerLobby,
   MultiplayerLobbySettings,
   MultiplayerMode,
+  MultiplayerOpeningRoundData,
   MultiplayerPlayer,
   MultiplayerPlayerAttemptedPayload,
   MultiplayerRoundState,
@@ -64,7 +69,6 @@ const ALLOWED_CATEGORIES = new Set<ImageGameCategory>([
   'female',
   'male',
 ]);
-const ALLOWED_LANGUAGES = new Set<SupportedLanguage>(['uk', 'en', 'ru']);
 
 @Injectable()
 export class MultiplayerService implements OnModuleDestroy {
@@ -73,10 +77,14 @@ export class MultiplayerService implements OnModuleDestroy {
   private static readonly LOBBY_TTL_SECONDS = 3 * 60 * 60; // 3 hours
   private static readonly DEFAULT_TEXT_STEP_SEC = 15;
   private static readonly DEFAULT_IMAGE_STEP_SEC = 10;
+  private static readonly DEFAULT_OPENING_STEP_SEC = 12;
+  private static readonly OPENING_PRELOAD_INTERMISSION_MS = 3_000;
   private static readonly ROUND_RESULT_DELAY_MS = 7_000;
   private static readonly DISCONNECT_GRACE_MS = 30_000;
   private static readonly GUESS_COOLDOWN_MS = 1_500;
   private static readonly MAX_IMAGE_CANDIDATE_RETRIES = 12;
+  private static readonly ROOM_RECENT_FRANCHISE_LIMIT = 30;
+  private static readonly ROOM_RECENT_OPENING_LIMIT = 60;
   private static readonly PROXY_TIMEOUT_MS = 8_000;
   private static readonly PROXY_USER_AGENT =
     'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -87,6 +95,7 @@ export class MultiplayerService implements OnModuleDestroy {
   private readonly disconnectTimers = new Map<string, NodeJS.Timeout>();
   private readonly guessCooldowns = new Map<string, number>();
   private readonly lobbyLocks = new Map<string, Promise<void>>();
+  private readonly generatingLobbies = new Set<string>();
 
   constructor(
     private readonly redisService: RedisService,
@@ -96,6 +105,7 @@ export class MultiplayerService implements OnModuleDestroy {
     private readonly imageSourceService: ImageSourceService,
     private readonly presenceService: PresenceService,
     private readonly ratingService: RatingService,
+    @Optional() private readonly openingGameService?: OpeningGameService,
   ) {}
 
   setServer(server: Server): void {
@@ -214,12 +224,19 @@ export class MultiplayerService implements OnModuleDestroy {
     input: Partial<MultiplayerLobbySettings>,
     fallback?: MultiplayerLobbySettings,
   ): MultiplayerLobbySettings {
+    const normalizedModeInput =
+      typeof input.mode === 'string'
+        ? input.mode.trim().toLowerCase()
+        : undefined;
     const mode: MultiplayerMode =
-      input.mode === 'image' || input.mode === 'text'
-        ? input.mode
+      normalizedModeInput === 'image' ||
+      normalizedModeInput === 'text' ||
+      normalizedModeInput === 'opening'
+        ? normalizedModeInput
         : (fallback?.mode ?? 'text');
 
-    const modeChanged = fallback && input.mode && input.mode !== fallback.mode;
+    const modeChanged =
+      fallback && normalizedModeInput && mode !== fallback.mode;
 
     const imageCategory: ImageGameCategory =
       input.imageCategory && ALLOWED_CATEGORIES.has(input.imageCategory)
@@ -238,14 +255,16 @@ export class MultiplayerService implements OnModuleDestroy {
     const maxPlayers = Math.min(10, Math.max(2, maxPlayersRaw));
 
     const language: SupportedLanguage =
-      input.language && ALLOWED_LANGUAGES.has(input.language)
-        ? input.language
+      input.language !== undefined
+        ? normalizeSupportedLanguage(input.language, fallback?.language ?? 'uk')
         : (fallback?.language ?? 'uk');
 
     const defaultStepForMode =
       mode === 'image'
         ? MultiplayerService.DEFAULT_IMAGE_STEP_SEC
-        : MultiplayerService.DEFAULT_TEXT_STEP_SEC;
+        : mode === 'opening'
+          ? MultiplayerService.DEFAULT_OPENING_STEP_SEC
+          : MultiplayerService.DEFAULT_TEXT_STEP_SEC;
 
     let stepTimeSec: number;
     if (typeof input.stepTimeSec === 'number' && Number.isFinite(input.stepTimeSec)) {
@@ -266,9 +285,117 @@ export class MultiplayerService implements OnModuleDestroy {
     };
   }
 
+  private getSolvedUserIds(rs: MultiplayerRoundState | null): Set<string> {
+    const solved = new Set<string>(rs?.solvedUserIds ?? []);
+    if (rs?.winnerUserId) {
+      solved.add(rs.winnerUserId);
+    }
+    return solved;
+  }
+
+  private getActiveUnguessedPlayerIds(lobby: MultiplayerLobby): string[] {
+    const solvedIds = this.getSolvedUserIds(lobby.roundState);
+    const connectedUnguessed = lobby.players
+      .filter((p) => p.connected && !solvedIds.has(p.userId))
+      .map((p) => p.userId);
+    if (connectedUnguessed.length > 0) {
+      return connectedUnguessed;
+    }
+    return lobby.players
+      .filter((p) => !solvedIds.has(p.userId))
+      .map((p) => p.userId);
+  }
+
   getRequiredNextStepVotes(lobby: MultiplayerLobby): number {
-    const connectedCount = lobby.players.filter((p) => p.connected).length;
-    return Math.min(2, Math.max(1, connectedCount));
+    return Math.max(1, this.getActiveUnguessedPlayerIds(lobby).length);
+  }
+
+  private pruneNextStepVotes(lobby: MultiplayerLobby): {
+    voterIds: string[];
+    votesCount: number;
+    votesRequired: number;
+    connectedEligibleCount: number;
+  } {
+    const rs = lobby.roundState;
+    if (!rs) {
+      return {
+        voterIds: [],
+        votesCount: 0,
+        votesRequired: this.getRequiredNextStepVotes(lobby),
+        connectedEligibleCount: 0,
+      };
+    }
+
+    const solvedIds = this.getSolvedUserIds(rs);
+    const connectedEligible = lobby.players
+      .filter((p) => p.connected && !solvedIds.has(p.userId))
+      .map((p) => p.userId);
+    const eligibleSet = new Set(
+      connectedEligible.length > 0
+        ? connectedEligible
+        : this.getActiveUnguessedPlayerIds(lobby),
+    );
+
+    const uniqueValidVotes: string[] = [];
+    for (const id of rs.nextStepVotes) {
+      if (eligibleSet.has(id) && !uniqueValidVotes.includes(id)) {
+        uniqueValidVotes.push(id);
+      }
+    }
+    rs.nextStepVotes = uniqueValidVotes;
+
+    const votesRequired = Math.max(1, eligibleSet.size);
+    return {
+      voterIds: [...uniqueValidVotes],
+      votesCount: uniqueValidVotes.length,
+      votesRequired,
+      connectedEligibleCount: connectedEligible.length,
+    };
+  }
+
+  private async reconcileNextStepVotesLocked(
+    lobby: MultiplayerLobby,
+  ): Promise<{
+    advanced: boolean;
+    count: number;
+    required: number;
+    votesCount: number;
+    votesRequired: number;
+    voterIds: string[];
+  }> {
+    const { voterIds, votesCount, votesRequired, connectedEligibleCount } =
+      this.pruneNextStepVotes(lobby);
+    const votePayload = {
+      count: votesCount,
+      required: votesRequired,
+      votesCount,
+      votesRequired,
+      voterIds,
+    };
+
+    await this.saveLobby(lobby);
+
+    if (
+      lobby.status === 'PLAYING' &&
+      lobby.roundState &&
+      connectedEligibleCount > 0 &&
+      votesCount >= votesRequired
+    ) {
+      this.server
+        ?.to(this.roomName(lobby.code))
+        .emit('lobby:next-step-votes', votePayload);
+      this.clearStepTimer(lobby.code);
+      await this.advanceStepOrEndRoundLocked(lobby);
+      return { advanced: true, ...votePayload };
+    }
+
+    await this.broadcastLobbyState(lobby);
+    if (lobby.status === 'PLAYING' && lobby.roundState) {
+      this.server
+        ?.to(this.roomName(lobby.code))
+        .emit('lobby:next-step-votes', votePayload);
+    }
+    return { advanced: false, ...votePayload };
   }
 
   private buildSortedLeaderboard(
@@ -295,7 +422,9 @@ export class MultiplayerService implements OnModuleDestroy {
 
       if (revealAll) {
         targetAnime =
-          preloadedAnswer ?? (await this.buildRevealedAnswer(rs.targetAnimeId));
+          preloadedAnswer ??
+          rs.targetAnime ??
+          (await this.buildRevealedAnswer(rs.targetAnimeId));
       }
 
       let clues: GameClueItem[] | undefined;
@@ -326,20 +455,49 @@ export class MultiplayerService implements OnModuleDestroy {
         }
       }
 
+      const voteSnapshot = this.pruneNextStepVotes(lobby);
+      const authoritativeClueLang = normalizeSupportedLanguage(
+        rs.clueLang ?? lobby.settings.language,
+        'uk',
+      );
+
+      const openingAudioUrl = rs.opening?.audioUrl;
+      const unlockedEndSec = rs.opening
+        ? getOpeningTierForStep(rs.currentStep).endSec
+        : undefined;
+      const openingMeta: OpeningMetadata | null | undefined = rs.opening
+        ? revealAll
+          ? {
+              slug: rs.opening.slug,
+              songTitle: rs.opening.songTitle,
+              artistName: rs.opening.artistName,
+              sourceAnilistId: rs.opening.sourceAnilistId,
+            }
+          : null
+        : undefined;
+
       clientRound = {
         roundToken: rs.roundToken,
+        clueLang: authoritativeClueLang,
         currentStep: rs.currentStep,
         totalSteps: rs.totalSteps,
         stepStartedAt: rs.stepStartedAt,
         stepEndsAt: rs.stepEndsAt,
-        nextStepVotes: [...rs.nextStepVotes],
-        nextStepVotesRequired: this.getRequiredNextStepVotes(lobby),
+        nextStepVotes: voteSnapshot.voterIds,
+        nextStepVotesRequired: voteSnapshot.votesRequired,
+        votesCount: voteSnapshot.votesCount,
+        votesRequired: voteSnapshot.votesRequired,
         winnerUserId: rs.winnerUserId,
         winner: rs.winner,
         ...(clues ? { clues } : {}),
         ...(images ? { images } : {}),
         ...(imageLabels ? { imageLabels } : {}),
-        ...(revealAll ? { targetAnime } : { targetAnime: null }),
+        ...(openingAudioUrl ? { openingAudioUrl } : {}),
+        ...(unlockedEndSec !== undefined ? { unlockedEndSec } : {}),
+        ...(openingMeta !== undefined ? { openingMeta } : {}),
+        ...(revealAll
+          ? { targetAnime, answer: targetAnime }
+          : { targetAnime: null, answer: null }),
         ...(rs.roundEndsAt ? { roundEndsAt: rs.roundEndsAt } : {}),
       };
     }
@@ -394,12 +552,17 @@ export class MultiplayerService implements OnModuleDestroy {
       ],
       currentRound: 0,
       usedAnimeIds: [],
+      usedFranchiseIds: [],
+      recentFranchiseIds: [],
+      usedOpeningIds: [],
       roundState: null,
       createdAt: Date.now(),
     };
 
-    await this.saveLobby(lobby);
-    await this.setUserLobbyCode(user.userId, code);
+    await Promise.all([
+      this.saveLobby(lobby),
+      this.setUserLobbyCode(user.userId, code),
+    ]);
     return this.sanitizeLobbyForClient(lobby);
   }
 
@@ -430,9 +593,21 @@ export class MultiplayerService implements OnModuleDestroy {
         existingPlayer.connected = true;
         existingPlayer.nickname = user.nickname;
         existingPlayer.avatarUrl = user.avatarUrl;
-        await this.saveLobby(lobby);
-        await this.setUserLobbyCode(user.userId, code);
-        return this.broadcastLobbyState(lobby);
+        await Promise.all([
+          this.saveLobby(lobby),
+          this.setUserLobbyCode(user.userId, code),
+        ]);
+        const clientLobby = await this.broadcastLobbyState(lobby);
+        if (lobby.status === 'PLAYING' && clientLobby.roundState) {
+          this.server?.to(this.roomName(code)).emit('lobby:next-step-votes', {
+            count: clientLobby.roundState.votesCount,
+            required: clientLobby.roundState.votesRequired,
+            votesCount: clientLobby.roundState.votesCount,
+            votesRequired: clientLobby.roundState.votesRequired,
+            voterIds: clientLobby.roundState.nextStepVotes,
+          });
+        }
+        return clientLobby;
       }
 
       if (lobby.status !== 'WAITING') {
@@ -452,8 +627,10 @@ export class MultiplayerService implements OnModuleDestroy {
         connected: true,
       });
 
-      await this.saveLobby(lobby);
-      await this.setUserLobbyCode(user.userId, code);
+      await Promise.all([
+        this.saveLobby(lobby),
+        this.setUserLobbyCode(user.userId, code),
+      ]);
       return this.broadcastLobbyState(lobby);
     });
   }
@@ -482,7 +659,17 @@ export class MultiplayerService implements OnModuleDestroy {
       player.nickname = user.nickname;
       player.avatarUrl = user.avatarUrl;
       await this.saveLobby(lobby);
-      return this.broadcastLobbyState(lobby);
+      const clientLobby = await this.broadcastLobbyState(lobby);
+      if (lobby.status === 'PLAYING' && clientLobby.roundState) {
+        this.server?.to(this.roomName(code)).emit('lobby:next-step-votes', {
+          count: clientLobby.roundState.votesCount,
+          required: clientLobby.roundState.votesRequired,
+          votesCount: clientLobby.roundState.votesCount,
+          votesRequired: clientLobby.roundState.votesRequired,
+          voterIds: clientLobby.roundState.nextStepVotes,
+        });
+      }
+      return clientLobby;
     });
   }
 
@@ -594,6 +781,12 @@ export class MultiplayerService implements OnModuleDestroy {
         throw new NotFoundException('PLAYER_NOT_IN_LOBBY');
       }
 
+      if (lobby.roundState) {
+        lobby.roundState.nextStepVotes = lobby.roundState.nextStepVotes.filter(
+          (id) => id !== targetUserId,
+        );
+      }
+
       this.clearDisconnectTimer(targetUserId);
       await this.clearUserLobbyCode(targetUserId);
 
@@ -603,6 +796,11 @@ export class MultiplayerService implements OnModuleDestroy {
       });
       if (this.server) {
         this.server.in(`user:${targetUserId}`).socketsLeave(this.roomName(code));
+      }
+
+      if (lobby.status === 'PLAYING' && lobby.roundState) {
+        await this.reconcileNextStepVotesLocked(lobby);
+        return this.sanitizeLobbyForClient(lobby);
       }
 
       await this.saveLobby(lobby);
@@ -652,18 +850,13 @@ export class MultiplayerService implements OnModuleDestroy {
         lobby.hostId = nextHost.userId;
       }
 
+      if (lobby.status === 'PLAYING' && lobby.roundState) {
+        await this.reconcileNextStepVotesLocked(lobby);
+        return;
+      }
+
       await this.saveLobby(lobby);
       await this.broadcastLobbyState(lobby);
-
-      // Re-check vote threshold if currently PLAYING
-      if (lobby.status === 'PLAYING' && lobby.roundState) {
-        const required = this.getRequiredNextStepVotes(lobby);
-        this.server?.to(this.roomName(code)).emit('lobby:next-step-votes', {
-          count: lobby.roundState.nextStepVotes.length,
-          required,
-          voterIds: lobby.roundState.nextStepVotes,
-        });
-      }
     });
   }
 
@@ -685,8 +878,18 @@ export class MultiplayerService implements OnModuleDestroy {
       }
 
       player.connected = false;
-      await this.saveLobby(lobby);
-      await this.broadcastLobbyState(lobby);
+      if (lobby.roundState) {
+        lobby.roundState.nextStepVotes = lobby.roundState.nextStepVotes.filter(
+          (id) => id !== userId,
+        );
+      }
+
+      if (lobby.status === 'PLAYING' && lobby.roundState) {
+        await this.reconcileNextStepVotesLocked(lobby);
+      } else {
+        await this.saveLobby(lobby);
+        await this.broadcastLobbyState(lobby);
+      }
     });
 
     this.clearDisconnectTimer(userId);
@@ -730,6 +933,14 @@ export class MultiplayerService implements OnModuleDestroy {
 
       lobby.currentRound = 0;
       lobby.usedAnimeIds = [];
+      // Reset current-match franchise exclusions while retaining cross-rematch room history (last 30)
+      lobby.usedFranchiseIds = [];
+      lobby.recentFranchiseIds = (lobby.recentFranchiseIds ?? []).slice(
+        -MultiplayerService.ROOM_RECENT_FRANCHISE_LIMIT,
+      );
+      lobby.usedOpeningIds = (lobby.usedOpeningIds ?? []).slice(
+        -MultiplayerService.ROOM_RECENT_OPENING_LIMIT,
+      );
       lobby.roundState = null;
       lobby.players = lobby.players.map((p) => ({
         userId: p.userId,
@@ -803,6 +1014,14 @@ export class MultiplayerService implements OnModuleDestroy {
       lobby.status = 'WAITING';
       lobby.currentRound = 0;
       lobby.usedAnimeIds = [];
+      // Keep last 30 used franchises across rematches in the same room; clear per-match set
+      lobby.usedFranchiseIds = [];
+      lobby.recentFranchiseIds = (lobby.recentFranchiseIds ?? []).slice(
+        -MultiplayerService.ROOM_RECENT_FRANCHISE_LIMIT,
+      );
+      lobby.usedOpeningIds = (lobby.usedOpeningIds ?? []).slice(
+        -MultiplayerService.ROOM_RECENT_OPENING_LIMIT,
+      );
       lobby.roundState = null;
       lobby.players = lobby.players.map((p) => ({
         userId: p.userId,
@@ -823,7 +1042,14 @@ export class MultiplayerService implements OnModuleDestroy {
     animeId: string,
     explicitCode?: string,
   ): Promise<
-    | { correct: true; winner: MultiplayerRoundWinner }
+    | {
+        correct: true;
+        animeId: string;
+        title: string;
+        winner: MultiplayerRoundWinner;
+        targetAnime: RevealedAnimeAnswer;
+        answer: RevealedAnimeAnswer;
+      }
     | { correct: false; animeId: string; title: string; cooldownMs?: number }
   > {
     const code = (
@@ -863,10 +1089,15 @@ export class MultiplayerService implements OnModuleDestroy {
         throw new ForbiddenException('NOT_IN_LOBBY');
       }
 
+      const authoritativeLang = normalizeSupportedLanguage(
+        lobby.roundState.clueLang ?? lobby.settings.language,
+        'uk',
+      );
       const { displayTitle, matchesFranchise } = await this.evaluateGuess(
         trimmedAnimeId,
         lobby.roundState.targetAnimeId,
-        lobby.settings.language,
+        authoritativeLang,
+        lobby.roundState.targetRootAnilistId ?? null,
       );
 
       if (!matchesFranchise) {
@@ -891,10 +1122,19 @@ export class MultiplayerService implements OnModuleDestroy {
       this.clearStepTimer(code);
 
       const rs = lobby.roundState;
-      const pointsAwarded = Math.max(
-        10,
-        (rs.totalSteps - rs.currentStep + 1) * 10,
-      );
+      let pointsAwarded: number;
+      if (lobby.settings.mode === 'opening' || rs.opening) {
+        const tier = getOpeningTierForStep(rs.currentStep);
+        const stepDurationMs = Math.max(1000, rs.stepEndsAt - rs.stepStartedAt);
+        const remainingMs = Math.max(0, rs.stepEndsAt - Date.now());
+        const speedBonus = Math.round((remainingMs / stepDurationMs) * 250);
+        pointsAwarded = tier.mpBasePoints + speedBonus;
+      } else {
+        pointsAwarded = Math.max(
+          10,
+          (rs.totalSteps - rs.currentStep + 1) * 10,
+        );
+      }
       player.roundsWon += 1;
       player.score += pointsAwarded;
 
@@ -906,15 +1146,32 @@ export class MultiplayerService implements OnModuleDestroy {
         pointsAwarded,
       };
 
-      await this.finalizeRoundLocked(lobby, winner);
-      return { correct: true, winner };
+      const solvedSet = new Set(rs.solvedUserIds ?? []);
+      solvedSet.add(player.userId);
+      rs.solvedUserIds = Array.from(solvedSet);
+
+      const targetAnime = await this.finalizeRoundLocked(lobby, winner);
+      return {
+        correct: true,
+        animeId: trimmedAnimeId,
+        title: displayTitle,
+        winner,
+        targetAnime,
+        answer: targetAnime,
+      };
     });
   }
 
   async voteNextStep(
     userId: string,
     explicitCode?: string,
-  ): Promise<{ count: number; required: number; voterIds: string[] }> {
+  ): Promise<{
+    count: number;
+    required: number;
+    votesCount: number;
+    votesRequired: number;
+    voterIds: string[];
+  }> {
     const code = (
       explicitCode || (await this.getUserLobbyCode(userId)) || ''
     )
@@ -937,42 +1194,50 @@ export class MultiplayerService implements OnModuleDestroy {
       if (!player) {
         throw new ForbiddenException('NOT_IN_LOBBY');
       }
+      if (!player.connected) {
+        throw new BadRequestException('PLAYER_DISCONNECTED');
+      }
 
       const rs = lobby.roundState;
+      if (this.getSolvedUserIds(rs).has(userId)) {
+        throw new BadRequestException('ALREADY_SOLVED_ROUND');
+      }
+
       if (!rs.nextStepVotes.includes(userId)) {
         rs.nextStepVotes.push(userId);
       }
 
-      const required = this.getRequiredNextStepVotes(lobby);
-      const votePayload = {
-        count: rs.nextStepVotes.length,
-        required,
-        voterIds: [...rs.nextStepVotes],
+      const result = await this.reconcileNextStepVotesLocked(lobby);
+      return {
+        count: result.count,
+        required: result.required,
+        votesCount: result.votesCount,
+        votesRequired: result.votesRequired,
+        voterIds: result.voterIds,
       };
-
-      await this.saveLobby(lobby);
-      this.server?.to(this.roomName(code)).emit('lobby:next-step-votes', votePayload);
-
-      if (rs.nextStepVotes.length >= required) {
-        this.clearStepTimer(code);
-        await this.advanceStepOrEndRoundLocked(lobby);
-      }
-
-      return votePayload;
     });
   }
 
   private async startNextRoundInternal(code: string): Promise<void> {
-    // Step 1: Read lobby settings & decide if game is finished
-    const prep = await this.withLobbyLock(code, async () => {
-      const lobby = await this.getLobby(code);
+    const normalizedCode = code.trim().toUpperCase();
+
+    // Step 1: Read lobby settings & decide if game is finished (guarded against concurrent starts)
+    const prep = await this.withLobbyLock(normalizedCode, async () => {
+      if (this.generatingLobbies.has(normalizedCode)) {
+        return null;
+      }
+
+      const lobby = await this.getLobby(normalizedCode);
       if (!lobby || lobby.players.length === 0) {
+        return null;
+      }
+      if (lobby.status === 'PLAYING' || lobby.status === 'FINISHED') {
         return null;
       }
 
       if (lobby.currentRound >= lobby.settings.roundsCount) {
-        this.clearStepTimer(code);
-        this.clearNextRoundTimer(code);
+        this.clearStepTimer(normalizedCode);
+        this.clearNextRoundTimer(normalizedCode);
         lobby.status = 'FINISHED';
         lobby.roundState = null;
 
@@ -998,7 +1263,7 @@ export class MultiplayerService implements OnModuleDestroy {
           } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
             this.logger.error(
-              `Failed to apply multiplayer rating updates for lobby=${code}: ${msg}`,
+              `Failed to apply multiplayer rating updates for lobby=${normalizedCode}: ${msg}`,
             );
           }
         } else {
@@ -1011,28 +1276,37 @@ export class MultiplayerService implements OnModuleDestroy {
         await this.saveLobby(lobby);
 
         const leaderboard = this.buildSortedLeaderboard(lobby.players);
-        this.server?.to(this.roomName(code)).emit('lobby:game-finished', {
-          code: lobby.code,
-          leaderboard,
-          roundsCount: lobby.settings.roundsCount,
-          ratingAdjusted,
-        });
+        this.server
+          ?.to(this.roomName(normalizedCode))
+          .emit('lobby:game-finished', {
+            code: lobby.code,
+            leaderboard,
+            roundsCount: lobby.settings.roundsCount,
+            ratingAdjusted,
+          });
         await this.broadcastLobbyState(lobby);
         return null;
       }
 
+      this.generatingLobbies.add(normalizedCode);
       const nextRoundNumber = lobby.currentRound + 1;
-      this.server?.to(this.roomName(code)).emit('lobby:round-loading', {
+      const clueLang = normalizeSupportedLanguage(lobby.settings.language, 'uk');
+      this.server?.to(this.roomName(normalizedCode)).emit('lobby:round-loading', {
         code: lobby.code,
         nextRound: nextRoundNumber,
         roundsCount: lobby.settings.roundsCount,
         mode: lobby.settings.mode,
+        clueLang,
       });
 
       return {
-        settings: { ...lobby.settings },
+        settings: { ...lobby.settings, language: clueLang },
         usedAnimeIds: [...lobby.usedAnimeIds],
+        usedFranchiseIds: [...(lobby.usedFranchiseIds ?? [])],
+        recentFranchiseIds: [...(lobby.recentFranchiseIds ?? [])],
+        usedOpeningIds: [...(lobby.usedOpeningIds ?? [])],
         nextRoundNumber,
+        clueLang,
       };
     });
 
@@ -1040,121 +1314,242 @@ export class MultiplayerService implements OnModuleDestroy {
       return;
     }
 
-    // Step 2: Generate round content OUTSIDE the lobby lock (can take a few seconds for AI/AniList)
-    let generatedRound:
-      | {
-          mode: 'text';
-          targetAnimeId: string;
-          targetAnilistId: number | null;
-          clues: GameClueItem[];
-        }
-      | {
-          mode: 'image';
-          targetAnimeId: string;
-          targetAnilistId: number | null;
-          images: ImagePackItem[];
-          imageCategory: ImageGameCategory;
-        };
-
     try {
-      if (prep.settings.mode === 'image') {
-        const imgRound = await this.generateImageRound(
-          prep.settings.imageCategory,
-          prep.usedAnimeIds,
-        );
-        generatedRound = {
-          mode: 'image',
-          targetAnimeId: imgRound.targetAnimeId,
-          targetAnilistId: imgRound.targetAnilistId,
-          images: imgRound.images,
-          imageCategory: prep.settings.imageCategory,
-        };
-      } else {
-        const textRound = await this.generateTextRound(
-          prep.settings.language,
-          prep.usedAnimeIds,
-        );
-        generatedRound = {
-          mode: 'text',
-          targetAnimeId: textRound.targetAnimeId,
-          targetAnilistId: textRound.targetAnilistId,
-          clues: textRound.clues,
-        };
-      }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      this.logger.error(`Failed to prepare round for lobby=${code}: ${msg}`);
-      this.server?.to(this.roomName(code)).emit('lobby:error', {
-        code: 'ROUND_GENERATION_FAILED',
-        message: 'Failed to prepare the next round. Please try again.',
-      });
-      await this.withLobbyLock(code, async () => {
-        const lobby = await this.getLobby(code);
-        if (lobby && lobby.currentRound === 0) {
-          lobby.status = 'WAITING';
-          await this.saveLobby(lobby);
-          await this.broadcastLobbyState(lobby);
-        }
-      });
-      return;
-    }
+      // Step 2: Generate round content OUTSIDE the lobby lock (can take a few seconds for AI/AniList)
+      let generatedRound:
+        | {
+            mode: 'text';
+            targetAnimeId: string;
+            targetAnilistId: number | null;
+            targetRootAnilistId?: number | null;
+            clues: GameClueItem[];
+            clueLang: SupportedLanguage;
+          }
+        | {
+            mode: 'image';
+            targetAnimeId: string;
+            targetAnilistId: number | null;
+            targetRootAnilistId?: number | null;
+            images: ImagePackItem[];
+            imageCategory: ImageGameCategory;
+            clueLang: SupportedLanguage;
+          }
+        | {
+            mode: 'opening';
+            targetAnimeId: string;
+            targetAnilistId: number | null;
+            targetRootAnilistId: number;
+            didResetExclusionWindow: boolean;
+            opening: MultiplayerOpeningRoundData;
+            clueLang: SupportedLanguage;
+          };
 
-    // Step 3: Commit round state inside lock and start step 1 timer
-    await this.withLobbyLock(code, async () => {
-      const lobby = await this.getLobby(code);
-      if (!lobby || lobby.players.length === 0) {
+      try {
+        if (prep.settings.mode === 'opening') {
+          const opRound = await this.generateOpeningRound(
+            prep.usedAnimeIds,
+            prep.usedFranchiseIds,
+            prep.recentFranchiseIds,
+            prep.usedOpeningIds,
+          );
+          generatedRound = {
+            mode: 'opening',
+            targetAnimeId: opRound.targetAnimeId,
+            targetAnilistId: opRound.targetAnilistId,
+            targetRootAnilistId: opRound.targetRootAnilistId,
+            didResetExclusionWindow: opRound.didResetExclusionWindow,
+            opening: opRound.opening,
+            clueLang: prep.clueLang,
+          };
+
+          // Emit obfuscated proxy audio URL immediately so all clients buffer
+          // the opening BEFORE the round countdown timer starts (3s intermission)
+          const preloadPayload = {
+            code: normalizedCode,
+            nextRound: prep.nextRoundNumber,
+            roundsCount: prep.settings.roundsCount,
+            mode: 'opening' as const,
+            clueLang: prep.clueLang,
+            preloadAudioUrl: opRound.opening.audioUrl,
+            preloadMs: MultiplayerService.OPENING_PRELOAD_INTERMISSION_MS,
+          };
+          this.server
+            ?.to(this.roomName(normalizedCode))
+            .emit('lobby:round-loading', preloadPayload);
+          this.server
+            ?.to(this.roomName(normalizedCode))
+            .emit('lobby:audio-preload', preloadPayload);
+
+          await new Promise<void>((resolve) =>
+            setTimeout(
+              resolve,
+              MultiplayerService.OPENING_PRELOAD_INTERMISSION_MS,
+            ),
+          );
+        } else if (prep.settings.mode === 'image') {
+          const imgRound = await this.generateImageRound(
+            prep.settings.imageCategory,
+            prep.usedAnimeIds,
+          );
+          generatedRound = {
+            mode: 'image',
+            targetAnimeId: imgRound.targetAnimeId,
+            targetAnilistId: imgRound.targetAnilistId,
+            images: imgRound.images,
+            imageCategory: prep.settings.imageCategory,
+            clueLang: prep.clueLang,
+          };
+        } else {
+          const textRound = await this.generateTextRound(
+            prep.clueLang,
+            prep.usedAnimeIds,
+          );
+          generatedRound = {
+            mode: 'text',
+            targetAnimeId: textRound.targetAnimeId,
+            targetAnilistId: textRound.targetAnilistId,
+            clues: textRound.clues,
+            clueLang: prep.clueLang,
+          };
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        this.logger.error(
+          `Failed to prepare round for lobby=${normalizedCode}: ${msg}`,
+        );
+        this.server?.to(this.roomName(normalizedCode)).emit('lobby:error', {
+          code: 'ROUND_GENERATION_FAILED',
+          message: 'Failed to prepare the next round. Please try again.',
+        });
+        await this.withLobbyLock(normalizedCode, async () => {
+          const lobby = await this.getLobby(normalizedCode);
+          if (lobby && lobby.currentRound === 0) {
+            lobby.status = 'WAITING';
+            await this.saveLobby(lobby);
+            await this.broadcastLobbyState(lobby);
+          }
+        });
         return;
       }
 
-      const now = Date.now();
-      const roundToken = crypto.randomBytes(16).toString('hex');
-      const totalSteps = generatedRound.mode === 'image' ? 4 : 6;
-      const stepEndsAt = now + lobby.settings.stepTimeSec * 1000;
+      // Step 3: Commit round state inside lock and start step 1 timer
+      await this.withLobbyLock(normalizedCode, async () => {
+        const lobby = await this.getLobby(normalizedCode);
+        if (
+          !lobby ||
+          lobby.players.length === 0 ||
+          lobby.status === 'FINISHED' ||
+          lobby.currentRound !== prep.nextRoundNumber - 1
+        ) {
+          return;
+        }
 
-      const roundState: MultiplayerRoundState = {
-        roundToken,
-        targetAnimeId: generatedRound.targetAnimeId,
-        targetAnilistId: generatedRound.targetAnilistId,
-        currentStep: 1,
-        totalSteps,
-        stepStartedAt: now,
-        stepEndsAt,
-        nextStepVotes: [],
-        winnerUserId: null,
-        winner: null,
-        ...(generatedRound.mode === 'text'
-          ? { clues: generatedRound.clues }
-          : {
-              images: generatedRound.images,
-              imageCategory: generatedRound.imageCategory,
-            }),
-      };
+        const now = Date.now();
+        const roundToken = crypto.randomBytes(16).toString('hex');
+        const totalSteps = generatedRound.mode === 'text' ? 6 : 4;
+        const stepEndsAt = now + lobby.settings.stepTimeSec * 1000;
 
-      lobby.currentRound = prep.nextRoundNumber;
-      lobby.status = 'PLAYING';
-      lobby.usedAnimeIds = [
-        ...lobby.usedAnimeIds.filter((id) => id !== generatedRound.targetAnimeId),
-        generatedRound.targetAnimeId,
-      ].slice(-50);
-      lobby.roundState = roundState;
+        const roundState: MultiplayerRoundState = {
+          roundToken,
+          targetAnimeId: generatedRound.targetAnimeId,
+          targetAnilistId: generatedRound.targetAnilistId,
+          ...(generatedRound.targetRootAnilistId != null
+            ? { targetRootAnilistId: generatedRound.targetRootAnilistId }
+            : {}),
+          clueLang: generatedRound.clueLang,
+          currentStep: 1,
+          totalSteps,
+          stepStartedAt: now,
+          stepEndsAt,
+          nextStepVotes: [],
+          solvedUserIds: [],
+          winnerUserId: null,
+          winner: null,
+          targetAnime: null,
+          ...(generatedRound.mode === 'text'
+            ? { clues: generatedRound.clues }
+            : generatedRound.mode === 'opening'
+              ? { opening: generatedRound.opening }
+              : {
+                  images: generatedRound.images,
+                  imageCategory: generatedRound.imageCategory,
+                }),
+        };
 
-      await this.saveLobby(lobby);
-      const clientLobby = await this.broadcastLobbyState(lobby);
+        lobby.currentRound = prep.nextRoundNumber;
+        lobby.status = 'PLAYING';
+        lobby.usedAnimeIds = [
+          ...lobby.usedAnimeIds.filter(
+            (id) => id !== generatedRound.targetAnimeId,
+          ),
+          generatedRound.targetAnimeId,
+        ].slice(-50);
 
-      this.server?.to(this.roomName(code)).emit('lobby:round-started', {
-        code: lobby.code,
-        currentRound: lobby.currentRound,
-        roundsCount: lobby.settings.roundsCount,
-        roundState: clientLobby.roundState,
+        const chosenRootId =
+          generatedRound.targetRootAnilistId ??
+          (generatedRound.targetAnilistId != null
+            ? (this.animeService.resolveRootAnilistIdByAnilistId?.(
+                generatedRound.targetAnilistId,
+              ) ?? generatedRound.targetAnilistId)
+            : null);
+
+        if (chosenRootId != null && Number.isInteger(chosenRootId) && chosenRootId > 0) {
+          const prevMatchFranchises = lobby.usedFranchiseIds ?? [];
+          lobby.usedFranchiseIds = [
+            ...prevMatchFranchises.filter((id) => id !== chosenRootId),
+            chosenRootId,
+          ];
+
+          const shouldResetRecent =
+            generatedRound.mode === 'opening' &&
+            generatedRound.didResetExclusionWindow;
+          const baseRecent = shouldResetRecent
+            ? lobby.usedFranchiseIds
+            : (lobby.recentFranchiseIds ?? []);
+          lobby.recentFranchiseIds = [
+            ...baseRecent.filter((id) => id !== chosenRootId),
+            chosenRootId,
+          ].slice(-MultiplayerService.ROOM_RECENT_FRANCHISE_LIMIT);
+        }
+
+        if (
+          generatedRound.mode === 'opening' &&
+          generatedRound.opening.openingId
+        ) {
+          const prevOpenings = lobby.usedOpeningIds ?? [];
+          lobby.usedOpeningIds = [
+            ...prevOpenings.filter(
+              (id) => id !== generatedRound.opening.openingId,
+            ),
+            generatedRound.opening.openingId,
+          ].slice(-MultiplayerService.ROOM_RECENT_OPENING_LIMIT);
+        }
+
+        lobby.roundState = roundState;
+
+        await this.saveLobby(lobby);
+        const clientLobby = await this.broadcastLobbyState(lobby);
+
+        this.server
+          ?.to(this.roomName(normalizedCode))
+          .emit('lobby:round-started', {
+            code: lobby.code,
+            currentRound: lobby.currentRound,
+            roundsCount: lobby.settings.roundsCount,
+            clueLang: generatedRound.clueLang,
+            roundState: clientLobby.roundState,
+          });
+
+        this.scheduleStepTimer(
+          normalizedCode,
+          roundToken,
+          1,
+          lobby.settings.stepTimeSec * 1000,
+        );
       });
-
-      this.scheduleStepTimer(
-        code,
-        roundToken,
-        1,
-        lobby.settings.stepTimeSec * 1000,
-      );
-    });
+    } finally {
+      this.generatingLobbies.delete(normalizedCode);
+    }
   }
 
   private scheduleStepTimer(
@@ -1250,6 +1645,10 @@ export class MultiplayerService implements OnModuleDestroy {
       await this.saveLobby(lobby);
 
       const requiredVotes = this.getRequiredNextStepVotes(lobby);
+      const clueLang = normalizeSupportedLanguage(
+        rs.clueLang ?? lobby.settings.language,
+        'uk',
+      );
       const unlockedClues = rs.clues ? rs.clues.slice(0, rs.currentStep) : undefined;
       const unlockedImages = rs.images
         ? rs.images
@@ -1263,11 +1662,21 @@ export class MultiplayerService implements OnModuleDestroy {
 
       this.server?.to(this.roomName(lobby.code)).emit('lobby:step-unlocked', {
         code: lobby.code,
+        roundToken: rs.roundToken,
+        clueLang,
         currentStep: rs.currentStep,
         totalSteps: rs.totalSteps,
         stepStartedAt: rs.stepStartedAt,
         stepEndsAt: rs.stepEndsAt,
         requiredVotes,
+        votesCount: 0,
+        votesRequired: requiredVotes,
+        ...(rs.opening
+          ? {
+              openingAudioUrl: rs.opening.audioUrl,
+              unlockedEndSec: getOpeningTierForStep(rs.currentStep).endSec,
+            }
+          : {}),
         ...(unlockedClues
           ? {
               clue: unlockedClues[unlockedClues.length - 1],
@@ -1285,6 +1694,8 @@ export class MultiplayerService implements OnModuleDestroy {
       this.server?.to(this.roomName(lobby.code)).emit('lobby:next-step-votes', {
         count: 0,
         required: requiredVotes,
+        votesCount: 0,
+        votesRequired: requiredVotes,
         voterIds: [],
       });
 
@@ -1306,22 +1717,30 @@ export class MultiplayerService implements OnModuleDestroy {
   private async finalizeRoundLocked(
     lobby: MultiplayerLobby,
     winner: MultiplayerRoundWinner | null,
-  ): Promise<void> {
+  ): Promise<RevealedAnimeAnswer> {
     const rs = lobby.roundState;
-    if (!rs) return;
+    if (!rs) {
+      throw new BadRequestException('ROUND_NOT_ACTIVE');
+    }
 
     this.clearStepTimer(lobby.code);
 
     const roundEndsAt = Date.now() + MultiplayerService.ROUND_RESULT_DELAY_MS;
+    const targetAnime =
+      rs.targetAnime ?? (await this.buildRevealedAnswer(rs.targetAnimeId));
+    const clueLang = normalizeSupportedLanguage(
+      rs.clueLang ?? lobby.settings.language,
+      'uk',
+    );
+
     lobby.status = 'ROUND_RESULT';
     rs.winnerUserId = winner ? winner.userId : null;
     rs.winner = winner;
+    rs.targetAnime = targetAnime;
     rs.nextStepVotes = [];
     rs.roundEndsAt = roundEndsAt;
 
     await this.saveLobby(lobby);
-
-    const targetAnime = await this.buildRevealedAnswer(rs.targetAnimeId);
     const leaderboard = this.buildSortedLeaderboard(lobby.players);
 
     const imageLabels = rs.images
@@ -1341,14 +1760,28 @@ export class MultiplayerService implements OnModuleDestroy {
         }))
       : undefined;
 
+    const openingMeta: OpeningMetadata | undefined = rs.opening
+      ? {
+          slug: rs.opening.slug,
+          songTitle: rs.opening.songTitle,
+          artistName: rs.opening.artistName,
+          sourceAnilistId: rs.opening.sourceAnilistId,
+        }
+      : undefined;
+
     this.server?.to(this.roomName(lobby.code)).emit('lobby:round-ended', {
       code: lobby.code,
+      roundToken: rs.roundToken,
+      clueLang,
       currentRound: lobby.currentRound,
       roundsCount: lobby.settings.roundsCount,
       winner,
       targetAnime,
+      answer: targetAnime,
       ...(imageLabels ? { imageLabels } : {}),
       ...(images ? { images } : {}),
+      ...(rs.opening ? { openingAudioUrl: rs.opening.audioUrl } : {}),
+      ...(openingMeta ? { openingMeta } : {}),
       ...(rs.clues ? { clues: rs.clues } : {}),
       leaderboard,
       roundEndsAt,
@@ -1360,6 +1793,7 @@ export class MultiplayerService implements OnModuleDestroy {
       lobby.code,
       MultiplayerService.ROUND_RESULT_DELAY_MS,
     );
+    return targetAnime;
   }
 
   /**
@@ -1599,46 +2033,87 @@ export class MultiplayerService implements OnModuleDestroy {
     ];
   }
 
+  private async generateOpeningRound(
+    usedAnimeIds: string[],
+    usedFranchiseIds: number[] = [],
+    recentFranchiseIds: number[] = [],
+    usedOpeningIds: string[] = [],
+  ): Promise<{
+    targetAnimeId: string;
+    targetAnilistId: number | null;
+    targetRootAnilistId: number;
+    didResetExclusionWindow: boolean;
+    opening: MultiplayerOpeningRoundData;
+  }> {
+    if (!this.openingGameService) {
+      throw new ServiceUnavailableException(
+        'Opening mode service is not configured.',
+      );
+    }
+
+    const numericUsedIds = usedAnimeIds
+      .map((id) => Number.parseInt(id, 10))
+      .filter((id) => Number.isInteger(id) && id > 0);
+    const derivedRoots = numericUsedIds
+      .map((id) => this.animeService.resolveFranchiseRootAnilistId?.(id) ?? null)
+      .filter((id): id is number => id != null);
+
+    // Hard exclusions: current-match franchises NEVER repeat within the same match.
+    const hardExcludeRoots = Array.from(
+      new Set([...usedFranchiseIds, ...derivedRoots]),
+    );
+    // Soft exclusions: retain last 30 franchises across rematches in the same room.
+    const softExcludeRoots = Array.from(
+      new Set([...recentFranchiseIds, ...hardExcludeRoots]),
+    );
+
+    // Use popular tier (streak = 4 -> top 400 franchises) with 2-step uniform selection
+    const { opening: selected, didResetExclusionWindow } =
+      await this.openingGameService.pickRandomOpeningWithMeta({
+        excludeRootAnilistIds: softExcludeRoots,
+        hardExcludeRootAnilistIds: hardExcludeRoots,
+        excludeAnimeIds: numericUsedIds,
+        excludeOpeningIds: usedOpeningIds,
+        currentStreak: 4,
+        resetKeepRecentCount: 5,
+      });
+
+    const { token, proxyUrl } =
+      await this.openingGameService.registerAudioToken(
+        selected.audioUrl,
+        selected.videoUrl,
+        MultiplayerService.LOBBY_TTL_SECONDS,
+      );
+
+    return {
+      targetAnimeId: String(selected.animeId),
+      targetAnilistId: selected.rootAnilistId,
+      targetRootAnilistId: selected.rootAnilistId,
+      didResetExclusionWindow,
+      opening: {
+        openingId: selected.id,
+        audioToken: token,
+        audioUrl: proxyUrl,
+        slug: selected.slug,
+        songTitle: selected.songTitle,
+        artistName: selected.artistName,
+        sourceAnilistId: selected.sourceAnilistId,
+      },
+    };
+  }
+
   private async evaluateGuess(
     guessedAnimeId: string,
     targetAnimeId: string,
     lang: SupportedLanguage,
+    targetRootAnilistId?: number | null,
   ): Promise<{ displayTitle: string; matchesFranchise: boolean }> {
-    const guessedNumericId = Number.parseInt(guessedAnimeId, 10);
-    const targetNumericId = Number.parseInt(targetAnimeId, 10);
-
-    if (!Number.isInteger(guessedNumericId) || guessedNumericId <= 0) {
-      return { displayTitle: 'Unknown Anime', matchesFranchise: false };
-    }
-
-    try {
-      const [guessedAnime, targetAnime] = await Promise.all([
-        this.animeService.findPublicById(guessedNumericId),
-        Number.isInteger(targetNumericId) && targetNumericId > 0
-          ? this.animeService.findPublicById(targetNumericId)
-          : Promise.resolve(null),
-      ]);
-
-      const displayTitle =
-        (lang === 'uk' && guessedAnime.titleUk) ||
-        (lang === 'ru' && guessedAnime.titleRu) ||
-        guessedAnime.titleEn ||
-        guessedAnime.titleRomaji ||
-        `Anime #${guessedAnimeId}`;
-
-      if (!targetAnime) {
-        return { displayTitle, matchesFranchise: false };
-      }
-
-      const matchesFranchise = matchesAnimeFranchise(guessedAnime, targetAnime);
-
-      return { displayTitle, matchesFranchise };
-    } catch {
-      return {
-        displayTitle: `Anime #${guessedAnimeId}`,
-        matchesFranchise: false,
-      };
-    }
+    return this.animeService.evaluateGuessFast(
+      guessedAnimeId,
+      targetAnimeId,
+      lang,
+      targetRootAnilistId,
+    );
   }
 
   private async buildRevealedAnswer(

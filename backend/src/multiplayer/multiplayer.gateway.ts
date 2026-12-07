@@ -363,7 +363,16 @@ export class MultiplayerGateway
         payload?.code,
       );
 
-      if (!result.correct) {
+      if (result.correct) {
+        socket.emit('lobby:guess-result', {
+          correct: true,
+          animeId: result.animeId,
+          title: result.title,
+          winner: result.winner,
+          targetAnime: result.targetAnime,
+          answer: result.answer,
+        });
+      } else {
         socket.emit('lobby:guess-result', {
           correct: false,
           animeId: result.animeId,

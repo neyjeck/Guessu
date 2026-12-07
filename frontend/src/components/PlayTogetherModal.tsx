@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react';
 import {
+  Disc3,
   FileText,
   Image as ImageIcon,
   Loader2,
@@ -40,6 +41,16 @@ export function mapMultiplayerError(
       return t.mpErrRoundFailed;
     case 'SOCKET_DISCONNECTED':
       return t.mpErrDisconnected;
+    case 'ONLY_HOST_CAN_START':
+    case 'ONLY_HOST_CAN_UPDATE_SETTINGS':
+    case 'ONLY_HOST_CAN_KICK':
+    case 'ONLY_HOST_CAN_ADVANCE':
+    case 'ONLY_HOST_CAN_RESET':
+      return t.mpErrHostOnly;
+    case 'ROUND_NOT_ACTIVE':
+      return t.mpErrRoundNotActive;
+    case 'ALREADY_SOLVED_ROUND':
+      return t.mpErrAlreadySolved;
     default:
       return t.mpErrGeneric;
   }
@@ -73,7 +84,8 @@ export function PlayTogetherModal({
   const [joinCode, setJoinCode] = useState('');
 
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
+  const error = errorCode ? mapMultiplayerError(errorCode, t) : null;
 
   useEffect(() => {
     setClueLang(lang);
@@ -81,20 +93,21 @@ export function PlayTogetherModal({
 
   useEffect(() => {
     if (isOpen) {
-      setError(null);
+      setErrorCode(null);
+      setClueLang(lang);
     }
-  }, [isOpen]);
+  }, [isOpen, lang]);
 
   if (!isOpen) return null;
 
   const handleModeChange = (nextMode: MultiplayerMode) => {
     setMode(nextMode);
-    setStepTimeSec(nextMode === 'image' ? 10 : 15);
+    setStepTimeSec(nextMode === 'image' ? 10 : nextMode === 'opening' ? 12 : 15);
   };
 
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
-    setError(null);
+    setErrorCode(null);
     setIsSubmitting(true);
     try {
       const res = await createLobby({
@@ -106,7 +119,7 @@ export function PlayTogetherModal({
         language: clueLang,
       });
       if (!res.ok) {
-        setError(mapMultiplayerError(res.error, t));
+        setErrorCode(res.error ?? 'GENERIC');
         return;
       }
       onClose();
@@ -120,16 +133,16 @@ export function PlayTogetherModal({
     e.preventDefault();
     const cleaned = joinCode.trim().toUpperCase();
     if (cleaned.length !== 6) {
-      setError(t.mpErrInvalidCode);
+      setErrorCode('INVALID_LOBBY_CODE');
       return;
     }
 
-    setError(null);
+    setErrorCode(null);
     setIsSubmitting(true);
     try {
       const res = await joinLobby(cleaned);
       if (!res.ok) {
-        setError(mapMultiplayerError(res.error, t));
+        setErrorCode(res.error ?? 'GENERIC');
         return;
       }
       setJoinCode('');
@@ -179,7 +192,7 @@ export function PlayTogetherModal({
             className={`editorial-tab-btn ${tab === 'create' ? 'active' : ''}`}
             onClick={() => {
               setTab('create');
-              setError(null);
+              setErrorCode(null);
             }}
           >
             <PlusCircle size={15} strokeWidth={1.75} />
@@ -192,7 +205,7 @@ export function PlayTogetherModal({
             className={`editorial-tab-btn ${tab === 'join' ? 'active' : ''}`}
             onClick={() => {
               setTab('join');
-              setError(null);
+              setErrorCode(null);
             }}
           >
             <LogIn size={15} strokeWidth={1.75} />
@@ -224,7 +237,7 @@ export function PlayTogetherModal({
                 <label className="editorial-field-label font-mono">
                   {t.mpModeLabel}
                 </label>
-                <div className="editorial-mode-grid">
+                <div className="editorial-mode-grid three-cols">
                   <button
                     type="button"
                     className={`editorial-mode-option ${mode === 'text' ? 'active' : ''}`}
@@ -246,6 +259,17 @@ export function PlayTogetherModal({
                       <strong>{t.mpModeImage}</strong>
                     </div>
                     <span className="font-mono">{t.mpModeImageHint}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`editorial-mode-option ${mode === 'opening' ? 'active' : ''}`}
+                    onClick={() => handleModeChange('opening')}
+                  >
+                    <div className="editorial-mode-head">
+                      <Disc3 size={16} strokeWidth={1.75} />
+                      <strong>{t.mpModeOpening}</strong>
+                    </div>
+                    <span className="font-mono">{t.mpModeOpeningHint}</span>
                   </button>
                 </div>
               </div>

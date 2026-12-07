@@ -16,6 +16,7 @@ enum GameMode {
   CLUES
   SCREENSHOT
   ENDLESS
+  OPENING
 }
 
 enum GameStatus {
@@ -99,9 +100,30 @@ model Anime {
   isEnriched    Boolean          @default(false)
   gameSessions  GameSession[]
   imagePacks    AnimeImagePack[]
+  openings      AnimeOpening[]
 
   @@index([popularity])
   @@index([isSequel])
+}
+
+model AnimeOpening {
+  id              String   @id @default(cuid())
+  animeId         Int
+  anime           Anime    @relation(fields: [animeId], references: [id], onDelete: Cascade)
+  rootAnilistId   Int
+  sourceAnilistId Int
+  slug            String
+  songTitle       String
+  artistName      String?
+  audioUrl        String
+  videoUrl        String?
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+
+  @@unique([sourceAnilistId, slug])
+  @@index([rootAnilistId])
+  @@index([isActive])
+  @@index([animeId])
 }
 
 model AnimeImagePack {

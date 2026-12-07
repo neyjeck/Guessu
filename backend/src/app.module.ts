@@ -12,6 +12,7 @@ import { HealthController } from './health/health.controller';
 import { ImageGameModule } from './image-game/image-game.module';
 import { LeaderboardModule } from './leaderboard/leaderboard.module';
 import { MultiplayerModule } from './multiplayer/multiplayer.module';
+import { OpeningGameModule } from './opening-game/opening-game.module';
 import { PresenceModule } from './presence/presence.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { RedisThrottlerStorage } from './redis/redis-throttler.storage';
@@ -52,6 +53,7 @@ import { UsersModule } from './users/users.module';
     AiModule,
     GameModule,
     ImageGameModule,
+    OpeningGameModule,
     MultiplayerModule,
     LeaderboardModule,
   ],

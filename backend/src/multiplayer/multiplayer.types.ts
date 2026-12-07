@@ -5,8 +5,9 @@ import type {
   ImageGameCategory,
   ImagePackItem,
 } from '../image-game/dto/image-game.dto';
+import type { OpeningMetadata } from '../opening-game/dto/opening-game.dto';
 
-export type MultiplayerMode = 'text' | 'image';
+export type MultiplayerMode = 'text' | 'image' | 'opening';
 export type MultiplayerLobbyStatus =
   | 'WAITING'
   | 'PLAYING'
@@ -41,20 +42,35 @@ export interface MultiplayerRoundWinner {
   pointsAwarded: number;
 }
 
+export interface MultiplayerOpeningRoundData {
+  openingId?: string;
+  audioToken: string;
+  audioUrl: string;
+  slug: string;
+  songTitle: string;
+  artistName: string | null;
+  sourceAnilistId: number;
+}
+
 export interface MultiplayerRoundState {
   roundToken: string;
   targetAnimeId: string;
   targetAnilistId: number | null;
+  targetRootAnilistId?: number | null;
+  clueLang?: SupportedLanguage;
   currentStep: number;
   totalSteps: number;
   stepStartedAt: number;
   stepEndsAt: number;
   nextStepVotes: string[];
+  solvedUserIds?: string[];
   winnerUserId: string | null;
   winner: MultiplayerRoundWinner | null;
+  targetAnime?: RevealedAnimeAnswer | null;
   clues?: GameClueItem[];
   images?: ImagePackItem[];
   imageCategory?: ImageGameCategory;
+  opening?: MultiplayerOpeningRoundData;
   roundEndsAt?: number;
 }
 
@@ -66,6 +82,12 @@ export interface MultiplayerLobby {
   players: MultiplayerPlayer[];
   currentRound: number;
   usedAnimeIds: string[];
+  /** Distinct rootAnilistIds played in the active match (never repeats within a match). */
+  usedFranchiseIds?: number[];
+  /** Rolling history of the last 30 rootAnilistIds retained across rematches in the same room. */
+  recentFranchiseIds?: number[];
+  /** Rolling history of recently played AnimeOpening IDs to prefer unplayed openings per franchise. */
+  usedOpeningIds?: string[];
   roundState: MultiplayerRoundState | null;
   createdAt: number;
 }
@@ -79,18 +101,25 @@ export interface ClientMultiplayerImageItem {
 
 export interface ClientMultiplayerRoundState {
   roundToken: string;
+  clueLang: SupportedLanguage;
   currentStep: number;
   totalSteps: number;
   stepStartedAt: number;
   stepEndsAt: number;
   nextStepVotes: string[];
   nextStepVotesRequired: number;
+  votesCount: number;
+  votesRequired: number;
   winnerUserId: string | null;
   winner: MultiplayerRoundWinner | null;
   clues?: GameClueItem[];
   images?: ClientMultiplayerImageItem[];
   imageLabels?: Array<{ step: number; tier: ImageDifficultyTier; label: string }>;
+  openingAudioUrl?: string;
+  unlockedEndSec?: number;
+  openingMeta?: OpeningMetadata | null;
   targetAnime?: RevealedAnimeAnswer | null;
+  answer?: RevealedAnimeAnswer | null;
   roundEndsAt?: number;
 }
 

@@ -4,6 +4,7 @@ import {
   ChevronDown,
   ChevronUp,
   Copy,
+  Disc3,
   FileText,
   Image as ImageIcon,
   Link2,
@@ -17,6 +18,7 @@ import {
   UserX,
   Users,
 } from 'lucide-react';
+import { resolveBackendUrl } from '../api/client';
 import { mapMultiplayerError } from './PlayTogetherModal';
 import { useAuth } from '../context/AuthContext';
 import { AppLanguage, useLanguage } from '../context/LanguageContext';
@@ -43,6 +45,7 @@ export function MultiplayerLobby({
   const {
     lobby,
     isRoundLoading,
+    roundLoadingInfo,
     friendsOverview,
     updateSettings,
     inviteFriend,
@@ -56,7 +59,10 @@ export function MultiplayerLobby({
   const [inviteOpen, setInviteOpen] = useState(false);
   const [invitedMap, setInvitedMap] = useState<Record<string, boolean>>({});
   const [isStarting, setIsStarting] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionErrorCode, setActionErrorCode] = useState<string | null>(null);
+  const actionError = actionErrorCode
+    ? mapMultiplayerError(actionErrorCode, t)
+    : null;
 
   if (!lobby || !user) return null;
 
@@ -101,21 +107,21 @@ export function MultiplayerLobby({
     patch: Parameters<typeof updateSettings>[0],
   ) => {
     if (!isHost) return;
-    setActionError(null);
+    setActionErrorCode(null);
     const res = await updateSettings(patch);
     if (!res.ok) {
-      setActionError(mapMultiplayerError(res.error, t));
+      setActionErrorCode(res.error ?? 'GENERIC');
     }
   };
 
   const handleStart = async () => {
     if (!isHost || isStarting) return;
-    setActionError(null);
+    setActionErrorCode(null);
     setIsStarting(true);
     try {
       const res = await startGame();
       if (!res.ok) {
-        setActionError(mapMultiplayerError(res.error, t));
+        setActionErrorCode(res.error ?? 'GENERIC');
       }
     } finally {
       setIsStarting(false);
@@ -196,7 +202,19 @@ export function MultiplayerLobby({
       {isRoundLoading && (
         <div className="editorial-loading-bar" role="status">
           <Loader2 size={18} strokeWidth={1.75} className="spin-icon" />
-          <span className="font-mono">{t.mpPreparingRound}...</span>
+          <span className="font-mono">
+            {roundLoadingInfo?.mode === 'opening'
+              ? t.mpOpeningPreloadSub
+              : `${t.mpPreparingRound}...`}
+          </span>
+          {roundLoadingInfo?.preloadAudioUrl && (
+            <audio
+              preload="auto"
+              src={resolveBackendUrl(roundLoadingInfo.preloadAudioUrl)}
+              style={{ display: 'none' }}
+              aria-hidden="true"
+            />
+          )}
         </div>
       )}
 
@@ -403,7 +421,7 @@ export function MultiplayerLobby({
                 <label className="editorial-field-label font-mono">
                   {t.mpModeLabel}
                 </label>
-                <div className="editorial-mode-grid">
+                <div className="editorial-mode-grid three-cols">
                   {(
                     [
                       {
@@ -417,6 +435,12 @@ export function MultiplayerLobby({
                         label: t.mpModeImage,
                         hint: t.mpModeImageHint,
                         icon: <ImageIcon size={16} strokeWidth={1.75} />,
+                      },
+                      {
+                        id: 'opening',
+                        label: t.mpModeOpening,
+                        hint: t.mpModeOpeningHint,
+                        icon: <Disc3 size={16} strokeWidth={1.75} />,
                       },
                     ] as Array<{
                       id: MultiplayerMode;
@@ -435,7 +459,12 @@ export function MultiplayerLobby({
                       onClick={() =>
                         void handleSettingChange({
                           mode: item.id,
-                          stepTimeSec: item.id === 'image' ? 10 : 15,
+                          stepTimeSec:
+                            item.id === 'image'
+                              ? 10
+                              : item.id === 'opening'
+                                ? 12
+                                : 15,
                         })
                       }
                     >

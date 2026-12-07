@@ -14,5 +14,5 @@ export class SearchAnimeDto {
   @IsInt()
   @Min(1)
   @Max(25)
-  limit?: number = 15;
+  limit?: number = 12;
 }
