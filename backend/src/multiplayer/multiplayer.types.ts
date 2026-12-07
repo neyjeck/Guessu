@@ -45,13 +45,16 @@ export interface MultiplayerRoundState {
   roundToken: string;
   targetAnimeId: string;
   targetAnilistId: number | null;
+  clueLang?: SupportedLanguage;
   currentStep: number;
   totalSteps: number;
   stepStartedAt: number;
   stepEndsAt: number;
   nextStepVotes: string[];
+  solvedUserIds?: string[];
   winnerUserId: string | null;
   winner: MultiplayerRoundWinner | null;
+  targetAnime?: RevealedAnimeAnswer | null;
   clues?: GameClueItem[];
   images?: ImagePackItem[];
   imageCategory?: ImageGameCategory;
@@ -79,18 +82,22 @@ export interface ClientMultiplayerImageItem {
 
 export interface ClientMultiplayerRoundState {
   roundToken: string;
+  clueLang: SupportedLanguage;
   currentStep: number;
   totalSteps: number;
   stepStartedAt: number;
   stepEndsAt: number;
   nextStepVotes: string[];
   nextStepVotesRequired: number;
+  votesCount: number;
+  votesRequired: number;
   winnerUserId: string | null;
   winner: MultiplayerRoundWinner | null;
   clues?: GameClueItem[];
   images?: ClientMultiplayerImageItem[];
   imageLabels?: Array<{ step: number; tier: ImageDifficultyTier; label: string }>;
   targetAnime?: RevealedAnimeAnswer | null;
+  answer?: RevealedAnimeAnswer | null;
   roundEndsAt?: number;
 }
 
