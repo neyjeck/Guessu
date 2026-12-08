@@ -33,8 +33,22 @@ function getAuthorInitial(nickname: string): string {
   return cleaned.charAt(0).toUpperCase();
 }
 
+const BASE_URL_PREFIX = (import.meta.env.BASE_URL || '/').replace(/\/$/, '');
+
+function resolveSmileySrc(src: string): string {
+  if (src.startsWith('http://') || src.startsWith('https://')) {
+    return src;
+  }
+  const normalized = src.startsWith('/') ? src : `/${src}`;
+  return `${BASE_URL_PREFIX}${normalized}`;
+}
+
 function ShikimoriSmiley({ bbcode, src }: { bbcode: string; src: string }) {
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
 
   if (failed) {
     return <>{bbcode}</>;
@@ -42,7 +56,7 @@ function ShikimoriSmiley({ bbcode, src }: { bbcode: string; src: string }) {
 
   return (
     <img
-      src={src}
+      src={resolveSmileySrc(src)}
       alt={bbcode}
       title={bbcode}
       loading="lazy"
@@ -243,7 +257,9 @@ export function CommentStageFeed({
                   if (seg.type === 'revealed') {
                     return (
                       <mark key={segIdx} className="cm-revealed-token">
-                        {seg.text}
+                        {seg.text ? (
+                          <PlainSegmentWithSmileys text={seg.text} />
+                        ) : null}
                       </mark>
                     );
                   }

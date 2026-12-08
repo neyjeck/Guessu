@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 /**
- * One-time / repeatable asset sync script for official Shikimori smileys.
+ * Repeatable asset sync script for official Shikimori smileys.
  *
- * Fetches `/api/constants/smileys` from shikimori.one (fallback: shikimori.io),
- * downloads each smiley asset into `frontend/public/smileys/`, and generates
- * `frontend/src/data/shikimoriSmileys.ts`.
+ * Fetches `/api/constants/smileys` from shikimori.io (fallback: shikimori.one)
+ * with `User-Agent: Guessu/1.0`, downloads every smiley image into
+ * `frontend/public/smileys/`, validates that each file is a real image (not an
+ * HTML error page), and regenerates `frontend/src/data/shikimoriSmileys.ts`.
  */
 
 import crypto from 'node:crypto';
@@ -24,9 +25,40 @@ const OUTPUT_TS_FILE = path.join(
   'shikimoriSmileys.ts',
 );
 
-const BASE_HOSTS = ['https://shikimori.one', 'https://shikimori.io'];
-const USER_AGENT = 'GuessuSmileySync/1.0 (+https://github.com/guessu)';
+const BASE_HOSTS = ['https://shikimori.io', 'https://shikimori.one'];
+const USER_AGENT = 'Guessu/1.0';
 const CONCURRENCY = 5;
+
+function isValidImageBuffer(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 16) return false;
+  // GIF87a / GIF89a
+  const head6 = buf.subarray(0, 6).toString('ascii');
+  if (head6 === 'GIF87a' || head6 === 'GIF89a') return true;
+  // PNG
+  if (
+    buf[0] === 0x89 &&
+    buf[1] === 0x50 &&
+    buf[2] === 0x4e &&
+    buf[3] === 0x47
+  ) {
+    return true;
+  }
+  // JPEG
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return true;
+  // WebP
+  if (
+    buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buf.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return true;
+  }
+  // SVG
+  const textHead = buf.subarray(0, 256).toString('utf8').trimStart();
+  if (textHead.startsWith('<svg') || textHead.startsWith('<?xml')) {
+    return !textHead.toLowerCase().includes('<html');
+  }
+  return false;
+}
 
 async function fetchWithFallback(relativePath, { asJson = false } = {}) {
   let lastError = null;
@@ -39,12 +71,13 @@ async function fetchWithFallback(relativePath, { asJson = false } = {}) {
         const res = await fetch(url, {
           headers: {
             'User-Agent': USER_AGENT,
-            Accept: asJson ? 'application/json' : '*/*',
+            Accept: asJson ? 'application/json' : 'image/*,*/*;q=0.8',
           },
           redirect: 'follow',
         });
         if (res.status === 429) {
-          const retryAfter = Number(res.headers.get('retry-after')) || attempt * 1.5;
+          const retryAfter =
+            Number(res.headers.get('retry-after')) || attempt * 1.5;
           await new Promise((r) => setTimeout(r, retryAfter * 1000));
           continue;
         }
@@ -56,6 +89,11 @@ async function fetchWithFallback(relativePath, { asJson = false } = {}) {
           return { data, host };
         }
         const buf = Buffer.from(await res.arrayBuffer());
+        if (!isValidImageBuffer(buf)) {
+          throw new Error(
+            `Non-image response (${buf.length} bytes) for ${url}`,
+          );
+        }
         return { data: buf, host };
       } catch (err) {
         lastError = err;
@@ -115,8 +153,15 @@ function buildSafeFilename(rawPath, usedFilenames) {
 
   let candidate = `${slug}${ext}`;
   const lowerCandidate = candidate.toLowerCase();
-  if (usedFilenames.has(lowerCandidate) && usedFilenames.get(lowerCandidate) !== rawPath) {
-    const hash = crypto.createHash('sha1').update(rawPath).digest('hex').slice(0, 6);
+  if (
+    usedFilenames.has(lowerCandidate) &&
+    usedFilenames.get(lowerCandidate) !== rawPath
+  ) {
+    const hash = crypto
+      .createHash('sha1')
+      .update(rawPath)
+      .digest('hex')
+      .slice(0, 6);
     candidate = `${slug}_${hash}${ext}`;
   }
   usedFilenames.set(candidate.toLowerCase(), rawPath);
@@ -125,14 +170,17 @@ function buildSafeFilename(rawPath, usedFilenames) {
 
 async function runPool(items, concurrency, worker) {
   const queue = [...items];
-  const workers = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
-    while (queue.length > 0) {
-      const item = queue.shift();
-      if (item !== undefined) {
-        await worker(item);
+  const workers = Array.from(
+    { length: Math.min(concurrency, items.length) },
+    async () => {
+      while (queue.length > 0) {
+        const item = queue.shift();
+        if (item !== undefined) {
+          await worker(item);
+        }
       }
-    }
-  });
+    },
+  );
   await Promise.all(workers);
 }
 
@@ -159,7 +207,11 @@ async function main() {
   const entries = []; // { bbcode, filename }
 
   for (const item of rawList) {
-    if (!item || typeof item.bbcode !== 'string' || typeof item.path !== 'string') {
+    if (
+      !item ||
+      typeof item.bbcode !== 'string' ||
+      typeof item.path !== 'string'
+    ) {
       continue;
     }
     const bbcode = item.bbcode.trim();
@@ -174,14 +226,18 @@ async function main() {
   }
 
   const downloadTasks = [...pathToFilename.entries()]; // [remotePath, filename]
-  console.log(`Downloading ${downloadTasks.length} unique smiley image files...`);
+  console.log(
+    `Downloading ${downloadTasks.length} unique smiley image files...`,
+  );
   let downloaded = 0;
   let failed = 0;
   const succeededFiles = new Set();
 
   await runPool(downloadTasks, CONCURRENCY, async ([remotePath, filename]) => {
     try {
-      const { data: buf } = await fetchWithFallback(remotePath, { asJson: false });
+      const { data: buf } = await fetchWithFallback(remotePath, {
+        asJson: false,
+      });
       const targetPath = path.join(PUBLIC_SMILEYS_DIR, filename);
       await fs.writeFile(targetPath, buf);
       succeededFiles.add(filename);
@@ -192,9 +248,10 @@ async function main() {
     }
   });
 
-  console.log(`Downloaded ${downloaded}/${downloadTasks.length} assets (${failed} failed).`);
+  console.log(
+    `Downloaded ${downloaded}/${downloadTasks.length} verified image assets (${failed} failed).`,
+  );
 
-  // Build deterministic typed map only for successfully downloaded files
   const mapEntries = entries
     .filter((e) => succeededFiles.has(e.filename))
     .sort((a, b) => a.bbcode.localeCompare(b.bbcode));
@@ -215,7 +272,9 @@ async function main() {
   ];
 
   await fs.writeFile(OUTPUT_TS_FILE, lines.join('\n'), 'utf8');
-  console.log(`Generated ${path.relative(ROOT_DIR, OUTPUT_TS_FILE)} with ${mapEntries.length} mappings.`);
+  console.log(
+    `Generated ${path.relative(ROOT_DIR, OUTPUT_TS_FILE)} with ${mapEntries.length} mappings.`,
+  );
 
   if (failed > 0) {
     process.exitCode = 1;
