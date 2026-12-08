@@ -64,6 +64,14 @@ const SOLO_OPENING_WIN_DELTAS: Record<number, number> = {
   4: 7,
 };
 
+const SOLO_COMMENT_WIN_DELTAS: Record<number, number> = {
+  1: 25,
+  2: 20,
+  3: 15,
+  4: 10,
+  5: 5,
+};
+
 const LOSS_PENALTY = -10;
 
 export function getRatingTier(rating: number): RatingTier {
@@ -121,6 +129,19 @@ export class RatingService {
     }
     const clampedStep = Math.min(4, Math.max(1, Math.floor(step)));
     return SOLO_OPENING_WIN_DELTAS[clampedStep] ?? 7;
+  }
+
+  /**
+   * Computes rating delta for Solo Comment Guessing mode (5 stages).
+   * Win: Stage 1 (toxic)=+25, Stage 2=+20, Stage 3=+15, Stage 4=+10, Stage 5 (unredacted final chance)=+5.
+   * Loss / Surrender: -10.
+   */
+  calculateSoloCommentDelta(won: boolean, step: number): number {
+    if (!won) {
+      return LOSS_PENALTY;
+    }
+    const clampedStep = Math.min(5, Math.max(1, Math.floor(step)));
+    return SOLO_COMMENT_WIN_DELTAS[clampedStep] ?? 5;
   }
 
   /**

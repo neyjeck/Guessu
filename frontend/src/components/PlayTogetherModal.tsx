@@ -5,6 +5,7 @@ import {
   Image as ImageIcon,
   Loader2,
   LogIn,
+  MessageSquareQuote,
   PlusCircle,
   Users,
   X,
@@ -102,7 +103,15 @@ export function PlayTogetherModal({
 
   const handleModeChange = (nextMode: MultiplayerMode) => {
     setMode(nextMode);
-    setStepTimeSec(nextMode === 'image' ? 10 : nextMode === 'opening' ? 12 : 15);
+    setStepTimeSec(
+      nextMode === 'image'
+        ? 10
+        : nextMode === 'opening'
+          ? 12
+          : nextMode === 'comments'
+            ? 14
+            : 15,
+    );
   };
 
   const handleCreate = async (e: FormEvent) => {
@@ -237,7 +246,7 @@ export function PlayTogetherModal({
                 <label className="editorial-field-label font-mono">
                   {t.mpModeLabel}
                 </label>
-                <div className="editorial-mode-grid three-cols">
+                <div className="editorial-mode-grid four-cols">
                   <button
                     type="button"
                     className={`editorial-mode-option ${mode === 'text' ? 'active' : ''}`}
@@ -270,6 +279,23 @@ export function PlayTogetherModal({
                       <strong>{t.mpModeOpening}</strong>
                     </div>
                     <span className="font-mono">{t.mpModeOpeningHint}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`editorial-mode-option ${mode === 'comments' ? 'active' : ''}`}
+                    onClick={() => handleModeChange('comments')}
+                  >
+                    <div className="editorial-mode-head">
+                      <MessageSquareQuote size={16} strokeWidth={1.75} />
+                      <strong>{t.mpModeComments}</strong>
+                      <span
+                        className="cm-lang-pill xs font-mono"
+                        title={t.cmLangTooltip}
+                      >
+                        {t.cmLangPill}
+                      </span>
+                    </div>
+                    <span className="font-mono">{t.mpModeCommentsHint}</span>
                   </button>
                 </div>
               </div>

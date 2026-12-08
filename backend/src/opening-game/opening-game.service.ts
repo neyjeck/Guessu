@@ -1428,6 +1428,7 @@ export class OpeningGameService {
       titleRu: anime.titleRu,
       synonyms: anime.synonyms ?? [],
       coverUrl: anime.coverUrl,
+      year: anime.year ?? null,
     };
   }
 

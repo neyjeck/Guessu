@@ -8,6 +8,7 @@ import {
   LogIn,
   LogOut,
   MailCheck,
+  MessageSquareQuote,
   MessageSquareText,
   Radio,
   Settings,
@@ -30,6 +31,7 @@ import { UserProfileModal } from './components/UserProfileModal';
 import { useAuth } from './context/AuthContext';
 import { useLanguage } from './context/LanguageContext';
 import { useMultiplayer } from './context/MultiplayerContext';
+import { CommentGamePage } from './pages/CommentGamePage';
 import { ImageGameTest } from './pages/ImageGameTest';
 import { LandingPage } from './pages/LandingPage';
 import { LeaderboardPage } from './pages/LeaderboardPage';
@@ -42,6 +44,7 @@ export type NavSection =
   | 'play'
   | 'image-game'
   | 'opening-game'
+  | 'comment-game'
   | 'multiplayer'
   | 'leaderboard'
   | 'profile'
@@ -254,6 +257,20 @@ export function App() {
               >
                 <Disc3 size={15} strokeWidth={1.75} />
                 <span>{t.navOpenings}</span>
+              </button>
+              <button
+                type="button"
+                className={`editorial-nav-link ${activeSection === 'comment-game' ? 'active' : ''}`}
+                onClick={() => setActiveSection('comment-game')}
+              >
+                <MessageSquareQuote size={15} strokeWidth={1.75} />
+                <span>{t.navComments}</span>
+                <span
+                  className="cm-lang-pill xs font-mono"
+                  title={t.cmLangTooltip}
+                >
+                  {t.cmLangPill}
+                </span>
               </button>
               <button
                 type="button"
@@ -606,6 +623,18 @@ export function App() {
                   onStatsUpdate={(stats) => setLiveStats(stats)}
                 />
               </div>
+              <div
+                style={{
+                  display: activeSection === 'comment-game' ? 'block' : 'none',
+                }}
+              >
+                <CommentGamePage
+                  isViewActive={
+                    activeSection === 'comment-game' && !hasBlockingModal
+                  }
+                  onStatsUpdate={(stats) => setLiveStats(stats)}
+                />
+              </div>
             </>
           )}
         </main>
@@ -642,6 +671,15 @@ export function App() {
           >
             <Disc3 size={18} strokeWidth={1.75} />
             <span>{t.navShortOpenings}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`mobile-bottom-nav-btn ${activeSection === 'comment-game' && !friendsMenuOpen && !playTogetherOpen ? 'active' : ''}`}
+            onClick={() => setActiveSection('comment-game')}
+          >
+            <MessageSquareQuote size={18} strokeWidth={1.75} />
+            <span>{t.navShortComments}</span>
           </button>
 
           <button
@@ -710,7 +748,9 @@ export function App() {
               ? t.mpModeImage
               : pendingInvite.mode === 'opening'
                 ? t.mpModeOpening
-                : t.mpModeText}
+                : pendingInvite.mode === 'comments'
+                  ? t.mpModeComments
+                  : t.mpModeText}
             ,{' '}
             {pendingInvite.roundsCount} {t.mpRoundLabel.toLowerCase()} •{' '}
             <code>{pendingInvite.code}</code>)

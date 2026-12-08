@@ -59,6 +59,7 @@ export interface RevealedAnimeAnswer {
   titleRu: string | null;
   synonyms: string[];
   coverUrl: string | null;
+  year?: number | null;
 }
 
 export interface ForfeitedRoundPenalty {
