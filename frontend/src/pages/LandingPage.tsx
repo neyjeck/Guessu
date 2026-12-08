@@ -5,6 +5,7 @@ import {
   Disc3,
   Film,
   LogIn,
+  MessageSquareQuote,
   MessageSquareText,
   Trophy,
   Users,
@@ -175,12 +176,18 @@ export function LandingPage({
     },
     {
       index: '04',
+      icon: MessageSquareQuote,
+      title: t.landingFeature6Title,
+      desc: t.landingFeature6Desc,
+    },
+    {
+      index: '05',
       icon: Users,
       title: t.landingFeature3Title,
       desc: t.landingFeature3Desc,
     },
     {
-      index: '05',
+      index: '06',
       icon: Trophy,
       title: t.landingFeature4Title,
       desc: t.landingFeature4Desc,

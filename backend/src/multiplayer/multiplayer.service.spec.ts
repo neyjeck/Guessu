@@ -419,4 +419,66 @@ describe('MultiplayerService (unanimous skip votes, verdict payload, clueLang sy
     expect(stored.recentFranchiseIds?.[29]).toBe(2034);
     expect(stored.usedOpeningIds).toEqual(['op-1', 'op-2']);
   });
+
+  it('keeps comments redacted on Stages 1..4, un-redacts on Stage 5/round end, and scores comments mode', async () => {
+    const lobby = createPlayingLobby(2);
+    lobby.settings.mode = 'comments';
+    lobby.settings.stepTimeSec = 14;
+    lobby.roundState = {
+      roundToken: 'commenttok123456',
+      targetAnimeId: '101',
+      targetAnilistId: 16498,
+      targetRootAnilistId: 16498,
+      clueLang: 'uk',
+      currentStep: 2,
+      totalSteps: 5,
+      stepStartedAt: Date.now() - 2_000,
+      stepEndsAt: Date.now() + 12_000,
+      nextStepVotes: [],
+      solvedUserIds: [],
+      winnerUserId: null,
+      winner: null,
+      comments: [1, 2, 3, 4].map((stage) => ({
+        id: `cm-${stage}`,
+        stage: stage as 1 | 2 | 3 | 4,
+        authorNickname: `nick_${stage}`,
+        authorAvatarUrl: null,
+        rawText: 'Эрен Йегер тут просто легенда!',
+        redactedSpans: [{ start: 0, end: 10 }],
+        sourceUrl: null,
+      })),
+    };
+    seedLobby(lobby);
+
+    // Stage 2: only 2 comments visible, leaked name NEVER in wire payload
+    const stage2View = await service.sanitizeLobbyForClient(lobby);
+    expect(stage2View.roundState?.comments).toHaveLength(2);
+    expect(stage2View.roundState?.isUnredacted).toBe(false);
+    expect(JSON.stringify(stage2View.roundState?.comments)).not.toContain(
+      'Эрен',
+    );
+
+    // Stage 5: all 4 comments visible AND un-redacted
+    lobby.roundState.currentStep = 5;
+    seedLobby(lobby);
+    const stage5View = await service.sanitizeLobbyForClient(lobby);
+    expect(stage5View.roundState?.comments).toHaveLength(4);
+    expect(stage5View.roundState?.isUnredacted).toBe(true);
+    expect(JSON.stringify(stage5View.roundState?.comments)).toContain(
+      'Эрен Йегер',
+    );
+
+    // Correct guess on Stage 5 awards Stage 5 base (150) + speed bonus and broadcasts unredacted comments
+    const res = await service.submitGuess('u1', '101', 'ROOM55');
+    expect(res.correct).toBe(true);
+    if (res.correct) {
+      expect(res.winner.pointsAwarded).toBeGreaterThanOrEqual(150);
+      expect(res.winner.pointsAwarded).toBeLessThanOrEqual(400);
+    }
+
+    const roundEnded = emittedEvents.find((e) => e.event === 'lobby:round-ended');
+    expect(roundEnded?.payload).toMatchObject({
+      isUnredacted: true,
+    });
+  });
 });

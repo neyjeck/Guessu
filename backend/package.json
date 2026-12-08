@@ -23,7 +23,8 @@
     "catalog:import": "python3 ../scripts/import_full_catalog.py",
     "catalog:sync-popularity": "python3 ../scripts/sync_popularity.py",
     "catalog:mark-sequels": "python3 ../scripts/mark_all_sequels.py",
-    "openings:sync": "ts-node scripts/sync-openings.ts"
+    "openings:sync": "ts-node scripts/sync-openings.ts",
+    "comments:sync": "ts-node scripts/sync-comments.ts"
   },
   "prisma": {
     "seed": "ts-node prisma/seed.ts"

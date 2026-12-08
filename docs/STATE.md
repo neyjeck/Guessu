@@ -12,10 +12,10 @@ tags:
 > **Note:** Keep this file strictly under 100 lines. Read at the start of every session and update upon task completion.
 
 ## Current Context
-- **Active Branch:** `staging` (merged `fix/opening-polish-and-streaming` on top of `feat/opening-guessing-mode` milestone)
+- **Active Branch:** `staging` (merged `feat/comment-guessing-mode` on top of `fix/opening-polish-and-streaming`)
 - **Latest Release Branch:** `main` (initial scaffolding synced)
 - **CI Pipeline:** `.github/workflows/ci.yml` configured for `main`, `dev`, and `feat/**`
-- **Database Status:** Prisma migrations through `add_anime_openings` applied (`AnimeOpening` model with 664 active openings across 152 popular franchises, `GameMode.OPENING`, `User.rating` DESC index, `Friendship`, `AnimeImagePack` v2, 30,549-row catalog / 21,444 roots / 9,105 sequels, `pg_trgm` & GIN indexes).
+- **Database Status:** Prisma migrations through `add_anime_comments` applied (`AnimeComment` multi-comment pool per `(rootAnilistId, stage)` + `GameMode.COMMENTS`, `AnimeOpening` with 664 active openings across 152 franchises, `User.rating` DESC index, `Friendship`, `AnimeImagePack` v2, 30,549-row catalog / 21,444 roots / 9,105 sequels, `pg_trgm` & GIN indexes).
 
 ## Completed Milestones
 - [x] Repository architecture, Docker Compose (PostgreSQL 16 `pg_trgm` + Redis 7), and NestJS modular monolith scaffolded.
@@ -26,29 +26,8 @@ tags:
 - [x] Popularity-Based Streak Difficulty Progression & Top-2,000 Metadata Backfill (`feat/popularity-progression`, `fix/popular-anime-pool`, `fix/db-gaps-and-clean-clues`).
 - [x] AI Clue Quality, Sanitization, Translation & Token Optimization (`fix/ai-clue-quality`, `fix/ai-env-and-translation`, `fix/db-gaps-and-clean-clues`, `fix/ai-token-budget-and-models`, `fix/ai-json-resilience`).
 - [x] Franchise Root-Only Selection & Forgiving Sequel Guessing (`feat/franchise-root-only`).
-- [x] Player Profile, Favorites Showcases, Avatar Upload & Settings (`feat/profile-and-settings`):
-  - Extended `User` schema (`bio`, `favoriteAnime`, `favoriteCharacters`, `theme`, `isPublicProfile`, `showStats`, `showFavorites`, `gamesPlayed`, `gamesWon`) via `add_user_profile_and_settings` migration.
-  - Added `GET /api/users/me`, `PATCH /api/users/me`, `POST /api/users/me/avatar` (Multer upload served at `/uploads/avatars/...`), and `GET /api/anime/characters/search` (AniList GraphQL proxy with in-memory + Redis caching).
-  - Updated `GameService` / `UsersService.recordGameOutcome` to track `gamesPlayed` and `gamesWon` on round completion.
-  - Built `ProfilePage.tsx` (avatar upload/URL, nickname, bio, 5-stat grid, 5-slot Favorite Anime & Favorite Character showcases with search modals) and `SettingsPage.tsx` (language switcher, 4 low-glare themes including `warm-parchment` `#E6E1D6`, and privacy controls) localized in `uk`, `en`, and `ru`.
-- [x] Endless 4-Step Image Guessing Mode & Anti-Spoiler Media Proxy (`feat/image-guessing-mode`):
-  - Added `AnimeImagePack` model (`add_anime_image_packs` migration) plus 24h Redis negative caching (`img_pack_skip:<animeId>:<category>`).
-  - Built `ImageSourceService`, `ImageGameService`, `ImageGameController` (`POST /api/image-game/start|next|guess|surrender`, `GET /api/image-game/media/:roundToken/:step`), and `ImageGameTest.tsx`.
-- [x] Gemini 3.8 Fix, Tiered Image Pools, Franchise-Only Search & In-Game Language Switcher (`feat/image-pools-franchise-search-lang`):
-  - Centralized `resolveGeminiModel()` (`gemini-3.8-flash`, auto-upgrading legacy `gemini-2.5-flash`) across `AiClueService` and `ImageSourceService`.
-  - Upgraded `AnimeImagePack` to `version: 2` tiered pools (`HARD`/`MEDIUM_HARD`/`MEDIUM`/`EASY`) with pure random per-round sampling and lazy rebuild of legacy 4-item arrays.
-  - Added `scripts/mark_all_sequels.py` (`npm run catalog:mark-sequels`, also run in `sync_popularity.py` & `import_full_catalog.py`), enforced strict `isSequel: false` + deduplication + Season 1 suffix stripping in `AnimeService.searchMultilingual`.
-  - Added `POST /api/game/language` for live mid-round clue language refresh without resetting round/streak, plus `GameLanguageSwitcher` (`UA | EN | RU`) on both Text Clues and Image Mode views with full Image Mode i18n.
-- [x] Quota-Proof Image Mode Fallback & Autocomplete Selection Fix (`fix/image-quota-fallback-and-autocomplete`):
-  - Added `prop=pageimages|info` wiki article byte length fetching and a 3-stage `locations`/`powers` classifier in `ImageSourceService`: Gemini (`gemini-3.8-flash`) with 90s in-memory quota cooldown -> Groq (`llama-3.3-70b-versatile`) JSON fallback -> deterministic length-sorted fallback, plus transient-error protection for 24h Redis `img_pack_skip` negative caching.
-  - Fixed `AnimeAutocompleteInput` dropdown re-opening on item selection using `skipNextSearchRef`, debounce/abort cancellation, `selectedAnime` tracking, and `onClear` sync across Text Clues, Image Mode, and Profile modals.
-- [x] Fandom 403 Proxy Resilience & Groq Model Alignment (`fix/fandom-403-and-groq-models`):
-  - Added `upstream-image.util.ts` (`fetchUpstreamImage`) with URL normalization, no-Referer -> Fandom Referer -> stripped `/revision/latest` -> server-side `wsrv.nl` WebP proxy strategies, strict `image/*` validation, and automatic `AnimeImagePack` invalidation on playback failure.
-  - Added `piprop=original|thumbnail` fetching, `.gif` filtering, and 5-way concurrent candidate URL pre-validation in `ImageSourceService` before caching pools.
-  - Centralized `resolveGroqModels()` in `groq-model.util.ts` (`openai/gpt-oss-120b`, `qwen/qwen3.8-27b`, `openai/gpt-oss-20b` + `GROQ_MODELS`/`GROQ_MODEL` overrides, stripping deprecated `llama-3.3-70b-versatile`) across `AiClueService` and `ImageSourceService`.
-- [x] Image Mode Simplification (`refactor/remove-locations-and-powers`):
-  - Restricted Image Guessing Mode strictly to AniList character categories (`characters`, `female`, `male`) across DTOs, `ImageSourceService`, `ImageGameService`, `ImageGameTest.tsx`, `uk`/`en`/`ru` i18n dictionaries, and `API_CONTRACT.md`.
-  - Removed all Fandom MediaWiki scraping, Gemini/Groq image candidate bucketing, `powers` tag pre-filtering, and `upstream-image.util.ts` (`wsrv.nl` workarounds), and purged leftover `locations`/`powers` rows from `AnimeImagePack`.
+- [x] Player Profile, Favorites Showcases, Avatar Upload & Settings (`feat/profile-and-settings`): extended `User` schema, added `/api/users/me`, avatar uploads, AniList character search, `ProfilePage.tsx`, and `SettingsPage.tsx` (`uk`/`en`/`ru`).
+- [x] Endless 4-Step Image Guessing Mode & Tiered Pools (`feat/image-guessing-mode`, `feat/image-pools-franchise-search-lang`, `fix/image-quota-fallback-and-autocomplete`, `fix/fandom-403-and-groq-models`, `refactor/remove-locations-and-powers`): `AnimeImagePack` v2 tiered character pools (`characters`/`female`/`male`), anti-spoiler media proxy, `ImageGameTest.tsx`, and `AnimeAutocompleteInput` fixes.
 - [x] Online Multiplayer Lobbies & Friends System (`feat/online-multiplayer-and-friends`):
   - Added `Friendship` model (`add_friendships` migration), global `PresenceModule`, `FriendsModule` (`/api/friends/*`), and `GET /api/users/:id/profile` (privacy-aware + localized favorite anime titles).
   - Built Redis-backed `MultiplayerModule` (`/multiplayer` Socket.IO gateway + `GET /api/multiplayer/media/:code/:roundToken/:step` anti-spoiler proxy) with first-to-guess-wins party rounds, automatic `10s` (image) / `15s` (text) step timers, 2-player `lobby:vote-next-step`, 30s reconnect grace period, and live friend invites.
@@ -81,11 +60,11 @@ tags:
 - [x] Performance, Global Type-to-Search & Solo Anti-Abuse (`fix/perf-typeahead-and-anti-abuse`): compact in-memory anime search index (`< 15ms` search & O(1) franchise guess validation), upgraded `AnimeAutocompleteInput` (`90ms` debounce + LRU cache), `useGlobalTypeToSearch`, server-side active round persistence (`GET /api/game/active`, `GET /api/image-game/active`), and `-10 MMR` forfeit enforcement on `forceNew: true`.
 - [x] Text Clues Verdict Card, Online Clue Language Sync & Unanimous Skip Votes (`fix/online-clues-verdict-and-votes`): fixed `.archival-verdict-card` height collapse + `no-referrer` poster fallback, authoritative room `clueLang` + `generatingLobbies` lock, Cyrillic/English AI clue guards, and unanimous active-unguessed skip votes (`votesCount`/`votesRequired`).
 - [x] Anime Opening Guessing Mode — Solo & Online Multiplayer (`feat/opening-guessing-mode`): added `AnimeOpening` model (`add_anime_openings`), `npm run openings:sync` (664 openings across 152 root franchises), `OpeningGameModule` (`/api/opening-game/*`, 4 audio tiers `0–15s`, Solo MMR `+25/+18/+12/+7/-10`), Online Multiplayer `'opening'` mode (3s preload intermission, tier + speed scoring, unanimous skip votes), and `OpeningAudioDeck` + `OpeningGamePage`.
-- [x] Opening Mode Polish, Synced Audio, Fair Anti-Repetition & Zero-Buffering Stream Proxy (`fix/opening-polish-and-streaming`):
-  - Created shared `useAudioSettings` store (`localStorage`, default `50%` / unmuted, iOS Safari fallback) synced live across Settings **Audio / Звук** panel (`JetBrains Mono` readout, mute toggle, slider) and `OpeningAudioDeck` (Solo & Online).
-  - Audited 100% of Opening Mode, Multiplayer, and Settings strings across `UA / EN / RU` with dynamic live switching (zero hardcoded labels/errors).
-  - Upgraded to 2-step uniform franchise selection (`crypto.randomInt` + unplayed-opening preference), 80-franchise Solo Redis+DB anti-repetition per `(userId, category)` with clean 5-round reset, and Multiplayer per-match `usedFranchiseIds` + 30-franchise cross-rematch retention.
-  - Hardened `GET`/`HEAD /api/opening-game/audio/:token` with O(1) RAM+Redis token lookup (zero DB hits), 32 KB `pipeline` backpressure streaming (`200`/`206`/`416`), `X-Accel-Buffering: no`, and instant upstream abort on client disconnect.
+- [x] Opening Mode Polish, Synced Audio, Fair Anti-Repetition & Zero-Buffering Stream Proxy (`fix/opening-polish-and-streaming`): shared `useAudioSettings`, 100% `UA/EN/RU` i18n, 2-step uniform franchise selection + 80-franchise Solo / 30-franchise room anti-repetition, and 32 KB O(1) audio streaming proxy.
+- [x] 5-Stage Shikimori Comment Guessing Mode — Solo & Online (`feat/comment-guessing-mode`):
+  - Added `AnimeComment` multi-comment pool table (`add_anime_comments` migration) + `GameMode.COMMENTS` and idempotent `npm run comments:sync` (`backend/scripts/sync-comments.ts`, local BBCode/Cyrillic/1–10 sentence pre-filter + single compact JSON-only LLM tagging call + exact TS span computation preserving profanity & formatting).
+  - Built `CommentGameModule` (`/api/comment-game/*`, RAM-cached eligible franchise pools, O(1) franchise validation, uniform franchise + non-repeating seen-comment selection, 80-franchise Solo Redis+DB / 30-franchise Multiplayer anti-repetition, server-side redaction stripping until Stage 5, Solo MMR `+25/+20/+15/+10/+5/-10`) and integrated `'comments'` mode into `MultiplayerService` / lobbies.
+  - Built `CommentStageFeed`, `AnimeVerdictCard` (fixing Verdict Card layout so localized + original title, cover, year, and points ALWAYS render on win & loss), `CommentGamePage`, Online Multiplayer Comment Mode view, Type-Anywhere keyboard support, responsive mobile sticky dock, and 100% `UA/EN/RU` UI localization with untranslated Russian comments + `RU` pill.
 
 ## Tasks In Progress
 - [ ] Ready for production deployment (`docs/DEPLOY.md`) and release cut (`dev` -> `main` upon user approval).

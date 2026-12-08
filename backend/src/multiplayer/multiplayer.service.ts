@@ -19,6 +19,12 @@ import {
 import { AnimeEnrichmentService } from '../anime/anime-enrichment.service';
 import { hasExplicitSequelIndicator } from '../anime/anime-franchise.util';
 import { AnimeService } from '../anime/anime.service';
+import { serializeCommentsForClient } from '../comment-game/comment-redaction.util';
+import { CommentGameService } from '../comment-game/comment-game.service';
+import {
+  getCommentStageSpec,
+  StoredRoundComment,
+} from '../comment-game/dto/comment-game.dto';
 import type { GameClueItem, RevealedAnimeAnswer } from '../game/game.service';
 import type {
   ImageGameCategory,
@@ -78,6 +84,7 @@ export class MultiplayerService implements OnModuleDestroy {
   private static readonly DEFAULT_TEXT_STEP_SEC = 15;
   private static readonly DEFAULT_IMAGE_STEP_SEC = 10;
   private static readonly DEFAULT_OPENING_STEP_SEC = 12;
+  private static readonly DEFAULT_COMMENTS_STEP_SEC = 14;
   private static readonly OPENING_PRELOAD_INTERMISSION_MS = 3_000;
   private static readonly ROUND_RESULT_DELAY_MS = 7_000;
   private static readonly DISCONNECT_GRACE_MS = 30_000;
@@ -85,6 +92,7 @@ export class MultiplayerService implements OnModuleDestroy {
   private static readonly MAX_IMAGE_CANDIDATE_RETRIES = 12;
   private static readonly ROOM_RECENT_FRANCHISE_LIMIT = 30;
   private static readonly ROOM_RECENT_OPENING_LIMIT = 60;
+  private static readonly ROOM_RECENT_COMMENT_LIMIT = 200;
   private static readonly PROXY_TIMEOUT_MS = 8_000;
   private static readonly PROXY_USER_AGENT =
     'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -106,6 +114,7 @@ export class MultiplayerService implements OnModuleDestroy {
     private readonly presenceService: PresenceService,
     private readonly ratingService: RatingService,
     @Optional() private readonly openingGameService?: OpeningGameService,
+    @Optional() private readonly commentGameService?: CommentGameService,
   ) {}
 
   setServer(server: Server): void {
@@ -231,7 +240,8 @@ export class MultiplayerService implements OnModuleDestroy {
     const mode: MultiplayerMode =
       normalizedModeInput === 'image' ||
       normalizedModeInput === 'text' ||
-      normalizedModeInput === 'opening'
+      normalizedModeInput === 'opening' ||
+      normalizedModeInput === 'comments'
         ? normalizedModeInput
         : (fallback?.mode ?? 'text');
 
@@ -264,7 +274,9 @@ export class MultiplayerService implements OnModuleDestroy {
         ? MultiplayerService.DEFAULT_IMAGE_STEP_SEC
         : mode === 'opening'
           ? MultiplayerService.DEFAULT_OPENING_STEP_SEC
-          : MultiplayerService.DEFAULT_TEXT_STEP_SEC;
+          : mode === 'comments'
+            ? MultiplayerService.DEFAULT_COMMENTS_STEP_SEC
+            : MultiplayerService.DEFAULT_TEXT_STEP_SEC;
 
     let stepTimeSec: number;
     if (typeof input.stepTimeSec === 'number' && Number.isFinite(input.stepTimeSec)) {
@@ -476,6 +488,13 @@ export class MultiplayerService implements OnModuleDestroy {
           : null
         : undefined;
 
+      const comments = Array.isArray(rs.comments)
+        ? serializeCommentsForClient(rs.comments, rs.currentStep, revealAll)
+        : undefined;
+      const isUnredacted = Array.isArray(rs.comments)
+        ? revealAll || rs.currentStep >= 5
+        : undefined;
+
       clientRound = {
         roundToken: rs.roundToken,
         clueLang: authoritativeClueLang,
@@ -495,6 +514,8 @@ export class MultiplayerService implements OnModuleDestroy {
         ...(openingAudioUrl ? { openingAudioUrl } : {}),
         ...(unlockedEndSec !== undefined ? { unlockedEndSec } : {}),
         ...(openingMeta !== undefined ? { openingMeta } : {}),
+        ...(comments ? { comments } : {}),
+        ...(isUnredacted !== undefined ? { isUnredacted } : {}),
         ...(revealAll
           ? { targetAnime, answer: targetAnime }
           : { targetAnime: null, answer: null }),
@@ -941,6 +962,9 @@ export class MultiplayerService implements OnModuleDestroy {
       lobby.usedOpeningIds = (lobby.usedOpeningIds ?? []).slice(
         -MultiplayerService.ROOM_RECENT_OPENING_LIMIT,
       );
+      lobby.usedCommentIds = (lobby.usedCommentIds ?? []).slice(
+        -MultiplayerService.ROOM_RECENT_COMMENT_LIMIT,
+      );
       lobby.roundState = null;
       lobby.players = lobby.players.map((p) => ({
         userId: p.userId,
@@ -1021,6 +1045,9 @@ export class MultiplayerService implements OnModuleDestroy {
       );
       lobby.usedOpeningIds = (lobby.usedOpeningIds ?? []).slice(
         -MultiplayerService.ROOM_RECENT_OPENING_LIMIT,
+      );
+      lobby.usedCommentIds = (lobby.usedCommentIds ?? []).slice(
+        -MultiplayerService.ROOM_RECENT_COMMENT_LIMIT,
       );
       lobby.roundState = null;
       lobby.players = lobby.players.map((p) => ({
@@ -1129,6 +1156,12 @@ export class MultiplayerService implements OnModuleDestroy {
         const remainingMs = Math.max(0, rs.stepEndsAt - Date.now());
         const speedBonus = Math.round((remainingMs / stepDurationMs) * 250);
         pointsAwarded = tier.mpBasePoints + speedBonus;
+      } else if (lobby.settings.mode === 'comments' || rs.comments) {
+        const stageSpec = getCommentStageSpec(rs.currentStep);
+        const stepDurationMs = Math.max(1000, rs.stepEndsAt - rs.stepStartedAt);
+        const remainingMs = Math.max(0, rs.stepEndsAt - Date.now());
+        const speedBonus = Math.round((remainingMs / stepDurationMs) * 250);
+        pointsAwarded = stageSpec.mpBasePoints + speedBonus;
       } else {
         pointsAwarded = Math.max(
           10,
@@ -1305,6 +1338,7 @@ export class MultiplayerService implements OnModuleDestroy {
         usedFranchiseIds: [...(lobby.usedFranchiseIds ?? [])],
         recentFranchiseIds: [...(lobby.recentFranchiseIds ?? [])],
         usedOpeningIds: [...(lobby.usedOpeningIds ?? [])],
+        usedCommentIds: [...(lobby.usedCommentIds ?? [])],
         nextRoundNumber,
         clueLang,
       };
@@ -1341,6 +1375,15 @@ export class MultiplayerService implements OnModuleDestroy {
             targetRootAnilistId: number;
             didResetExclusionWindow: boolean;
             opening: MultiplayerOpeningRoundData;
+            clueLang: SupportedLanguage;
+          }
+        | {
+            mode: 'comments';
+            targetAnimeId: string;
+            targetAnilistId: number | null;
+            targetRootAnilistId: number;
+            didResetExclusionWindow: boolean;
+            comments: StoredRoundComment[];
             clueLang: SupportedLanguage;
           };
 
@@ -1386,6 +1429,22 @@ export class MultiplayerService implements OnModuleDestroy {
               MultiplayerService.OPENING_PRELOAD_INTERMISSION_MS,
             ),
           );
+        } else if (prep.settings.mode === 'comments') {
+          const commentRound = await this.generateCommentsRound(
+            prep.usedAnimeIds,
+            prep.usedFranchiseIds,
+            prep.recentFranchiseIds,
+            prep.usedCommentIds,
+          );
+          generatedRound = {
+            mode: 'comments',
+            targetAnimeId: commentRound.targetAnimeId,
+            targetAnilistId: commentRound.targetAnilistId,
+            targetRootAnilistId: commentRound.targetRootAnilistId,
+            didResetExclusionWindow: commentRound.didResetExclusionWindow,
+            comments: commentRound.comments,
+            clueLang: prep.clueLang,
+          };
         } else if (prep.settings.mode === 'image') {
           const imgRound = await this.generateImageRound(
             prep.settings.imageCategory,
@@ -1446,7 +1505,12 @@ export class MultiplayerService implements OnModuleDestroy {
 
         const now = Date.now();
         const roundToken = crypto.randomBytes(16).toString('hex');
-        const totalSteps = generatedRound.mode === 'text' ? 6 : 4;
+        const totalSteps =
+          generatedRound.mode === 'text'
+            ? 6
+            : generatedRound.mode === 'comments'
+              ? 5
+              : 4;
         const stepEndsAt = now + lobby.settings.stepTimeSec * 1000;
 
         const roundState: MultiplayerRoundState = {
@@ -1470,10 +1534,12 @@ export class MultiplayerService implements OnModuleDestroy {
             ? { clues: generatedRound.clues }
             : generatedRound.mode === 'opening'
               ? { opening: generatedRound.opening }
-              : {
-                  images: generatedRound.images,
-                  imageCategory: generatedRound.imageCategory,
-                }),
+              : generatedRound.mode === 'comments'
+                ? { comments: generatedRound.comments }
+                : {
+                    images: generatedRound.images,
+                    imageCategory: generatedRound.imageCategory,
+                  }),
         };
 
         lobby.currentRound = prep.nextRoundNumber;
@@ -1501,7 +1567,8 @@ export class MultiplayerService implements OnModuleDestroy {
           ];
 
           const shouldResetRecent =
-            generatedRound.mode === 'opening' &&
+            (generatedRound.mode === 'opening' ||
+              generatedRound.mode === 'comments') &&
             generatedRound.didResetExclusionWindow;
           const baseRecent = shouldResetRecent
             ? lobby.usedFranchiseIds
@@ -1523,6 +1590,16 @@ export class MultiplayerService implements OnModuleDestroy {
             ),
             generatedRound.opening.openingId,
           ].slice(-MultiplayerService.ROOM_RECENT_OPENING_LIMIT);
+        }
+
+        if (generatedRound.mode === 'comments') {
+          const prevCommentIds = lobby.usedCommentIds ?? [];
+          const pickedIds = generatedRound.comments.map((c) => c.id);
+          const pickedSet = new Set(pickedIds);
+          lobby.usedCommentIds = [
+            ...prevCommentIds.filter((id) => !pickedSet.has(id)),
+            ...pickedIds,
+          ].slice(-MultiplayerService.ROOM_RECENT_COMMENT_LIMIT);
         }
 
         lobby.roundState = roundState;
@@ -1660,6 +1737,10 @@ export class MultiplayerService implements OnModuleDestroy {
             }))
         : undefined;
 
+      const unlockedComments = rs.comments
+        ? serializeCommentsForClient(rs.comments, rs.currentStep, false)
+        : undefined;
+
       this.server?.to(this.roomName(lobby.code)).emit('lobby:step-unlocked', {
         code: lobby.code,
         roundToken: rs.roundToken,
@@ -1675,6 +1756,12 @@ export class MultiplayerService implements OnModuleDestroy {
           ? {
               openingAudioUrl: rs.opening.audioUrl,
               unlockedEndSec: getOpeningTierForStep(rs.currentStep).endSec,
+            }
+          : {}),
+        ...(unlockedComments
+          ? {
+              comments: unlockedComments,
+              isUnredacted: rs.currentStep >= 5,
             }
           : {}),
         ...(unlockedClues
@@ -1769,6 +1856,10 @@ export class MultiplayerService implements OnModuleDestroy {
         }
       : undefined;
 
+    const revealedComments = rs.comments
+      ? serializeCommentsForClient(rs.comments, rs.currentStep, true)
+      : undefined;
+
     this.server?.to(this.roomName(lobby.code)).emit('lobby:round-ended', {
       code: lobby.code,
       roundToken: rs.roundToken,
@@ -1782,6 +1873,9 @@ export class MultiplayerService implements OnModuleDestroy {
       ...(images ? { images } : {}),
       ...(rs.opening ? { openingAudioUrl: rs.opening.audioUrl } : {}),
       ...(openingMeta ? { openingMeta } : {}),
+      ...(revealedComments
+        ? { comments: revealedComments, isUnredacted: true }
+        : {}),
       ...(rs.clues ? { clues: rs.clues } : {}),
       leaderboard,
       roundEndsAt,
@@ -2102,6 +2196,59 @@ export class MultiplayerService implements OnModuleDestroy {
     };
   }
 
+  private async generateCommentsRound(
+    usedAnimeIds: string[],
+    usedFranchiseIds: number[] = [],
+    recentFranchiseIds: number[] = [],
+    usedCommentIds: string[] = [],
+  ): Promise<{
+    targetAnimeId: string;
+    targetAnilistId: number | null;
+    targetRootAnilistId: number;
+    didResetExclusionWindow: boolean;
+    comments: StoredRoundComment[];
+  }> {
+    if (!this.commentGameService) {
+      throw new ServiceUnavailableException(
+        'Comment guessing mode service is not configured.',
+      );
+    }
+
+    const numericUsedIds = usedAnimeIds
+      .map((id) => Number.parseInt(id, 10))
+      .filter((id) => Number.isInteger(id) && id > 0);
+    const derivedRoots = numericUsedIds
+      .map((id) => this.animeService.resolveFranchiseRootAnilistId?.(id) ?? null)
+      .filter((id): id is number => id != null);
+
+    // Hard exclusions: current-match franchises NEVER repeat within the same match.
+    const hardExcludeRoots = Array.from(
+      new Set([...usedFranchiseIds, ...derivedRoots]),
+    );
+    // Soft exclusions: retain last 30 franchises across rematches in the same room.
+    const softExcludeRoots = Array.from(
+      new Set([...recentFranchiseIds, ...hardExcludeRoots]),
+    );
+
+    const { pack, didResetExclusionWindow } =
+      await this.commentGameService.pickRandomCommentPackWithMeta({
+        excludeRootAnilistIds: softExcludeRoots,
+        hardExcludeRootAnilistIds: hardExcludeRoots,
+        excludeAnimeIds: numericUsedIds,
+        seenCommentIds: usedCommentIds,
+        currentStreak: 4,
+        resetKeepRecentCount: 5,
+      });
+
+    return {
+      targetAnimeId: String(pack.animeId),
+      targetAnilistId: pack.rootAnilistId,
+      targetRootAnilistId: pack.rootAnilistId,
+      didResetExclusionWindow,
+      comments: pack.comments,
+    };
+  }
+
   private async evaluateGuess(
     guessedAnimeId: string,
     targetAnimeId: string,
@@ -2131,6 +2278,7 @@ export class MultiplayerService implements OnModuleDestroy {
       titleRu: anime.titleRu,
       synonyms: anime.synonyms ?? [],
       coverUrl: anime.coverUrl,
+      year: anime.year ?? null,
     };
   }
 }
