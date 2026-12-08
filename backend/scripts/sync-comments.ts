@@ -100,11 +100,47 @@ const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
 const USER_AGENT = 'GuessuCommentSync/1.0 (+https://github.com/guessu)';
 
 const DEFAULT_GROQ_MODELS = [
-  'openai/gpt-oss-120b',
   'qwen/qwen3.8-27b',
+  'llama-3.3-70b-versatile',
+  'openai/gpt-oss-120b',
+  'meta-llama/llama-4-scout-17b-16e-instruct',
   'openai/gpt-oss-20b',
 ];
-const DEPRECATED_GROQ_MODELS = new Set(['llama-3.3-70b-versatile']);
+const CIRCUIT_BREAKER_THRESHOLD = 5;
+const SKIPPED_CACHE_PATH = path.resolve(
+  __dirname,
+  '../.cache/skipped-comments.json',
+);
+
+export type PermanentSkipReason =
+  | 'no_mal_id'
+  | 'insufficient_comments'
+  | 'incomplete_stages';
+
+export interface SkippedCommentCacheEntry {
+  title: string;
+  reason: string;
+  skippedAt: string;
+}
+
+export type SkippedCommentCache = Record<string, SkippedCommentCacheEntry>;
+
+export interface RateLimitDetails {
+  isDailyLimit: boolean;
+  limitType: 'DAILY_TPD_RPD' | 'MINUTE_TPM_RPM';
+  retryAfterHeader: string | null;
+  retryAfterSec: number | null;
+  errorMessage: string;
+}
+
+export interface LlmRuntimeState {
+  groqModels: string[];
+  geminiModels: string[];
+  exhaustedGroqModels: Set<string>;
+  exhaustedGeminiModels: Set<string>;
+  hasGroqKey: boolean;
+  hasGeminiKey: boolean;
+}
 
 /**
  * Generic Russian anime words and common profanity that MUST NEVER be redacted
@@ -762,29 +798,227 @@ async function fetchShikimoriCandidates(
   return filtered;
 }
 
-function resolveGroqModelList(): string[] {
+export function resolveGroqModelList(): string[] {
   const models: string[] = [];
-  const rawList = process.env.GROQ_MODELS?.trim();
-  if (rawList) {
+  const envLists = [
+    process.env.GROQ_COMMENT_MODELS?.trim(),
+    process.env.GROQ_MODELS?.trim(),
+  ];
+  for (const rawList of envLists) {
+    if (!rawList) continue;
     for (const m of rawList.split(',')) {
       const c = m.trim();
-      if (c && !DEPRECATED_GROQ_MODELS.has(c.toLowerCase()) && !models.includes(c)) {
+      if (c && !models.includes(c)) {
         models.push(c);
       }
     }
   }
   const rawSingle = process.env.GROQ_MODEL?.trim();
-  if (
-    rawSingle &&
-    !DEPRECATED_GROQ_MODELS.has(rawSingle.toLowerCase()) &&
-    !models.includes(rawSingle)
-  ) {
+  if (rawSingle && !models.includes(rawSingle)) {
     models.push(rawSingle);
   }
   for (const fallback of DEFAULT_GROQ_MODELS) {
     if (!models.includes(fallback)) models.push(fallback);
   }
   return models;
+}
+
+export function resolveGeminiModelList(): string[] {
+  const models: string[] = [];
+  const rawList = process.env.GEMINI_MODELS?.trim();
+  if (rawList) {
+    for (const m of rawList.split(',')) {
+      const c = m.trim();
+      if (c && !models.includes(c)) models.push(c);
+    }
+  }
+  const rawSingle = process.env.GEMINI_MODEL?.trim();
+  if (rawSingle && !models.includes(rawSingle)) {
+    models.push(rawSingle);
+  }
+  for (const fallback of [
+    'gemini-3.8-flash',
+    'gemini-2.5-flash',
+    'gemini-2.0-flash',
+  ]) {
+    if (!models.includes(fallback)) models.push(fallback);
+  }
+  return models;
+}
+
+export function createLlmRuntimeState(): LlmRuntimeState {
+  return {
+    groqModels: resolveGroqModelList(),
+    geminiModels: resolveGeminiModelList(),
+    exhaustedGroqModels: new Set<string>(),
+    exhaustedGeminiModels: new Set<string>(),
+    hasGroqKey: Boolean(process.env.GROQ_API_KEY?.trim()),
+    hasGeminiKey: Boolean(process.env.GEMINI_API_KEY?.trim()),
+  };
+}
+
+export function countAvailableLlmModels(state: LlmRuntimeState): {
+  groq: number;
+  gemini: number;
+  total: number;
+} {
+  const groq = state.hasGroqKey
+    ? state.groqModels.filter((m) => !state.exhaustedGroqModels.has(m)).length
+    : 0;
+  const gemini = state.hasGeminiKey
+    ? state.geminiModels.filter((m) => !state.exhaustedGeminiModels.has(m))
+        .length
+    : 0;
+  return { groq, gemini, total: groq + gemini };
+}
+
+export function parseErrorBodyMessage(rawBody: string): string {
+  const trimmed = rawBody.trim();
+  if (!trimmed) return '(empty error body)';
+  try {
+    const parsed = JSON.parse(trimmed) as {
+      error?: { message?: string; code?: string; type?: string } | string;
+      message?: string;
+    };
+    if (typeof parsed.error === 'string' && parsed.error.trim()) {
+      return parsed.error.trim();
+    }
+    if (parsed.error && typeof parsed.error === 'object') {
+      const parts = [
+        parsed.error.type,
+        parsed.error.code,
+        parsed.error.message,
+      ].filter((p): p is string => Boolean(p && p.trim()));
+      if (parts.length > 0) return parts.join(' | ');
+    }
+    if (typeof parsed.message === 'string' && parsed.message.trim()) {
+      return parsed.message.trim();
+    }
+  } catch {
+    // Fall back to raw text snippet
+  }
+  return trimmed.slice(0, 400);
+}
+
+export function classify429RateLimit(
+  errorMessage: string,
+  retryAfterHeader: string | null,
+): RateLimitDetails {
+  const parsedRetry =
+    retryAfterHeader !== null && retryAfterHeader.trim() !== ''
+      ? Number.parseFloat(retryAfterHeader)
+      : Number.NaN;
+  const retryAfterSec = Number.isFinite(parsedRetry) ? parsedRetry : null;
+
+  const isDailyByMessage =
+    /(?:tokens?\s+per\s+day|\bTPD\b|requests?\s+per\s+day|\bRPD\b|daily\s+(?:limit|quota)|per\s+day|GenerateRequestsPerDay|PerDay)/i.test(
+      errorMessage,
+    );
+  const isLongRetryInMessage =
+    /try again in\s+(?:\d+\s*h|\d{2,}\s*m|[3-9]\s*m)/i.test(errorMessage);
+  const isDailyLimit =
+    isDailyByMessage ||
+    isLongRetryInMessage ||
+    (retryAfterSec !== null && retryAfterSec >= 180);
+
+  return {
+    isDailyLimit,
+    limitType: isDailyLimit ? 'DAILY_TPD_RPD' : 'MINUTE_TPM_RPM',
+    retryAfterHeader,
+    retryAfterSec,
+    errorMessage,
+  };
+}
+
+export function isTransientLlmSkipReason(reason: string): boolean {
+  return /(?:llm|429|quota|rate.?limit|provider|timeout|tpd|rpd|groq|gemini|failed)/i.test(
+    reason,
+  );
+}
+
+export function loadSkippedCache(
+  cachePath = SKIPPED_CACHE_PATH,
+): SkippedCommentCache {
+  if (!fs.existsSync(cachePath)) {
+    return {};
+  }
+  try {
+    const raw = fs.readFileSync(cachePath, 'utf8');
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return {};
+    }
+
+    const cleaned: SkippedCommentCache = {};
+    let prunedCount = 0;
+
+    for (const [key, value] of Object.entries(
+      parsed as Record<string, unknown>,
+    )) {
+      if (!value || typeof value !== 'object') continue;
+      const entry = value as Partial<SkippedCommentCacheEntry>;
+      const reason = typeof entry.reason === 'string' ? entry.reason : '';
+      if (isTransientLlmSkipReason(reason)) {
+        prunedCount += 1;
+        continue;
+      }
+      cleaned[key] = {
+        title: typeof entry.title === 'string' ? entry.title : `#${key}`,
+        reason: reason || 'skipped',
+        skippedAt:
+          typeof entry.skippedAt === 'string'
+            ? entry.skippedAt
+            : new Date().toISOString(),
+      };
+    }
+
+    if (prunedCount > 0) {
+      saveSkippedCache(cleaned, cachePath);
+      console.log(
+        `[sync-comments] Pruned ${prunedCount} stale LLM-failure entries from ${path.relative(
+          process.cwd(),
+          cachePath,
+        )} so they will be retried.`,
+      );
+    }
+
+    return cleaned;
+  } catch (err) {
+    console.warn(
+      `[sync-comments] Failed to read ${cachePath}: ${
+        err instanceof Error ? err.message : String(err)
+      }`,
+    );
+    return {};
+  }
+}
+
+export function saveSkippedCache(
+  cache: SkippedCommentCache,
+  cachePath = SKIPPED_CACHE_PATH,
+): void {
+  fs.mkdirSync(path.dirname(cachePath), { recursive: true });
+  fs.writeFileSync(cachePath, `${JSON.stringify(cache, null, 2)}\n`, 'utf8');
+}
+
+export function recordSkippedFranchise(
+  cache: SkippedCommentCache,
+  rootAnilistId: number,
+  title: string,
+  reason: PermanentSkipReason | string,
+  cachePath = SKIPPED_CACHE_PATH,
+): boolean {
+  // Never persist transient LLM failures so failed franchises retry on the next run
+  if (isTransientLlmSkipReason(reason)) {
+    return false;
+  }
+  cache[String(rootAnilistId)] = {
+    title,
+    reason,
+    skippedAt: new Date().toISOString(),
+  };
+  saveSkippedCache(cache, cachePath);
+  return true;
 }
 
 function buildCompactLlmPrompts(
@@ -881,18 +1115,23 @@ function parseLlmTaggedResponse(
   return out;
 }
 
-async function callLlmTagging(
+export async function callLlmTagging(
   franchise: RootFranchiseRow,
   candidates: FilteredCandidate[],
+  llmState: LlmRuntimeState = createLlmRuntimeState(),
 ): Promise<LlmTaggedEntry[]> {
   const { system, user } = buildCompactLlmPrompts(franchise, candidates);
   const validIds = new Set(candidates.map((c) => c.shikimoriCommentId));
 
-  // Try Groq first (fast, cheap JSON mode)
+  // Try Groq first (fast, cheap JSON mode) with automatic model fallback & per-run exhaustion tracking
   const groqKey = process.env.GROQ_API_KEY?.trim();
-  if (groqKey) {
-    const models = resolveGroqModelList();
-    for (const model of models) {
+  if (groqKey && llmState.hasGroqKey) {
+    for (const model of llmState.groqModels) {
+      if (llmState.exhaustedGroqModels.has(model)) {
+        continue;
+      }
+
+      let rateLimitHits = 0;
       for (let attempt = 1; attempt <= 2; attempt += 1) {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 30_000);
@@ -919,20 +1158,70 @@ async function callLlmTagging(
           clearTimeout(timer);
 
           if (res.status === 429) {
-            const retryAfterSec = Number.parseFloat(
-              res.headers.get('retry-after') ?? '4',
+            rateLimitHits += 1;
+            const retryAfterHeader = res.headers.get('retry-after');
+            const rawBody = await res.text().catch(() => '');
+            const details = classify429RateLimit(
+              parseErrorBodyMessage(rawBody),
+              retryAfterHeader,
             );
+
+            console.warn(
+              `  [LLM:Groq] 429 on ${model} (attempt ${attempt}/2, ${details.limitType}, retry-after=${details.retryAfterHeader ?? 'none'}): ${details.errorMessage}`,
+            );
+
+            if (details.isDailyLimit) {
+              llmState.exhaustedGroqModels.add(model);
+              console.warn(
+                `  [LLM:Groq] Daily limit (TPD/RPD) reached on ${model} — marked exhausted for this run, switching to next model.`,
+              );
+              break;
+            }
+
+            if (rateLimitHits >= 2 || attempt >= 2) {
+              llmState.exhaustedGroqModels.add(model);
+              console.warn(
+                `  [LLM:Groq] ${model} hit 429 twice — marked exhausted for this run, switching to next model.`,
+              );
+              break;
+            }
+
             const waitMs = Math.min(
               15_000,
-              Math.max(2500, Math.ceil((retryAfterSec || 4) * 1000)),
+              Math.max(2500, Math.ceil((details.retryAfterSec || 4) * 1000)),
             );
             console.warn(
-              `[LLM:Groq] 429 on ${model} (attempt ${attempt}/2) — waiting ${waitMs}ms...`,
+              `  [LLM:Groq] Minute limit on ${model} — waiting ${waitMs}ms before retry...`,
             );
             await sleep(waitMs);
             continue;
           }
+
           if (!res.ok) {
+            const rawBody = await res.text().catch(() => '');
+            const errMsg = parseErrorBodyMessage(rawBody);
+            console.warn(
+              `  [LLM:Groq] HTTP ${res.status} on ${model}: ${errMsg}`,
+            );
+
+            if (res.status === 401 || res.status === 403) {
+              for (const m of llmState.groqModels) {
+                llmState.exhaustedGroqModels.add(m);
+              }
+              console.warn(
+                '  [LLM:Groq] Auth error — marking all Groq models unavailable for this run.',
+              );
+            } else if (
+              res.status === 404 ||
+              /(?:model_decommissioned|model_not_found|does not exist|decommissioned)/i.test(
+                errMsg,
+              )
+            ) {
+              llmState.exhaustedGroqModels.add(model);
+              console.warn(
+                `  [LLM:Groq] Model ${model} unavailable — marked exhausted for this run.`,
+              );
+            }
             break;
           }
 
@@ -941,7 +1230,10 @@ async function callLlmTagging(
             usage?: { prompt_tokens?: number; completion_tokens?: number };
           };
           const content = data.choices?.[0]?.message?.content;
-          if (!content) break;
+          if (!content) {
+            console.warn(`  [LLM:Groq] Empty content from ${model}`);
+            break;
+          }
 
           const parsed = parseLlmTaggedResponse(content, validIds);
           if (parsed.length > 0) {
@@ -952,9 +1244,17 @@ async function callLlmTagging(
             );
             return parsed;
           }
+          console.warn(
+            `  [LLM:Groq] ${model} returned 0 valid tagged entries; trying next model.`,
+          );
           break;
-        } catch {
+        } catch (err) {
           clearTimeout(timer);
+          console.warn(
+            `  [LLM:Groq] Request error on ${model} (attempt ${attempt}/2): ${
+              err instanceof Error ? err.message : String(err)
+            }`,
+          );
           if (attempt < 2) {
             await sleep(1500);
           }
@@ -965,66 +1265,127 @@ async function callLlmTagging(
 
   // Fallback to Gemini API if configured
   const geminiKey = process.env.GEMINI_API_KEY?.trim();
-  if (geminiKey) {
-    const rawGeminiModel = process.env.GEMINI_MODEL?.trim();
-    const geminiModels = Array.from(
-      new Set(
-        [
-          rawGeminiModel && rawGeminiModel !== 'gemini-2.5-flash'
-            ? rawGeminiModel
-            : 'gemini-3.8-flash',
-          'gemini-2.5-flash',
-          'gemini-2.0-flash',
-        ].filter(Boolean),
-      ),
-    );
+  if (geminiKey && llmState.hasGeminiKey) {
+    for (const model of llmState.geminiModels) {
+      if (llmState.exhaustedGeminiModels.has(model)) {
+        continue;
+      }
 
-    for (const model of geminiModels) {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
         model,
       )}:generateContent?key=${encodeURIComponent(geminiKey)}`;
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 30_000);
-      try {
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: system }] },
-            contents: [{ role: 'user', parts: [{ text: user }] }],
-            generationConfig: {
-              temperature: 0.1,
-              maxOutputTokens: 1400,
-              responseMimeType: 'application/json',
-            },
-          }),
-          signal: controller.signal,
-        });
 
-        clearTimeout(timer);
-        if (!res.ok) continue;
+      let rateLimitHits = 0;
+      for (let attempt = 1; attempt <= 2; attempt += 1) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 30_000);
+        try {
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: system }] },
+              contents: [{ role: 'user', parts: [{ text: user }] }],
+              generationConfig: {
+                temperature: 0.1,
+                maxOutputTokens: 1400,
+                responseMimeType: 'application/json',
+              },
+            }),
+            signal: controller.signal,
+          });
 
-        const data = (await res.json()) as {
-          candidates?: Array<{
-            content?: { parts?: Array<{ text?: string }> };
-          }>;
-        };
-        const content = data.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (!content) continue;
+          clearTimeout(timer);
 
-        const parsed = parseLlmTaggedResponse(content, validIds);
-        if (parsed.length > 0) {
-          console.log(`  [LLM:Gemini:${model}] tagged=${parsed.length}`);
-          return parsed;
+          if (res.status === 429) {
+            rateLimitHits += 1;
+            const retryAfterHeader = res.headers.get('retry-after');
+            const rawBody = await res.text().catch(() => '');
+            const details = classify429RateLimit(
+              parseErrorBodyMessage(rawBody),
+              retryAfterHeader,
+            );
+
+            console.warn(
+              `  [LLM:Gemini] 429 on ${model} (attempt ${attempt}/2, ${details.limitType}, retry-after=${details.retryAfterHeader ?? 'none'}): ${details.errorMessage}`,
+            );
+
+            if (details.isDailyLimit || rateLimitHits >= 2 || attempt >= 2) {
+              llmState.exhaustedGeminiModels.add(model);
+              console.warn(
+                `  [LLM:Gemini] Marking ${model} exhausted for this run; switching to next model.`,
+              );
+              break;
+            }
+
+            const waitMs = Math.min(
+              15_000,
+              Math.max(2500, Math.ceil((details.retryAfterSec || 4) * 1000)),
+            );
+            await sleep(waitMs);
+            continue;
+          }
+
+          if (!res.ok) {
+            const rawBody = await res.text().catch(() => '');
+            const errMsg = parseErrorBodyMessage(rawBody);
+            console.warn(
+              `  [LLM:Gemini] HTTP ${res.status} on ${model}: ${errMsg}`,
+            );
+            if (res.status === 404) {
+              llmState.exhaustedGeminiModels.add(model);
+            } else if (res.status === 401 || res.status === 403) {
+              for (const m of llmState.geminiModels) {
+                llmState.exhaustedGeminiModels.add(m);
+              }
+            }
+            break;
+          }
+
+          const data = (await res.json()) as {
+            candidates?: Array<{
+              content?: { parts?: Array<{ text?: string }> };
+            }>;
+          };
+          const content = data.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!content) break;
+
+          const parsed = parseLlmTaggedResponse(content, validIds);
+          if (parsed.length > 0) {
+            console.log(`  [LLM:Gemini:${model}] tagged=${parsed.length}`);
+            return parsed;
+          }
+          break;
+        } catch (err) {
+          clearTimeout(timer);
+          console.warn(
+            `  [LLM:Gemini] Request error on ${model} (attempt ${attempt}/2): ${
+              err instanceof Error ? err.message : String(err)
+            }`,
+          );
+          if (attempt < 2) {
+            await sleep(1500);
+          }
         }
-      } catch {
-        clearTimeout(timer);
       }
     }
   }
 
+  const exhaustedSummary = [
+    llmState.exhaustedGroqModels.size > 0
+      ? `exhausted Groq=[${Array.from(llmState.exhaustedGroqModels).join(', ')}]`
+      : null,
+    llmState.exhaustedGeminiModels.size > 0
+      ? `exhausted Gemini=[${Array.from(llmState.exhaustedGeminiModels).join(', ')}]`
+      : null,
+  ]
+    .filter(Boolean)
+    .join('; ');
+
   throw new Error(
-    'No LLM provider succeeded (check GROQ_API_KEY or GEMINI_API_KEY in backend/.env)',
+    `No LLM provider succeeded (check GROQ_API_KEY or GEMINI_API_KEY in backend/.env${
+      exhaustedSummary ? `; ${exhaustedSummary}` : ''
+    })`,
   );
 }
 
@@ -1148,18 +1509,32 @@ async function main(): Promise<void> {
       }
     }
 
-    console.log(
-      `[sync-comments] Already synced eligible franchises: ${fullySyncedRoots.size}`,
+    const llmState = createLlmRuntimeState();
+    const skippedCache = loadSkippedCache(SKIPPED_CACHE_PATH);
+    const cachedSkippedIds = new Set<number>(
+      Object.keys(skippedCache)
+        .map((k) => Number.parseInt(k, 10))
+        .filter((n) => Number.isInteger(n) && n > 0),
     );
 
+    console.log(
+      `[sync-comments] Already synced eligible franchises: ${fullySyncedRoots.size}, cached permanent skips: ${cachedSkippedIds.size}`,
+    );
+    console.log(
+      `[sync-comments] LLM fallback chain — Groq (${llmState.hasGroqKey ? llmState.groqModels.join(' -> ') : 'disabled'}), Gemini (${llmState.hasGeminiKey ? llmState.geminiModels.join(' -> ') : 'disabled'})`,
+    );
+
+    const excludedIds = Array.from(
+      new Set([...fullySyncedRoots, ...cachedSkippedIds]),
+    );
     const scanCap = Math.max(opts.limit * 4, opts.limit + 20);
     const rootAnimes = await prisma.anime.findMany({
       where: {
         isSequel: false,
         anilistId: { not: null },
-        ...(opts.force || fullySyncedRoots.size === 0
+        ...(opts.force || excludedIds.length === 0
           ? {}
-          : { anilistId: { notIn: Array.from(fullySyncedRoots) } }),
+          : { anilistId: { notIn: excludedIds } }),
       },
       orderBy: [{ popularity: 'desc' }, { id: 'asc' }],
       take: scanCap,
@@ -1178,6 +1553,9 @@ async function main(): Promise<void> {
 
     let syncedFranchises = 0;
     let skippedFranchises = 0;
+    let failedLlmFranchises = 0;
+    let consecutiveLlmFailures = 0;
+    let circuitBreakerTripped = false;
     let totalSavedComments = 0;
 
     for (const row of rootAnimes) {
@@ -1191,7 +1569,29 @@ async function main(): Promise<void> {
       const label =
         franchise.titleEn || franchise.titleRomaji || `#${franchise.anilistId}`;
 
-      if (!opts.force && fullySyncedRoots.has(franchise.anilistId)) {
+      if (
+        !opts.force &&
+        (fullySyncedRoots.has(franchise.anilistId) ||
+          cachedSkippedIds.has(franchise.anilistId))
+      ) {
+        continue;
+      }
+
+      // Fast-fail before hitting Shikimori if every configured model/provider is already exhausted
+      const remainingModels = countAvailableLlmModels(llmState);
+      if (remainingModels.total === 0) {
+        failedLlmFranchises += 1;
+        consecutiveLlmFailures += 1;
+        console.error(
+          `  [error] LLM failed for ${label}: all configured models/providers are exhausted for this run (consecutive LLM failures: ${consecutiveLlmFailures}/${CIRCUIT_BREAKER_THRESHOLD}; not cached — will retry next run)`,
+        );
+        if (consecutiveLlmFailures >= CIRCUIT_BREAKER_THRESHOLD) {
+          circuitBreakerTripped = true;
+          console.error(
+            `[sync-comments] CIRCUIT BREAKER TRIPPED: All configured LLM models/providers failed for ${CIRCUIT_BREAKER_THRESHOLD} franchises in a row. Stopping immediately (none of the failed titles were added to .cache/skipped-comments.json).`,
+          );
+          break;
+        }
         continue;
       }
 
@@ -1214,6 +1614,14 @@ async function main(): Promise<void> {
 
       if (!malId) {
         console.log(`[skip] ${label} (anilist=${franchise.anilistId}): no malId`);
+        recordSkippedFranchise(
+          skippedCache,
+          franchise.anilistId,
+          label,
+          'no_mal_id',
+          SKIPPED_CACHE_PATH,
+        );
+        cachedSkippedIds.add(franchise.anilistId);
         skippedFranchises += 1;
         continue;
       }
@@ -1231,6 +1639,14 @@ async function main(): Promise<void> {
         console.log(
           `  [skip] Only ${filteredCandidates.length} valid RU comments after pre-filter (< 4).`,
         );
+        recordSkippedFranchise(
+          skippedCache,
+          franchise.anilistId,
+          label,
+          'insufficient_comments',
+          SKIPPED_CACHE_PATH,
+        );
+        cachedSkippedIds.add(franchise.anilistId);
         skippedFranchises += 1;
         continue;
       }
@@ -1241,14 +1657,23 @@ async function main(): Promise<void> {
       // 3. Single ultra-compact JSON-only LLM tagging call
       let tagged: LlmTaggedEntry[];
       try {
-        tagged = await callLlmTagging(franchise, pool);
+        tagged = await callLlmTagging(franchise, pool, llmState);
+        consecutiveLlmFailures = 0;
       } catch (err) {
+        failedLlmFranchises += 1;
+        consecutiveLlmFailures += 1;
         console.error(
-          `  [error] LLM failed for ${label}: ${
+          `  [error] LLM failed for ${label} (consecutive LLM failures: ${consecutiveLlmFailures}/${CIRCUIT_BREAKER_THRESHOLD}; not cached — will retry next run): ${
             err instanceof Error ? err.message : String(err)
           }`,
         );
-        skippedFranchises += 1;
+        if (consecutiveLlmFailures >= CIRCUIT_BREAKER_THRESHOLD) {
+          circuitBreakerTripped = true;
+          console.error(
+            `[sync-comments] CIRCUIT BREAKER TRIPPED: All configured LLM models/providers failed for ${CIRCUIT_BREAKER_THRESHOLD} franchises in a row. Stopping immediately (none of the failed titles were added to .cache/skipped-comments.json).`,
+          );
+          break;
+        }
         continue;
       }
 
@@ -1272,6 +1697,14 @@ async function main(): Promise<void> {
         console.log(
           `  [skip] Incomplete stage coverage for ${label} (missing stages: ${missingStages.join(',')}).`,
         );
+        recordSkippedFranchise(
+          skippedCache,
+          franchise.anilistId,
+          label,
+          'incomplete_stages',
+          SKIPPED_CACHE_PATH,
+        );
+        cachedSkippedIds.add(franchise.anilistId);
         skippedFranchises += 1;
         continue;
       }
@@ -1334,13 +1767,18 @@ async function main(): Promise<void> {
       syncedFranchises += 1;
       totalSavedComments += entriesToSave.length;
       fullySyncedRoots.add(franchise.anilistId);
+      if (skippedCache[String(franchise.anilistId)]) {
+        delete skippedCache[String(franchise.anilistId)];
+        cachedSkippedIds.delete(franchise.anilistId);
+        saveSkippedCache(skippedCache, SKIPPED_CACHE_PATH);
+      }
       console.log(
         `  [saved] ${label}: ${entriesToSave.length} comments (S1=${byStage[1].length}, S2=${byStage[2].length}, S3=${byStage[3].length}, S4=${byStage[4].length})`,
       );
     }
 
     console.log(
-      `[sync-comments] Done! Synced ${syncedFranchises} franchises (${totalSavedComments} comments), skipped ${skippedFranchises}.`,
+      `[sync-comments] ${circuitBreakerTripped ? 'Stopped early (circuit breaker)' : 'Done!'} Synced ${syncedFranchises} franchises (${totalSavedComments} comments), permanently skipped ${skippedFranchises}, retryable LLM failures ${failedLlmFranchises}.`,
     );
   } finally {
     await prisma.$disconnect();
