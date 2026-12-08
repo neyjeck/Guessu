@@ -508,6 +508,11 @@ export interface TranslationDictionary {
   opAnimeFallbackPrefix: string;
   navMainAria: string;
   navMobileAria: string;
+  navSoloModesLabel: string;
+  navSocialRankedLabel: string;
+  navModesMenuAria: string;
+  navLanguageAria: string;
+  navAccountMenuAria: string;
   verifyNoticeAria: string;
   pendingRequestsAria: string;
   mpModeOpening: string;
@@ -1076,6 +1081,11 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     opAnimeFallbackPrefix: 'Аніме',
     navMainAria: 'Головна навігація',
     navMobileAria: 'Мобільна навігація',
+    navSoloModesLabel: 'Соло-режими',
+    navSocialRankedLabel: 'Разом і рейтинг',
+    navModesMenuAria: 'Вибір режиму гри',
+    navLanguageAria: 'Мова інтерфейсу',
+    navAccountMenuAria: 'Меню профілю',
     verifyNoticeAria: 'Сповіщення про підтвердження пошти',
     pendingRequestsAria: 'нових запитів',
     mpModeOpening: 'Опенінги',
@@ -1648,6 +1658,11 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     opAnimeFallbackPrefix: 'Anime',
     navMainAria: 'Main navigation',
     navMobileAria: 'Mobile primary navigation',
+    navSoloModesLabel: 'Solo Modes',
+    navSocialRankedLabel: 'Multiplayer & Ranked',
+    navModesMenuAria: 'Select game mode',
+    navLanguageAria: 'Interface language',
+    navAccountMenuAria: 'Account menu',
     verifyNoticeAria: 'Email verification notice',
     pendingRequestsAria: 'pending requests',
     mpModeOpening: 'Openings',
@@ -2218,6 +2233,11 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     opAnimeFallbackPrefix: 'Аниме',
     navMainAria: 'Главная навигация',
     navMobileAria: 'Мобильная навигация',
+    navSoloModesLabel: 'Соло-режимы',
+    navSocialRankedLabel: 'Вместе и рейтинг',
+    navModesMenuAria: 'Выбор режима игры',
+    navLanguageAria: 'Язык интерфейса',
+    navAccountMenuAria: 'Меню профиля',
     verifyNoticeAria: 'Уведомление о подтверждении почты',
     pendingRequestsAria: 'новых запросов',
     mpModeOpening: 'Опенинги',

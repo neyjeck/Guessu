@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { Eye, Lock } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
+import { tokenizeShikimoriSmileys } from '../utils/shikimoriSmileyParser';
 
 export interface CommentTextSegment {
   type: 'text' | 'redacted' | 'revealed';
@@ -30,6 +31,41 @@ function getAuthorInitial(nickname: string): string {
   const cleaned = nickname.trim();
   if (!cleaned) return '?';
   return cleaned.charAt(0).toUpperCase();
+}
+
+function ShikimoriSmiley({ bbcode, src }: { bbcode: string; src: string }) {
+  const [failed, setFailed] = useState(false);
+
+  if (failed) {
+    return <>{bbcode}</>;
+  }
+
+  return (
+    <img
+      src={src}
+      alt={bbcode}
+      title={bbcode}
+      loading="lazy"
+      decoding="async"
+      className="cm-smiley-img inline-block h-[1.35em] w-auto align-[-0.25em] mx-[1px] select-none"
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
+function PlainSegmentWithSmileys({ text }: { text: string }) {
+  const parts = tokenizeShikimoriSmileys(text);
+  return (
+    <>
+      {parts.map((part, idx) =>
+        part.type === 'smiley' ? (
+          <ShikimoriSmiley key={idx} bbcode={part.bbcode} src={part.src} />
+        ) : (
+          <Fragment key={idx}>{part.value}</Fragment>
+        ),
+      )}
+    </>
+  );
 }
 
 export function CommentStageFeed({
@@ -212,7 +248,13 @@ export function CommentStageFeed({
                     );
                   }
 
-                  return <span key={segIdx}>{seg.text}</span>;
+                  return (
+                    <span key={segIdx}>
+                      {seg.text ? (
+                        <PlainSegmentWithSmileys text={seg.text} />
+                      ) : null}
+                    </span>
+                  );
                 })}
               </p>
             </article>

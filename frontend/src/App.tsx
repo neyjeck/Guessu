@@ -1,28 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
-import {
-  AlertTriangle,
-  Bell,
-  Disc3,
-  Image as ImageIcon,
-  Loader2,
-  LogIn,
-  LogOut,
-  MailCheck,
-  MessageSquareQuote,
-  MessageSquareText,
-  Radio,
-  Settings,
-  Trophy,
-  User,
-  UserCheck,
-  Users,
-  X,
-} from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { AlertTriangle, Bell, Loader2, MailCheck, X } from 'lucide-react';
 import { AuthModal, AuthTab, AuthView } from './components/AuthModal';
 import { FriendsMenu } from './components/FriendsMenu';
-import { GameLanguageSwitcher } from './components/GameLanguageSwitcher';
 import { MultiplayerGame } from './components/MultiplayerGame';
 import { MultiplayerLobby } from './components/MultiplayerLobby';
+import { Navbar } from './components/Navbar';
 import {
   mapMultiplayerError,
   PlayTogetherModal,
@@ -77,34 +59,14 @@ export function App() {
 
   const [playTogetherOpen, setPlayTogetherOpen] = useState(false);
   const [friendsMenuOpen, setFriendsMenuOpen] = useState(false);
-  const [mobileAccountMenuOpen, setMobileAccountMenuOpen] = useState(false);
+  const [navOverlayOpen, setNavOverlayOpen] = useState(false);
   const [viewingProfileUserId, setViewingProfileUserId] = useState<
     string | null
   >(null);
-  const mobileAccountMenuRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => {
-    if (!mobileAccountMenuOpen) return;
-    const handlePointerDown = (event: PointerEvent) => {
-      if (
-        mobileAccountMenuRef.current &&
-        !mobileAccountMenuRef.current.contains(event.target as Node)
-      ) {
-        setMobileAccountMenuOpen(false);
-      }
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setMobileAccountMenuOpen(false);
-      }
-    };
-    document.addEventListener('pointerdown', handlePointerDown);
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', handlePointerDown);
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [mobileAccountMenuOpen]);
+  const handleNavOverlayChange = useCallback((isOpen: boolean) => {
+    setNavOverlayOpen(isOpen);
+  }, []);
 
   useEffect(() => {
     if (user) {
@@ -185,7 +147,7 @@ export function App() {
     setGuestView('landing');
     setFriendsMenuOpen(false);
     setPlayTogetherOpen(false);
-    setMobileAccountMenuOpen(false);
+    setNavOverlayOpen(false);
   };
 
   const displayRating = liveStats?.rating ?? user?.rating ?? 1000;
@@ -200,10 +162,7 @@ export function App() {
     friendsMenuOpen ||
     Boolean(viewingProfileUserId) ||
     verifyModalOpen ||
-    mobileAccountMenuOpen;
-  const showMobileBottomNav = Boolean(
-    user && !isInActiveMpMatch && !hasBlockingModal,
-  );
+    navOverlayOpen;
   const isChatViewActive = Boolean(
     user &&
       (activeSection === 'play' ||
@@ -211,276 +170,28 @@ export function App() {
   );
 
   return (
-    <div
-      className={`app-root ${showMobileBottomNav ? 'has-mobile-bottom-nav' : ''}`}
-    >
-      {/* Unified Persistent Editorial Header — contains THE ONLY language switcher in the app */}
-      <header className="site-header">
-        <div className="site-header-inner">
-          <button
-            type="button"
-            className="editorial-brand-btn"
-            onClick={() => {
-              if (user) {
-                setActiveSection('play');
-              } else {
-                returnToLanding();
-              }
-            }}
-          >
-            <span className="editorial-brand-mark" aria-hidden="true" />
-            <span className="editorial-brand-wordmark">{t.brandTitle}</span>
-          </button>
-
-          {user && (
-            <nav className="editorial-nav" aria-label={t.navMainAria}>
-              <button
-                type="button"
-                className={`editorial-nav-link ${activeSection === 'play' ? 'active' : ''}`}
-                onClick={() => setActiveSection('play')}
-              >
-                <MessageSquareText size={15} strokeWidth={1.75} />
-                <span>{t.navPlay}</span>
-              </button>
-              <button
-                type="button"
-                className={`editorial-nav-link ${activeSection === 'image-game' ? 'active' : ''}`}
-                onClick={() => setActiveSection('image-game')}
-              >
-                <ImageIcon size={15} strokeWidth={1.75} />
-                <span>{t.navImageMode}</span>
-              </button>
-              <button
-                type="button"
-                className={`editorial-nav-link ${activeSection === 'opening-game' ? 'active' : ''}`}
-                onClick={() => setActiveSection('opening-game')}
-              >
-                <Disc3 size={15} strokeWidth={1.75} />
-                <span>{t.navOpenings}</span>
-              </button>
-              <button
-                type="button"
-                className={`editorial-nav-link ${activeSection === 'comment-game' ? 'active' : ''}`}
-                onClick={() => setActiveSection('comment-game')}
-              >
-                <MessageSquareQuote size={15} strokeWidth={1.75} />
-                <span>{t.navComments}</span>
-                <span
-                  className="cm-lang-pill xs font-mono"
-                  title={t.cmLangTooltip}
-                >
-                  {t.cmLangPill}
-                </span>
-              </button>
-              <button
-                type="button"
-                className={`editorial-nav-link ${lobby ? 'live-lobby' : ''} ${activeSection === 'multiplayer' ? 'active' : ''}`}
-                onClick={handleOpenPlayTogether}
-              >
-                {lobby ? (
-                  <Radio size={15} strokeWidth={1.75} />
-                ) : (
-                  <Users size={15} strokeWidth={1.75} />
-                )}
-                <span>
-                  {lobby ? (
-                    <>
-                      {t.navLobby}{' '}
-                      <span className="editorial-nav-code">{lobby.code}</span>
-                    </>
-                  ) : (
-                    t.navPlayTogether
-                  )}
-                </span>
-              </button>
-              <button
-                type="button"
-                className={`editorial-nav-link ${activeSection === 'leaderboard' ? 'active' : ''}`}
-                onClick={() => setActiveSection('leaderboard')}
-              >
-                <Trophy size={15} strokeWidth={1.75} />
-                <span>{t.navLeaderboard}</span>
-              </button>
-              <button
-                type="button"
-                className={`editorial-nav-link ${friendsMenuOpen ? 'active' : ''}`}
-                onClick={handleOpenFriends}
-              >
-                <UserCheck size={15} strokeWidth={1.75} />
-                <span>{t.navFriends}</span>
-                {incomingRequestCount > 0 && (
-                  <span
-                    className="editorial-nav-dot"
-                    aria-label={`${incomingRequestCount} ${t.pendingRequestsAria}`}
-                  >
-                    {incomingRequestCount}
-                  </span>
-                )}
-              </button>
-            </nav>
-          )}
-
-          <div className="site-header-right">
-            <GameLanguageSwitcher />
-
-            <span className="header-divider-v" aria-hidden="true" />
-
-            {isLoading ? (
-              <span className="lang-sync-indicator">
-                <Loader2 size={14} className="spin-icon" />
-              </span>
-            ) : user ? (
-              <>
-                <button
-                  type="button"
-                  className={`header-icon-btn desktop-only-control ${activeSection === 'settings' ? 'active' : ''}`}
-                  title={t.navSettings}
-                  aria-label={t.navSettings}
-                  onClick={() => setActiveSection('settings')}
-                >
-                  <Settings size={16} strokeWidth={1.75} />
-                </button>
-
-                <button
-                  type="button"
-                  className={`header-profile-trigger desktop-only-control ${activeSection === 'profile' ? 'active' : ''}`}
-                  title={t.navProfile}
-                  onClick={() => setActiveSection('profile')}
-                >
-                  <span className="header-avatar-box">
-                    {user.avatarUrl ? (
-                      <img
-                        src={user.avatarUrl}
-                        alt={displayName}
-                        className="header-avatar-img"
-                      />
-                    ) : (
-                      <User size={14} strokeWidth={1.75} />
-                    )}
-                  </span>
-                  <span className="header-profile-name">{displayName}</span>
-                  <span className="header-profile-rating">{displayRating}</span>
-                </button>
-
-                <button
-                  type="button"
-                  className="header-icon-btn danger desktop-only-control"
-                  title={t.signOut}
-                  aria-label={t.signOut}
-                  onClick={() => void handleLogout()}
-                >
-                  <LogOut size={16} strokeWidth={1.75} />
-                </button>
-
-                {/* Compact Mobile Profile Avatar Trigger + Account Menu */}
-                <div
-                  className="mobile-account-menu-wrap"
-                  ref={mobileAccountMenuRef}
-                >
-                  <button
-                    type="button"
-                    className={`mobile-avatar-trigger ${
-                      activeSection === 'profile' ||
-                      activeSection === 'settings' ||
-                      mobileAccountMenuOpen
-                        ? 'active'
-                        : ''
-                    }`}
-                    aria-label={t.navProfile}
-                    aria-expanded={mobileAccountMenuOpen}
-                    aria-haspopup="menu"
-                    onClick={() => setMobileAccountMenuOpen((prev) => !prev)}
-                  >
-                    <span className="header-avatar-box">
-                      {user.avatarUrl ? (
-                        <img
-                          src={user.avatarUrl}
-                          alt={displayName}
-                          className="header-avatar-img"
-                        />
-                      ) : (
-                        <User size={15} strokeWidth={1.75} />
-                      )}
-                    </span>
-                  </button>
-
-                  {mobileAccountMenuOpen && (
-                    <div
-                      className="mobile-account-popover"
-                      role="menu"
-                      aria-label={t.navProfile}
-                    >
-                      <div className="mobile-account-popover-head">
-                        <strong className="mobile-account-popover-name">
-                          {displayName}
-                        </strong>
-                        <span className="mobile-account-popover-rating font-mono">
-                          {displayRating} MMR
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className={`mobile-account-menu-item ${activeSection === 'profile' ? 'active' : ''}`}
-                        onClick={() => {
-                          setActiveSection('profile');
-                          setMobileAccountMenuOpen(false);
-                        }}
-                      >
-                        <User size={15} strokeWidth={1.75} />
-                        <span>{t.navProfile}</span>
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className={`mobile-account-menu-item ${activeSection === 'settings' ? 'active' : ''}`}
-                        onClick={() => {
-                          setActiveSection('settings');
-                          setMobileAccountMenuOpen(false);
-                        }}
-                      >
-                        <Settings size={15} strokeWidth={1.75} />
-                        <span>{t.navSettings}</span>
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className="mobile-account-menu-item danger"
-                        onClick={() => void handleLogout()}
-                      >
-                        <LogOut size={15} strokeWidth={1.75} />
-                        <span>{t.signOut}</span>
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  className="nav-auth-btn ghost guest-login-btn"
-                  onClick={() => openGuestAuth('login')}
-                >
-                  <LogIn
-                    size={15}
-                    strokeWidth={1.75}
-                    className="guest-login-icon"
-                  />
-                  <span>{t.signIn}</span>
-                </button>
-                <button
-                  type="button"
-                  className="nav-auth-btn primary guest-register-btn"
-                  onClick={() => openGuestAuth('register')}
-                >
-                  {t.register}
-                </button>
-              </>
-            )}
-          </div>
-        </div>
-      </header>
+    <div className="app-root">
+      <Navbar
+        activeSection={activeSection}
+        onSelectSection={setActiveSection}
+        onBrandClick={() => {
+          if (user) {
+            setActiveSection('play');
+          } else {
+            returnToLanding();
+          }
+        }}
+        onOpenPlayTogether={handleOpenPlayTogether}
+        onOpenFriends={handleOpenFriends}
+        onOpenGuestAuth={openGuestAuth}
+        onLogout={handleLogout}
+        displayName={displayName}
+        displayRating={displayRating}
+        friendsMenuOpen={friendsMenuOpen}
+        incomingRequestCount={incomingRequestCount}
+        lobbyCode={lobby?.code ?? null}
+        onOverlayOpenChange={handleNavOverlayChange}
+      />
 
       <div
         className={`app-shell ${isChatViewActive ? 'app-shell-chat-active' : ''}`}
@@ -639,92 +350,6 @@ export function App() {
           )}
         </main>
       </div>
-
-      {/* Fixed Mobile Bottom Navigation Bar (authenticated users, < 768px) */}
-      {showMobileBottomNav && (
-        <nav
-          className="mobile-bottom-nav"
-          aria-label={t.navMobileAria}
-        >
-          <button
-            type="button"
-            className={`mobile-bottom-nav-btn ${activeSection === 'play' && !friendsMenuOpen && !playTogetherOpen ? 'active' : ''}`}
-            onClick={() => setActiveSection('play')}
-          >
-            <MessageSquareText size={18} strokeWidth={1.75} />
-            <span>{t.navShortText}</span>
-          </button>
-
-          <button
-            type="button"
-            className={`mobile-bottom-nav-btn ${activeSection === 'image-game' && !friendsMenuOpen && !playTogetherOpen ? 'active' : ''}`}
-            onClick={() => setActiveSection('image-game')}
-          >
-            <ImageIcon size={18} strokeWidth={1.75} />
-            <span>{t.navShortImages}</span>
-          </button>
-
-          <button
-            type="button"
-            className={`mobile-bottom-nav-btn ${activeSection === 'opening-game' && !friendsMenuOpen && !playTogetherOpen ? 'active' : ''}`}
-            onClick={() => setActiveSection('opening-game')}
-          >
-            <Disc3 size={18} strokeWidth={1.75} />
-            <span>{t.navShortOpenings}</span>
-          </button>
-
-          <button
-            type="button"
-            className={`mobile-bottom-nav-btn ${activeSection === 'comment-game' && !friendsMenuOpen && !playTogetherOpen ? 'active' : ''}`}
-            onClick={() => setActiveSection('comment-game')}
-          >
-            <MessageSquareQuote size={18} strokeWidth={1.75} />
-            <span>{t.navShortComments}</span>
-          </button>
-
-          <button
-            type="button"
-            className={`mobile-bottom-nav-btn ${lobby ? 'live-lobby' : ''} ${activeSection === 'multiplayer' || playTogetherOpen ? 'active' : ''}`}
-            onClick={handleOpenPlayTogether}
-          >
-            <span className="mobile-nav-icon-wrap">
-              {lobby ? (
-                <Radio size={18} strokeWidth={1.75} />
-              ) : (
-                <Users size={18} strokeWidth={1.75} />
-              )}
-              {lobby && <span className="mobile-nav-live-dot" aria-hidden="true" />}
-            </span>
-            <span>{t.navShortParty}</span>
-          </button>
-
-          <button
-            type="button"
-            className={`mobile-bottom-nav-btn ${activeSection === 'leaderboard' && !friendsMenuOpen && !playTogetherOpen ? 'active' : ''}`}
-            onClick={() => setActiveSection('leaderboard')}
-          >
-            <Trophy size={18} strokeWidth={1.75} />
-            <span>{t.navShortTop100}</span>
-          </button>
-
-          <button
-            type="button"
-            className={`mobile-bottom-nav-btn ${friendsMenuOpen ? 'active' : ''}`}
-            onClick={handleOpenFriends}
-          >
-            <span className="mobile-nav-icon-wrap">
-              <UserCheck size={18} strokeWidth={1.75} />
-              {incomingRequestCount > 0 && (
-                <span
-                  className="mobile-nav-badge-dot"
-                  aria-label={`${incomingRequestCount} ${t.pendingRequestsAria}`}
-                />
-              )}
-            </span>
-            <span>{t.navShortFriends}</span>
-          </button>
-        </nav>
-      )}
 
       {/* Real-time Lobby Invite Toast */}
       {pendingInvite && user && (
