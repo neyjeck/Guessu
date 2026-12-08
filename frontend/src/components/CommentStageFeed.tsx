@@ -191,20 +191,16 @@ export function CommentStageFeed({
               <p className="cm-comment-body">
                 {comment.segments.map((seg, segIdx) => {
                   if (seg.type === 'redacted') {
-                    const widthCh = Math.min(
-                      22,
-                      Math.max(3, Math.round(seg.length * 0.85)),
-                    );
+                    const widthCh = Math.min(Math.max(seg.length, 3), 16);
                     return (
                       <span
                         key={segIdx}
+                        role="img"
                         className="cm-redacted-bar"
                         style={{ width: `${widthCh}ch` }}
                         aria-label={t.cmRedactedAria}
                         title={t.cmRedactedAria}
-                      >
-                        <span className="sr-only">{t.cmRedactedAria}</span>
-                      </span>
+                      />
                     );
                   }
 
