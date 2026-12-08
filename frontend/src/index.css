@@ -11814,16 +11814,18 @@ select {
 /* Crisp Solid Blackout Ink Bars */
 .cm-redacted-bar {
   display: inline-block;
-  vertical-align: -0.16em;
-  height: 1.08em;
+  vertical-align: -0.15em;
+  height: 1.05em;
   min-width: 3ch;
   max-width: 100%;
   margin: 0 0.12em;
   border-radius: 2px;
   background-color: var(--text-primary);
   opacity: 0.88;
+  overflow: hidden;
+  white-space: nowrap;
   user-select: none;
-  pointer-events: none;
+  line-height: 1;
 }
 
 /* Inline Un-Redacted Highlight on Stage 5 & Verdict */
