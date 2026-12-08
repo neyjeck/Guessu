@@ -100,11 +100,13 @@ const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
 const USER_AGENT = 'GuessuCommentSync/1.0 (+https://github.com/guessu)';
 
 const DEFAULT_GROQ_MODELS = [
-  'qwen/qwen3.8-27b',
-  'llama-3.3-70b-versatile',
   'openai/gpt-oss-120b',
-  'meta-llama/llama-4-scout-17b-16e-instruct',
+  'qwen/qwen3.8-27b',
   'openai/gpt-oss-20b',
+];
+const DEFAULT_GEMINI_MODELS = [
+  'gemini-3.5-flash-lite',
+  'gemini-3.8-flash',
 ];
 const CIRCUIT_BREAKER_THRESHOLD = 5;
 const SKIPPED_CACHE_PATH = path.resolve(
@@ -112,10 +114,7 @@ const SKIPPED_CACHE_PATH = path.resolve(
   '../.cache/skipped-comments.json',
 );
 
-export type PermanentSkipReason =
-  | 'no_mal_id'
-  | 'insufficient_comments'
-  | 'incomplete_stages';
+export type PermanentSkipReason = 'insufficient_comments';
 
 export interface SkippedCommentCacheEntry {
   title: string;
@@ -836,11 +835,7 @@ export function resolveGeminiModelList(): string[] {
   if (rawSingle && !models.includes(rawSingle)) {
     models.push(rawSingle);
   }
-  for (const fallback of [
-    'gemini-3.8-flash',
-    'gemini-2.5-flash',
-    'gemini-2.0-flash',
-  ]) {
+  for (const fallback of DEFAULT_GEMINI_MODELS) {
     if (!models.includes(fallback)) models.push(fallback);
   }
   return models;
@@ -930,10 +925,10 @@ export function classify429RateLimit(
   };
 }
 
-export function isTransientLlmSkipReason(reason: string): boolean {
-  return /(?:llm|429|quota|rate.?limit|provider|timeout|tpd|rpd|groq|gemini|failed)/i.test(
-    reason,
-  );
+export function isPermanentSkipReason(
+  reason: string,
+): reason is PermanentSkipReason {
+  return reason === 'insufficient_comments';
 }
 
 export function loadSkippedCache(
@@ -958,13 +953,13 @@ export function loadSkippedCache(
       if (!value || typeof value !== 'object') continue;
       const entry = value as Partial<SkippedCommentCacheEntry>;
       const reason = typeof entry.reason === 'string' ? entry.reason : '';
-      if (isTransientLlmSkipReason(reason)) {
+      if (!isPermanentSkipReason(reason)) {
         prunedCount += 1;
         continue;
       }
       cleaned[key] = {
         title: typeof entry.title === 'string' ? entry.title : `#${key}`,
-        reason: reason || 'skipped',
+        reason,
         skippedAt:
           typeof entry.skippedAt === 'string'
             ? entry.skippedAt
@@ -975,7 +970,7 @@ export function loadSkippedCache(
     if (prunedCount > 0) {
       saveSkippedCache(cleaned, cachePath);
       console.log(
-        `[sync-comments] Pruned ${prunedCount} stale LLM-failure entries from ${path.relative(
+        `[sync-comments] Pruned ${prunedCount} non-permanent skip entries from ${path.relative(
           process.cwd(),
           cachePath,
         )} so they will be retried.`,
@@ -1008,8 +1003,8 @@ export function recordSkippedFranchise(
   reason: PermanentSkipReason | string,
   cachePath = SKIPPED_CACHE_PATH,
 ): boolean {
-  // Never persist transient LLM failures so failed franchises retry on the next run
-  if (isTransientLlmSkipReason(reason)) {
+  // Only cache franchises where Shikimori returned < 4 valid candidates before calling the LLM
+  if (!isPermanentSkipReason(reason)) {
     return false;
   }
   cache[String(rootAnilistId)] = {
@@ -1046,7 +1041,7 @@ function buildCompactLlmPrompts(
     '3. Select up to 4 best distinct comments per stage (up to 16 total), ensuring EVERY stage 1, 2, 3, 4 has at least 1 comment if possible. Skip irrelevant/meta/off-topic comments.',
     '4. For each selected comment, "redact" MUST list ONLY exact verbatim substrings copied character-for-character from that comment that leak the anime identity: anime title/abbreviations/translations, character names/nicknames, unique fictional places/organizations/items/techniques, author/studio names.',
     '5. NEVER put profanity/swears or generic words ("аниме","сезон","сюжет","гг","манга","рисовка","опенинг","концовка") in "redact".',
-    '6. Return ONLY strict compact JSON: {"tagged":[{"id":123,"stage":1,"redact":["exact substring"]}]}',
+    '6. Return ONLY raw valid JSON with no markdown code fences, no prose, and no extra text: {"tagged":[{"id":123,"stage":1,"redact":["exact substring"]}]}',
   ].join('\n');
 
   const lines = candidates.map(
@@ -1057,11 +1052,12 @@ function buildCompactLlmPrompts(
   return { system, user };
 }
 
-function parseLlmTaggedResponse(
+export function parseLlmTaggedResponse(
   rawContent: string,
   validIds: Set<number>,
 ): LlmTaggedEntry[] {
   const cleaned = rawContent
+    .replace(/<think>[\s\S]*?<\/think>/gi, '')
     .trim()
     .replace(/^```(?:json)?\s*/i, '')
     .replace(/\s*```$/i, '')
@@ -1115,6 +1111,44 @@ function parseLlmTaggedResponse(
   return out;
 }
 
+export function buildGroqRequestPayload(
+  model: string,
+  system: string,
+  user: string,
+  options?: { disableResponseFormat?: boolean },
+): Record<string, unknown> {
+  const lower = model.toLowerCase();
+  const isGptOss = lower.startsWith('openai/gpt-oss-');
+  const isQwen3 = lower === 'qwen/qwen3.8-27b' || lower.startsWith('qwen/qwen3');
+
+  const payload: Record<string, unknown> = {
+    model,
+    temperature: 0.1,
+    messages: [
+      { role: 'system', content: system },
+      { role: 'user', content: user },
+    ],
+  };
+
+  if (isQwen3) {
+    payload.reasoning_effort = 'none';
+    payload.max_completion_tokens = 2048;
+  } else if (isGptOss) {
+    payload.reasoning_effort = 'low';
+    payload.max_completion_tokens = 4096;
+  } else {
+    payload.max_completion_tokens = 2048;
+  }
+
+  // Never send response_format for openai/gpt-oss-* (causes 400 json_validate_failed);
+  // also omit when retrying after a json_validate_failed error.
+  if (!isGptOss && !options?.disableResponseFormat) {
+    payload.response_format = { type: 'json_object' };
+  }
+
+  return payload;
+}
+
 export async function callLlmTagging(
   franchise: RootFranchiseRow,
   candidates: FilteredCandidate[],
@@ -1123,7 +1157,7 @@ export async function callLlmTagging(
   const { system, user } = buildCompactLlmPrompts(franchise, candidates);
   const validIds = new Set(candidates.map((c) => c.shikimoriCommentId));
 
-  // Try Groq first (fast, cheap JSON mode) with automatic model fallback & per-run exhaustion tracking
+  // Try Groq first with automatic model fallback & per-run exhaustion tracking
   const groqKey = process.env.GROQ_API_KEY?.trim();
   if (groqKey && llmState.hasGroqKey) {
     for (const model of llmState.groqModels) {
@@ -1132,26 +1166,23 @@ export async function callLlmTagging(
       }
 
       let rateLimitHits = 0;
+      let disableResponseFormat = false;
+      let retriedWithoutResponseFormat = false;
+
       for (let attempt = 1; attempt <= 2; attempt += 1) {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 30_000);
         try {
+          const payload = buildGroqRequestPayload(model, system, user, {
+            disableResponseFormat,
+          });
           const res = await fetch(GROQ_API_URL, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
               Authorization: `Bearer ${groqKey}`,
             },
-            body: JSON.stringify({
-              model,
-              temperature: 0.1,
-              max_tokens: 1400,
-              response_format: { type: 'json_object' },
-              messages: [
-                { role: 'system', content: system },
-                { role: 'user', content: user },
-              ],
-            }),
+            body: JSON.stringify(payload),
             signal: controller.signal,
           });
 
@@ -1203,6 +1234,20 @@ export async function callLlmTagging(
             console.warn(
               `  [LLM:Groq] HTTP ${res.status} on ${model}: ${errMsg}`,
             );
+
+            if (
+              res.status === 400 &&
+              !retriedWithoutResponseFormat &&
+              'response_format' in payload &&
+              /json_validate_failed/i.test(errMsg)
+            ) {
+              retriedWithoutResponseFormat = true;
+              disableResponseFormat = true;
+              console.warn(
+                `  [LLM:Groq] Retrying ${model} without response_format after json_validate_failed...`,
+              );
+              continue;
+            }
 
             if (res.status === 401 || res.status === 403) {
               for (const m of llmState.groqModels) {
@@ -1288,7 +1333,7 @@ export async function callLlmTagging(
               contents: [{ role: 'user', parts: [{ text: user }] }],
               generationConfig: {
                 temperature: 0.1,
-                maxOutputTokens: 1400,
+                maxOutputTokens: 2048,
                 responseMimeType: 'application/json',
               },
             }),
@@ -1614,14 +1659,6 @@ async function main(): Promise<void> {
 
       if (!malId) {
         console.log(`[skip] ${label} (anilist=${franchise.anilistId}): no malId`);
-        recordSkippedFranchise(
-          skippedCache,
-          franchise.anilistId,
-          label,
-          'no_mal_id',
-          SKIPPED_CACHE_PATH,
-        );
-        cachedSkippedIds.add(franchise.anilistId);
         skippedFranchises += 1;
         continue;
       }
@@ -1695,16 +1732,8 @@ async function main(): Promise<void> {
       );
       if (missingStages.length > 0) {
         console.log(
-          `  [skip] Incomplete stage coverage for ${label} (missing stages: ${missingStages.join(',')}).`,
+          `  [skip] Incomplete stage coverage for ${label} (missing stages: ${missingStages.join(',')}; not cached — will retry next run).`,
         );
-        recordSkippedFranchise(
-          skippedCache,
-          franchise.anilistId,
-          label,
-          'incomplete_stages',
-          SKIPPED_CACHE_PATH,
-        );
-        cachedSkippedIds.add(franchise.anilistId);
         skippedFranchises += 1;
         continue;
       }
