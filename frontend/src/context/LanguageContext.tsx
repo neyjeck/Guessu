@@ -508,6 +508,11 @@ export interface TranslationDictionary {
   opAnimeFallbackPrefix: string;
   navMainAria: string;
   navMobileAria: string;
+  navSoloModesLabel: string;
+  navSocialRankedLabel: string;
+  navModesMenuAria: string;
+  navLanguageAria: string;
+  navAccountMenuAria: string;
   verifyNoticeAria: string;
   pendingRequestsAria: string;
   mpModeOpening: string;
@@ -518,6 +523,53 @@ export interface TranslationDictionary {
   mpVoteNextTierDividerPrefix: string;
   landingFeature5Title: string;
   landingFeature5Desc: string;
+  // Comment Guessing Mode
+  navComments: string;
+  navShortComments: string;
+  cmKicker: string;
+  cmModeTitle: string;
+  cmReadyTag: string;
+  cmEmptyPrompt: string;
+  cmLangPill: string;
+  cmLangTooltip: string;
+  cmStartBtn: string;
+  cmNextRoundBtn: string;
+  cmNewRoundBtn: string;
+  cmUnlockNextBtn: string;
+  cmUnlockFinalBtn: string;
+  cmSurrenderBtn: string;
+  cmStage1: string;
+  cmStage2: string;
+  cmStage3: string;
+  cmStage4: string;
+  cmStage5: string;
+  cmStageShort1: string;
+  cmStageShort2: string;
+  cmStageShort3: string;
+  cmStageShort4: string;
+  cmStageShort5: string;
+  cmRedactedAria: string;
+  cmUnredactedBannerTitle: string;
+  cmUnredactedBannerSub: string;
+  cmStagesAria: string;
+  cmOriginalTitlePrefix: string;
+  cmYearLabel: string;
+  cmErrStart: string;
+  cmErrNext: string;
+  cmErrGuess: string;
+  cmErrSurrender: string;
+  cmErrAlreadyGuessed: string;
+  cmErrNoActiveSession: string;
+  cmErrRoundEnded: string;
+  cmErrAllStagesUnlocked: string;
+  cmErrNoCommentsAvailable: string;
+  mpModeComments: string;
+  mpModeCommentsHint: string;
+  mpVoteNextCommentBtn: string;
+  mpVoteUnredactBtn: string;
+  mpVoteNextCommentDividerPrefix: string;
+  landingFeature6Title: string;
+  landingFeature6Desc: string;
 }
 
 const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
@@ -1029,6 +1081,11 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     opAnimeFallbackPrefix: 'Аніме',
     navMainAria: 'Головна навігація',
     navMobileAria: 'Мобільна навігація',
+    navSoloModesLabel: 'Соло-режими',
+    navSocialRankedLabel: 'Разом і рейтинг',
+    navModesMenuAria: 'Вибір режиму гри',
+    navLanguageAria: 'Мова інтерфейсу',
+    navAccountMenuAria: 'Меню профілю',
     verifyNoticeAria: 'Сповіщення про підтвердження пошти',
     pendingRequestsAria: 'нових запитів',
     mpModeOpening: 'Опенінги',
@@ -1040,6 +1097,56 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     landingFeature5Title: 'Опенінги (Аудіо)',
     landingFeature5Desc:
       'Впізнавай культові опенінги за 2, 5, 10 або 15 секунд у соло або синхронно з друзями.',
+    // Comment Guessing Mode (UA)
+    navComments: 'Коментарі',
+    navShortComments: 'Коменти',
+    cmKicker: 'АРХІВ // ВІДГУКИ SHIKIMORI',
+    cmModeTitle: 'Вгадай по коментарях',
+    cmReadyTag: 'ТРЕД // 05 ЕТАПІВ (ВІД ХЕЙТУ ДО ХВАЛИ)',
+    cmEmptyPrompt:
+      'Вгадай аніме за реальними відгуками глядачів: від найжорсткішого хейту (1) до захвату (4), а на 5-му етапі знімаються всі чорні цензурні плашки.',
+    cmLangPill: 'RU',
+    cmLangTooltip: 'Оригінальні російськомовні коментарі Shikimori без перекладу',
+    cmStartBtn: 'Почати раунд',
+    cmNextRoundBtn: 'Наступний тред',
+    cmNewRoundBtn: 'Новий раунд',
+    cmUnlockNextBtn: 'Наступний коментар',
+    cmUnlockFinalBtn: 'Зняти цензуру (Етап 5)',
+    cmSurrenderBtn: 'Здатися',
+    cmStage1: 'Хейт',
+    cmStage2: 'Скепсис',
+    cmStage3: 'Позитив',
+    cmStage4: 'Захват',
+    cmStage5: 'Без цензури',
+    cmStageShort1: '01 ХЕЙТ',
+    cmStageShort2: '02 СКЕПСИС',
+    cmStageShort3: '03 ДОБРЕ',
+    cmStageShort4: '04 ЗАХВАТ',
+    cmStageShort5: '05 ВІДКРИТО',
+    cmRedactedAria: 'Приховане слово',
+    cmUnredactedBannerTitle: 'ЕТАП 05 // ОСТАННІЙ ШАНС',
+    cmUnredactedBannerSub: 'Усі приховані назви та імена розкрито в усіх 4 коментарях.',
+    cmStagesAria: 'Етапи розкриття коментарів',
+    cmOriginalTitlePrefix: 'ОРИГІНАЛ',
+    cmYearLabel: 'РІК',
+    cmErrStart: 'Не вдалося почати раунд. Спробуйте ще раз.',
+    cmErrNext: 'Не вдалося відкрити наступний етап.',
+    cmErrGuess: 'Не вдалося перевірити відповідь.',
+    cmErrSurrender: 'Не вдалося завершити раунд.',
+    cmErrAlreadyGuessed: 'Ви вже називали це аніме в поточному раунді.',
+    cmErrNoActiveSession: 'Активний раунд не знайдено. Почніть новий раунд.',
+    cmErrRoundEnded: 'Цей раунд уже завершено. Почніть новий раунд.',
+    cmErrAllStagesUnlocked: 'Усі 5 етапів уже розкрито.',
+    cmErrNoCommentsAvailable:
+      'База коментарів тимчасово порожня. Запустіть синхронізацію коментарів.',
+    mpModeComments: 'Коментарі',
+    mpModeCommentsHint: '5 етапів • RU відгуки',
+    mpVoteNextCommentBtn: 'Наступний коментар',
+    mpVoteUnredactBtn: 'Зняти цензуру',
+    mpVoteNextCommentDividerPrefix: 'Голос за наступний етап:',
+    landingFeature6Title: 'Вгадай по коментарях',
+    landingFeature6Desc:
+      '4 реальні відгуки від люті до захвату із замальованими спойлерами та 5-й етап без цензури.',
   },
   en: {
     brandTitle: 'Guessu',
@@ -1551,6 +1658,11 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     opAnimeFallbackPrefix: 'Anime',
     navMainAria: 'Main navigation',
     navMobileAria: 'Mobile primary navigation',
+    navSoloModesLabel: 'Solo Modes',
+    navSocialRankedLabel: 'Multiplayer & Ranked',
+    navModesMenuAria: 'Select game mode',
+    navLanguageAria: 'Interface language',
+    navAccountMenuAria: 'Account menu',
     verifyNoticeAria: 'Email verification notice',
     pendingRequestsAria: 'pending requests',
     mpModeOpening: 'Openings',
@@ -1562,6 +1674,56 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     landingFeature5Title: 'Openings (Audio)',
     landingFeature5Desc:
       'Guess iconic anime openings in 2, 5, 10, or 15 seconds solo or synced live with friends.',
+    // Comment Guessing Mode (EN)
+    navComments: 'Comments',
+    navShortComments: 'Comments',
+    cmKicker: 'ARCHIVE // SHIKIMORI THREAD',
+    cmModeTitle: 'Guess by Comments',
+    cmReadyTag: 'THREAD // 05 STAGES (HATE TO PRAISE)',
+    cmEmptyPrompt:
+      'Identify the anime from real Russian viewer reviews: starting with harsh hate (1) up to glowing praise (4). Stage 5 lifts every redaction bar.',
+    cmLangPill: 'RU',
+    cmLangTooltip: 'Original Russian Shikimori user comments (untranslated)',
+    cmStartBtn: 'Start Round',
+    cmNextRoundBtn: 'Next Thread',
+    cmNewRoundBtn: 'New Round',
+    cmUnlockNextBtn: 'Next Comment',
+    cmUnlockFinalBtn: 'Lift Redactions (Stage 5)',
+    cmSurrenderBtn: 'Surrender',
+    cmStage1: 'Toxic Hate',
+    cmStage2: 'Skeptical',
+    cmStage3: 'Positive',
+    cmStage4: 'High Praise',
+    cmStage5: 'Unredacted',
+    cmStageShort1: '01 HATE',
+    cmStageShort2: '02 MIXED',
+    cmStageShort3: '03 GOOD',
+    cmStageShort4: '04 PRAISE',
+    cmStageShort5: '05 UNMASKED',
+    cmRedactedAria: 'Redacted word',
+    cmUnredactedBannerTitle: 'STAGE 05 // FINAL CHANCE',
+    cmUnredactedBannerSub: 'All redaction bars have been lifted across all 4 comments.',
+    cmStagesAria: 'Comment reveal stages',
+    cmOriginalTitlePrefix: 'ORIGINAL',
+    cmYearLabel: 'YEAR',
+    cmErrStart: 'Failed to start comment round. Please try again.',
+    cmErrNext: 'Failed to unlock the next stage.',
+    cmErrGuess: 'Failed to submit your guess.',
+    cmErrSurrender: 'Failed to end the round.',
+    cmErrAlreadyGuessed: 'You have already guessed this anime in this round.',
+    cmErrNoActiveSession: 'No active round found. Start a new round.',
+    cmErrRoundEnded: 'This round has already ended. Start a new round.',
+    cmErrAllStagesUnlocked: 'All 5 stages are already unlocked.',
+    cmErrNoCommentsAvailable:
+      'No comment packs are synced yet. Run the comment sync script first.',
+    mpModeComments: 'Comments',
+    mpModeCommentsHint: '5 stages • RU reviews',
+    mpVoteNextCommentBtn: 'Next Comment',
+    mpVoteUnredactBtn: 'Lift Redactions',
+    mpVoteNextCommentDividerPrefix: 'Vote for next stage:',
+    landingFeature6Title: 'Guess by Comments',
+    landingFeature6Desc:
+      '4 real viewer comments from pure hate to high praise with blackout redactions — unmasked on Stage 5.',
   },
   ru: {
     brandTitle: 'Guessu',
@@ -2071,6 +2233,11 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     opAnimeFallbackPrefix: 'Аниме',
     navMainAria: 'Главная навигация',
     navMobileAria: 'Мобильная навигация',
+    navSoloModesLabel: 'Соло-режимы',
+    navSocialRankedLabel: 'Вместе и рейтинг',
+    navModesMenuAria: 'Выбор режима игры',
+    navLanguageAria: 'Язык интерфейса',
+    navAccountMenuAria: 'Меню профиля',
     verifyNoticeAria: 'Уведомление о подтверждении почты',
     pendingRequestsAria: 'новых запросов',
     mpModeOpening: 'Опенинги',
@@ -2082,6 +2249,56 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     landingFeature5Title: 'Опенинги (Аудио)',
     landingFeature5Desc:
       'Узнавай культовые опенинги за 2, 5, 10 или 15 секунд в соло или синхронно с друзьями.',
+    // Comment Guessing Mode (RU)
+    navComments: 'Комментарии',
+    navShortComments: 'Комменты',
+    cmKicker: 'АРХИВ // ОТЗЫВЫ SHIKIMORI',
+    cmModeTitle: 'Угадай по комментариям',
+    cmReadyTag: 'ТРЕД // 05 ЭТАПОВ (ОТ ХЕЙТА ДО ВОСТОРГА)',
+    cmEmptyPrompt:
+      'Угадай аниме по реальным отзывам зрителей: от жёсткого хейта (1) до восторга (4), а на 5-м этапе снимаются все чёрные цензурные плашки.',
+    cmLangPill: 'RU',
+    cmLangTooltip: 'Оригинальные русскоязычные комментарии Shikimori без перевода',
+    cmStartBtn: 'Начать раунд',
+    cmNextRoundBtn: 'Следующий тред',
+    cmNewRoundBtn: 'Новый раунд',
+    cmUnlockNextBtn: 'Следующий комментарий',
+    cmUnlockFinalBtn: 'Снять цензуру (Этап 5)',
+    cmSurrenderBtn: 'Сдаться',
+    cmStage1: 'Хейт',
+    cmStage2: 'Скепсис',
+    cmStage3: 'Позитив',
+    cmStage4: 'Восторг',
+    cmStage5: 'Без цензуры',
+    cmStageShort1: '01 ХЕЙТ',
+    cmStageShort2: '02 СКЕПСИС',
+    cmStageShort3: '03 ХОРОШО',
+    cmStageShort4: '04 ВОСТОРГ',
+    cmStageShort5: '05 ОТКРЫТО',
+    cmRedactedAria: 'Скрытое слово',
+    cmUnredactedBannerTitle: 'ЭТАП 05 // ПОСЛЕДНИЙ ШАНС',
+    cmUnredactedBannerSub: 'Все скрытые названия и имена раскрыты во всех 4 комментариях.',
+    cmStagesAria: 'Этапы раскрытия комментариев',
+    cmOriginalTitlePrefix: 'ОРИГИНАЛ',
+    cmYearLabel: 'ГОД',
+    cmErrStart: 'Не удалось начать раунд. Попробуйте ещё раз.',
+    cmErrNext: 'Не удалось открыть следующий этап.',
+    cmErrGuess: 'Не удалось проверить ответ.',
+    cmErrSurrender: 'Не удалось завершить раунд.',
+    cmErrAlreadyGuessed: 'Вы уже называли это аниме в этом раунде.',
+    cmErrNoActiveSession: 'Активный раунд не найден. Начните новый раунд.',
+    cmErrRoundEnded: 'Этот раунд уже завершён. Начните новый раунд.',
+    cmErrAllStagesUnlocked: 'Все 5 этапов уже открыты.',
+    cmErrNoCommentsAvailable:
+      'База комментариев пока пуста. Запустите скрипт синхронизации.',
+    mpModeComments: 'Комментарии',
+    mpModeCommentsHint: '5 этапов • RU отзывы',
+    mpVoteNextCommentBtn: 'Следующий комментарий',
+    mpVoteUnredactBtn: 'Снять цензуру',
+    mpVoteNextCommentDividerPrefix: 'Голос за следующий этап:',
+    landingFeature6Title: 'Угадай по комментариям',
+    landingFeature6Desc:
+      '4 реальных отзыва от жёсткого хейта до восторга с закрашенными спойлерами и 5-й этап без цензуры.',
   },
 };
 

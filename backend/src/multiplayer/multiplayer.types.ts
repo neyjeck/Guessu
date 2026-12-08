@@ -5,9 +5,13 @@ import type {
   ImageGameCategory,
   ImagePackItem,
 } from '../image-game/dto/image-game.dto';
+import type {
+  ClientCommentItem,
+  StoredRoundComment,
+} from '../comment-game/dto/comment-game.dto';
 import type { OpeningMetadata } from '../opening-game/dto/opening-game.dto';
 
-export type MultiplayerMode = 'text' | 'image' | 'opening';
+export type MultiplayerMode = 'text' | 'image' | 'opening' | 'comments';
 export type MultiplayerLobbyStatus =
   | 'WAITING'
   | 'PLAYING'
@@ -71,6 +75,7 @@ export interface MultiplayerRoundState {
   images?: ImagePackItem[];
   imageCategory?: ImageGameCategory;
   opening?: MultiplayerOpeningRoundData;
+  comments?: StoredRoundComment[];
   roundEndsAt?: number;
 }
 
@@ -88,6 +93,8 @@ export interface MultiplayerLobby {
   recentFranchiseIds?: number[];
   /** Rolling history of recently played AnimeOpening IDs to prefer unplayed openings per franchise. */
   usedOpeningIds?: string[];
+  /** Rolling history of seen AnimeComment IDs in this room for non-repeating comments across rematches. */
+  usedCommentIds?: string[];
   roundState: MultiplayerRoundState | null;
   createdAt: number;
 }
@@ -118,6 +125,8 @@ export interface ClientMultiplayerRoundState {
   openingAudioUrl?: string;
   unlockedEndSec?: number;
   openingMeta?: OpeningMetadata | null;
+  comments?: ClientCommentItem[];
+  isUnredacted?: boolean;
   targetAnime?: RevealedAnimeAnswer | null;
   answer?: RevealedAnimeAnswer | null;
   roundEndsAt?: number;

@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AiModule } from '../ai/ai.module';
 import { AnimeModule } from '../anime/anime.module';
 import { AuthModule } from '../auth/auth.module';
+import { CommentGameModule } from '../comment-game/comment-game.module';
 import { FriendsModule } from '../friends/friends.module';
 import { ImageGameModule } from '../image-game/image-game.module';
 import { LeaderboardModule } from '../leaderboard/leaderboard.module';
@@ -20,6 +21,7 @@ import { MultiplayerService } from './multiplayer.service';
     AiModule,
     ImageGameModule,
     OpeningGameModule,
+    CommentGameModule,
     LeaderboardModule,
   ],
   controllers: [MultiplayerController],

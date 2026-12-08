@@ -10,6 +10,7 @@ import {
   Link2,
   Loader2,
   LogOut,
+  MessageSquareQuote,
   Play,
   Send,
   Settings2,
@@ -421,7 +422,7 @@ export function MultiplayerLobby({
                 <label className="editorial-field-label font-mono">
                   {t.mpModeLabel}
                 </label>
-                <div className="editorial-mode-grid three-cols">
+                <div className="editorial-mode-grid four-cols">
                   {(
                     [
                       {
@@ -442,10 +443,18 @@ export function MultiplayerLobby({
                         hint: t.mpModeOpeningHint,
                         icon: <Disc3 size={16} strokeWidth={1.75} />,
                       },
+                      {
+                        id: 'comments',
+                        label: t.mpModeComments,
+                        hint: t.mpModeCommentsHint,
+                        badge: t.cmLangPill,
+                        icon: <MessageSquareQuote size={16} strokeWidth={1.75} />,
+                      },
                     ] as Array<{
                       id: MultiplayerMode;
                       label: string;
                       hint: string;
+                      badge?: string;
                       icon: JSX.Element;
                     }>
                   ).map((item) => (
@@ -464,13 +473,23 @@ export function MultiplayerLobby({
                               ? 10
                               : item.id === 'opening'
                                 ? 12
-                                : 15,
+                                : item.id === 'comments'
+                                  ? 14
+                                  : 15,
                         })
                       }
                     >
                       <div className="editorial-mode-head">
                         {item.icon}
                         <strong>{item.label}</strong>
+                        {item.badge && (
+                          <span
+                            className="cm-lang-pill xs font-mono"
+                            title={t.cmLangTooltip}
+                          >
+                            {item.badge}
+                          </span>
+                        )}
                       </div>
                       <span className="font-mono">{item.hint}</span>
                     </button>

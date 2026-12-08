@@ -24,6 +24,10 @@ backend/uploads/
 *.pem
 *.dump
 
+# Cache
+.cache/
+**/.cache/
+
 # Logs
 logs
 *.log

@@ -6,6 +6,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AiModule } from './ai/ai.module';
 import { AnimeModule } from './anime/anime.module';
 import { AuthModule } from './auth/auth.module';
+import { CommentGameModule } from './comment-game/comment-game.module';
 import { FriendsModule } from './friends/friends.module';
 import { GameModule } from './game/game.module';
 import { HealthController } from './health/health.controller';
@@ -54,6 +55,7 @@ import { UsersModule } from './users/users.module';
     GameModule,
     ImageGameModule,
     OpeningGameModule,
+    CommentGameModule,
     MultiplayerModule,
     LeaderboardModule,
   ],

@@ -8,9 +8,11 @@ import {
   Clock,
   Crown,
   Disc3,
+  Eye,
   Loader2,
   Lock,
   LogOut,
+  MessageSquareQuote,
   Radio,
   RotateCcw,
   SendHorizontal,
@@ -25,6 +27,8 @@ import {
   AnimeAutocompleteInput,
   AnimeSearchResultItem,
 } from './AnimeAutocompleteInput';
+import { AnimeVerdictCard } from './AnimeVerdictCard';
+import { CommentStageFeed } from './CommentStageFeed';
 import { OpeningAudioDeck } from './OpeningAudioDeck';
 import { mapMultiplayerError } from './PlayTogetherModal';
 import { useAuth } from '../context/AuthContext';
@@ -979,6 +983,268 @@ export function MultiplayerGame({
             </span>
           </div>
         </footer>
+      </section>
+    );
+  }
+
+  // =========================================================================
+  // COMMENTS MODE — 5-Stage Shikimori Thread + Live Party Strip + Verdict
+  // =========================================================================
+  if (lobby.settings.mode === 'comments') {
+    const recentCommentAttempts = partyAttempts.slice(-6).reverse();
+    const isUnredactedStage = Boolean(
+      rs && (rs.isUnredacted || rs.currentStep >= 5 || isRoundResult),
+    );
+    const nextIsUnredact = Boolean(rs && rs.currentStep === 4);
+
+    return (
+      <section
+        className="cm-game-shell mp-comments-shell"
+        aria-label={t.mpModeComments}
+      >
+        {/* Top Control Strip */}
+        <header className="dossier-control-strip mp-dossier-header">
+          <div className="mp-dossier-head-left">
+            <span className="dossier-strip-kicker font-mono">
+              <MessageSquareQuote size={14} strokeWidth={1.75} />
+              <span>{t.mpModeComments}</span>
+            </span>
+            <span
+              className="cm-lang-pill font-mono"
+              title={t.cmLangTooltip}
+            >
+              {t.cmLangPill}
+            </span>
+            <span className="dossier-meta-chip font-mono">
+              {t.mpRoundLabel.toUpperCase()}{' '}
+              <strong>
+                {lobby.currentRound}/{lobby.settings.roundsCount}
+              </strong>
+            </span>
+            {rs && (
+              <span className="dossier-meta-chip font-mono">
+                <strong>
+                  {rs.currentStep}/{rs.totalSteps}
+                </strong>
+              </span>
+            )}
+            {isPlaying && rs && (
+              <span
+                className={`mp-hud-timer font-mono ${isUrgent ? 'urgent' : ''}`}
+                title={isFinalStep ? t.mpFinalStepTimerLabel : t.mpStepTimerLabel}
+              >
+                <Clock size={13} strokeWidth={1.75} />
+                <strong>
+                  {stepRemainingSec}
+                  {t.mpSecondsShort}
+                </strong>
+              </span>
+            )}
+          </div>
+
+          <div className="dossier-strip-right">
+            <button
+              type="button"
+              className="mp-leave-icon-btn"
+              title={t.mpLeaveLobbyBtn}
+              aria-label={t.mpLeaveLobbyBtn}
+              onClick={() => void handleLeave()}
+            >
+              <LogOut size={13} strokeWidth={1.75} />
+              <span className="mp-leave-label">{t.mpLeaveLobbyBtn}</span>
+            </button>
+          </div>
+        </header>
+
+        {/* Crisp Flat Countdown Bar */}
+        {isPlaying && rs && (
+          <div className="mp-flat-timer-track boxed" aria-hidden="true">
+            <div
+              className={`mp-flat-timer-fill ${isUrgent ? 'urgent' : ''}`}
+              style={{ width: `${stepProgressPct}%` }}
+            />
+          </div>
+        )}
+
+        {/* Compact Horizontal Player Ticker */}
+        <div className="mp-ticker-panel">{renderPlayerTicker()}</div>
+
+        {guessError && (
+          <div className="archivist-error-strip" role="alert">
+            <span>{guessError}</span>
+            <button
+              type="button"
+              className="archivist-error-close"
+              onClick={() => setGuessErrorCode(null)}
+              aria-label={t.modalCloseBtn}
+            >
+              <X size={14} strokeWidth={1.75} />
+            </button>
+          </div>
+        )}
+
+        {/* Main Synchronized Comment Thread + Verdict */}
+        <div className="cm-main-stage">
+          {isRoundLoading ? (
+            <div className="cm-empty-card">
+              <Loader2 size={26} strokeWidth={1.75} className="spin-icon" />
+              <span className="focal-ready-tag font-mono">
+                {t.mpPreparingRound}{' '}
+                {roundLoadingInfo
+                  ? `${roundLoadingInfo.nextRound}/${roundLoadingInfo.roundsCount}`
+                  : ''}
+              </span>
+            </div>
+          ) : !rs || !rs.comments ? (
+            <div className="cm-empty-card">
+              <Loader2 size={24} strokeWidth={1.75} className="spin-icon" />
+              <p className="focal-empty-copy">{t.loading}</p>
+            </div>
+          ) : (
+            <div className="cm-thread-container">
+              <CommentStageFeed
+                roundToken={rs.roundToken}
+                comments={rs.comments}
+                currentStep={rs.currentStep}
+                totalSteps={rs.totalSteps}
+                isUnredacted={isUnredactedStage}
+                isFinished={isRoundResult}
+              />
+
+              {/* Verdict Card ALWAYS displays localized + original title, cover, year, and winner/timeout status */}
+              {isRoundResult && (
+                <div className="cm-verdict-anchor">
+                  <AnimeVerdictCard
+                    won={Boolean(rs.winner)}
+                    stampLabel={rs.winner ? t.mpWinnerStamp : t.mpTimeoutStamp}
+                    answer={revealedAnswer}
+                    stepReached={rs.winner?.guessedAtStep ?? rs.currentStep}
+                    totalSteps={rs.totalSteps}
+                    winner={rs.winner}
+                    countdownSec={roundResultRemainingSec}
+                    countdownLabel={
+                      isFinalRound
+                        ? t.mpFinalResultsCountdownPrefix
+                        : t.mpNextRoundCountdownPrefix
+                    }
+                    onViewProfile={onViewProfile}
+                    actionLabel={
+                      isHost
+                        ? isFinalRound
+                          ? t.mpHostFinishNowBtn
+                          : t.mpHostNextRoundBtn
+                        : undefined
+                    }
+                    onAction={isHost ? () => void nextRound() : undefined}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Live Party Activity Strip + Sticky Bottom Composer Dock */}
+        <div className="dossier-bottom-dock cm-bottom-dock">
+          <div className="mp-party-strip">
+            <div className="mp-party-strip-head font-mono">
+              <span className="mp-party-strip-label">
+                {t.mpPartyActivityLabel}
+              </span>
+              {isPlaying && (
+                <span className="mp-party-strip-vote">
+                  {isFinalStep
+                    ? t.mpVoteSkipDividerPrefix
+                    : t.mpVoteNextCommentDividerPrefix}{' '}
+                  <strong>
+                    {voteCount}/{voteRequired}
+                  </strong>
+                </span>
+              )}
+            </div>
+
+            {recentCommentAttempts.length === 0 && !pendingGuessTitle ? (
+              <p className="mp-party-strip-empty">{t.mpPartyNoAttempts}</p>
+            ) : (
+              <div className="mp-party-strip-items">
+                {pendingGuessTitle && isPlaying && (
+                  <span className="mp-strip-chip mine pending">
+                    <Loader2 size={11} strokeWidth={2} className="spin-icon" />{' '}
+                    <strong>{user.username}:</strong>{' '}
+                    <span>{pendingGuessTitle}</span>
+                  </span>
+                )}
+                {recentCommentAttempts.map((attempt) => (
+                  <span
+                    key={attempt.id}
+                    className={`mp-strip-chip ${
+                      attempt.userId === user.id ? 'mine' : ''
+                    }`}
+                  >
+                    <strong>{attempt.nickname}:</strong>{' '}
+                    <span>{attempt.guessedTitle}</span>{' '}
+                    <em className="font-mono">— {t.mpPartyAttemptMiss}</em>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="dossier-dock-controls mp-image-dock-controls">
+            <div className="dossier-dock-primary">
+              <div className="dossier-dock-search">
+                <AnimeAutocompleteInput
+                  key={autocompleteKey}
+                  inputRef={searchInputRef}
+                  dropdownDirection="up"
+                  placeholder={t.chatInputPlaceholder}
+                  disabled={!isPlaying || isGuessing || isRoundLoading}
+                  onSelect={(anime) => setSelectedAnime(anime)}
+                  onClear={() => setSelectedAnime(null)}
+                  onSubmitSelection={() => void handleSubmitGuess()}
+                />
+              </div>
+
+              <button
+                type="button"
+                className="dossier-guess-btn"
+                disabled={!isPlaying || !selectedAnime || isGuessing}
+                aria-label={t.chatSendGuessAria}
+                title={t.guessBtn}
+                onClick={() => void handleSubmitGuess()}
+              >
+                {isGuessing ? (
+                  <Loader2 size={15} strokeWidth={1.75} className="spin-icon" />
+                ) : (
+                  <SendHorizontal size={15} strokeWidth={1.75} />
+                )}
+                <span className="dossier-guess-label">{t.guessBtn}</span>
+              </button>
+            </div>
+
+            <div className="dossier-dock-actions dossier-dock-secondary single-action">
+              <button
+                type="button"
+                className={`dossier-secondary-btn ${hasUserVoted ? 'voted' : ''}`}
+                disabled={!isPlaying || hasUserVoted || isVoting || isRoundLoading}
+                onClick={() => void handleVoteNext()}
+              >
+                {nextIsUnredact ? (
+                  <Eye size={15} strokeWidth={1.75} />
+                ) : (
+                  <SkipForward size={15} strokeWidth={1.75} />
+                )}
+                <span>
+                  {isFinalStep
+                    ? t.mpSkipRoundVoteBtn
+                    : nextIsUnredact
+                      ? t.mpVoteUnredactBtn
+                      : t.mpVoteNextCommentBtn}{' '}
+                  ({voteCount}/{voteRequired})
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
       </section>
     );
   }

@@ -16,10 +16,11 @@ import type {
   ImageDifficultyTier,
   ImageGameCategory,
 } from '../pages/ImageGameTest';
+import type { ClientCommentItem } from '../components/CommentStageFeed';
 import type { OpeningMetadata } from '../pages/OpeningGamePage';
 import type { GameClueItem, RevealedAnimeAnswer } from '../pages/SoloGameTest';
 
-export type MultiplayerMode = 'text' | 'image' | 'opening';
+export type MultiplayerMode = 'text' | 'image' | 'opening' | 'comments';
 export type MultiplayerLobbyStatus =
   | 'WAITING'
   | 'PLAYING'
@@ -80,6 +81,8 @@ export interface ClientMultiplayerRoundState {
   openingAudioUrl?: string;
   unlockedEndSec?: number;
   openingMeta?: OpeningMetadata | null;
+  comments?: ClientCommentItem[];
+  isUnredacted?: boolean;
   targetAnime?: RevealedAnimeAnswer | null;
   answer?: RevealedAnimeAnswer | null;
   roundEndsAt?: number;
@@ -547,6 +550,8 @@ export function MultiplayerProvider({ children }: { children: ReactNode }) {
         images?: ClientMultiplayerImageItem[];
         openingAudioUrl?: string;
         unlockedEndSec?: number;
+        comments?: ClientCommentItem[];
+        isUnredacted?: boolean;
       }) => {
         const required = payload.votesRequired ?? payload.requiredVotes;
         const count = payload.votesCount ?? 0;
@@ -586,6 +591,10 @@ export function MultiplayerProvider({ children }: { children: ReactNode }) {
                 : {}),
               ...(payload.unlockedEndSec !== undefined
                 ? { unlockedEndSec: payload.unlockedEndSec }
+                : {}),
+              ...(payload.comments ? { comments: payload.comments } : {}),
+              ...(payload.isUnredacted !== undefined
+                ? { isUnredacted: payload.isUnredacted }
                 : {}),
             },
           };
@@ -638,6 +647,8 @@ export function MultiplayerProvider({ children }: { children: ReactNode }) {
         }>;
         openingAudioUrl?: string;
         openingMeta?: OpeningMetadata | null;
+        comments?: ClientCommentItem[];
+        isUnredacted?: boolean;
         leaderboard?: MultiplayerPlayer[];
         roundEndsAt?: number;
       }) => {
@@ -674,6 +685,10 @@ export function MultiplayerProvider({ children }: { children: ReactNode }) {
                 : {}),
               ...(payload.openingMeta !== undefined
                 ? { openingMeta: payload.openingMeta }
+                : {}),
+              ...(payload.comments ? { comments: payload.comments } : {}),
+              ...(payload.isUnredacted !== undefined
+                ? { isUnredacted: payload.isUnredacted }
                 : {}),
             },
           };

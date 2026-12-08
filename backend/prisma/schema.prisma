@@ -17,6 +17,7 @@ enum GameMode {
   SCREENSHOT
   ENDLESS
   OPENING
+  COMMENTS
 }
 
 enum GameStatus {
@@ -101,9 +102,31 @@ model Anime {
   gameSessions  GameSession[]
   imagePacks    AnimeImagePack[]
   openings      AnimeOpening[]
+  comments      AnimeComment[]
 
   @@index([popularity])
   @@index([isSequel])
+}
+
+model AnimeComment {
+  id                 String   @id @default(cuid())
+  animeId            Int
+  anime              Anime    @relation(fields: [animeId], references: [id], onDelete: Cascade)
+  rootAnilistId      Int
+  sourceAnilistId    Int
+  shikimoriCommentId Int      @unique
+  stage              Int
+  authorNickname     String
+  authorAvatarUrl    String?
+  rawText            String
+  redactedSpans      Json
+  sourceUrl          String?
+  isActive           Boolean  @default(true)
+  createdAt          DateTime @default(now())
+
+  @@index([rootAnilistId, stage])
+  @@index([rootAnilistId, isActive])
+  @@index([animeId])
 }
 
 model AnimeOpening {
