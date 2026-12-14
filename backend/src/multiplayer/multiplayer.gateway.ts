@@ -371,6 +371,7 @@ export class MultiplayerGateway
           winner: result.winner,
           targetAnime: result.targetAnime,
           answer: result.answer,
+          droppedPack: result.droppedPack ?? null,
         });
       } else {
         socket.emit('lobby:guess-result', {

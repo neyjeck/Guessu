@@ -69,8 +69,13 @@ tags:
   - Added `CardType`, `CardRarity` (`E..SSS`), and `PackTier` (`COMMON..JADE`) enums plus `Card`, `UserPack`, `UserCard`, and `UserProfileCard` models (`add_cards_and_packs` migration) with inverse `User` relations and composite unique/lookup indexes.
   - Added idempotent local `npm run sync:cards` script (`backend/scripts/sync-cards.ts`) syncing rank-tiered `ANIME` cards from PostgreSQL and 3-factor balanced `CHARACTER` cards from AniList GraphQL batches (`id_in`, `429 Retry-After` + exponential backoff, hard `SUPPORTING` ceiling <= `A`), ready for SQL dump deployment to 1 GB RAM production.
 
+- [x] Collectible Cards & Packs — Part 2: Backend Pack Drop Engine, Atomic Pack Opening, Inventory & Profile Showcase API (`feat/cards-packs-system`):
+  - Built `CardsModule` (`CardsPoolService` with cursor-hydrated Redis ID sets `cards:pool:{type}:{rarity}` + downward rarity fallback via `SRANDMEMBER`, `PackDropService` with `SET pack_drop:{roundKey}:{userId} 1 EX 3600 NX` + mutually-exclusive `0..999` drop roll + 50/50 pack type roll, and `InventoryController`/`InventoryService` for `GET /api/inventory/packs`, paginated `GET /api/inventory/cards`, and atomic transactional `POST /api/inventory/packs/open` with exact basis-point odds & JADE slot-3 guaranteed `SSS`).
+  - Integrated `PackDropService.rollAndAward` across all solo modes (Text Clues, Image, Openings, Comments) and Online Multiplayer (`lobby:guess-result`, ack, `winner.droppedPack`) with safe guest skipping.
+  - Disabled legacy arbitrary `favoriteAnime`/`favoriteCharacters` pinning, added `PUT /api/profile/showcase` with strict owned `count > 0` transactional validation (max 6 slots `1..6`), and exposed `showcaseCards` (`slot ASC`) on own & public user profiles.
+
 ## Tasks In Progress
-- [ ] Collectible Cards & Packs — Part 2+: Pack earning/opening backend API, collection & showcase endpoints, and frontend UI (`feat/cards-packs-system`).
+- [ ] Collectible Cards & Packs — Part 3: Frontend Pack Opening, Collection Inventory & Profile Showcase UI (`feat/cards-packs-system`).
 - [ ] Production deployment (`docs/DEPLOY.md`) and release cut (`dev` -> `main` upon user approval).
 
 ## Known Issues / Tech Debt
