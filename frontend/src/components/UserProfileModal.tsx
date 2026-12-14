@@ -3,37 +3,20 @@ import {
   Calendar,
   Check,
   Clock,
-  Heart,
+  Layers,
   Loader2,
   Lock,
-  Sparkles,
   User as UserIcon,
   UserMinus,
   UserPlus,
-  Users,
   X,
 } from 'lucide-react';
 import { apiClient } from '../api/client';
-import { AppLanguage, useLanguage } from '../context/LanguageContext';
+import { CollectibleCard } from './cards/CollectibleCard';
+import { useLanguage } from '../context/LanguageContext';
 import { useMultiplayer } from '../context/MultiplayerContext';
+import { MAX_SHOWCASE_SLOTS, ProfileShowcaseCardItem } from '../utils/cards';
 import { getRatingTier, getTierLabel, RatingTier } from '../utils/rating';
-
-interface EnrichedFavoriteAnime {
-  id: string;
-  title: string;
-  titleUk: string | null;
-  titleEn: string | null;
-  titleRu: string | null;
-  titleRomaji: string | null;
-  coverUrl: string | null;
-}
-
-interface FavoriteCharacter {
-  id: number;
-  name: string;
-  imageUrl: string;
-  animeTitle?: string;
-}
 
 interface PublicProfileData {
   id: string;
@@ -64,44 +47,12 @@ interface PublicProfileData {
     gamesPlayed: number;
     gamesWon: number;
   } | null;
-  favoriteAnime: EnrichedFavoriteAnime[];
-  favoriteCharacters: FavoriteCharacter[];
+  showcaseCards?: ProfileShowcaseCardItem[];
 }
 
 interface UserProfileModalProps {
   userId: string | null;
   onClose: () => void;
-}
-
-function resolveFavoriteAnimeTitle(
-  item: EnrichedFavoriteAnime,
-  lang: AppLanguage,
-): string {
-  if (lang === 'uk') {
-    return (
-      item.titleUk ||
-      item.titleEn ||
-      item.titleRomaji ||
-      item.titleRu ||
-      item.title
-    );
-  }
-  if (lang === 'ru') {
-    return (
-      item.titleRu ||
-      item.titleEn ||
-      item.titleRomaji ||
-      item.titleUk ||
-      item.title
-    );
-  }
-  return (
-    item.titleEn ||
-    item.titleRomaji ||
-    item.titleUk ||
-    item.titleRu ||
-    item.title
-  );
 }
 
 export function UserProfileModal({ userId, onClose }: UserProfileModalProps) {
@@ -182,6 +133,12 @@ export function UserProfileModal({ userId, onClose }: UserProfileModalProps) {
 
   const profileTier: RatingTier =
     profile?.tier ?? getRatingTier(profile?.rating ?? 1000);
+
+  const showcaseCards: ProfileShowcaseCardItem[] = Array.isArray(
+    profile?.showcaseCards,
+  )
+    ? profile.showcaseCards
+    : [];
 
   return (
     <div className="editorial-modal-backdrop drawer-mobile" onClick={onClose}>
@@ -397,106 +354,43 @@ export function UserProfileModal({ userId, onClose }: UserProfileModalProps) {
                     )}
                   </div>
 
-                  {/* Favorite Anime Poster Shelf */}
+                  {/* 02 // Collectible Card Showcase (up to 6 slots) */}
                   <div className="dossier-section">
                     <div className="dossier-section-head font-mono">
                       <span className="dossier-section-label">
-                        <Heart size={12} strokeWidth={1.75} /> 02 //{' '}
-                        {t.favAnimeSectionTitle}
+                        <Layers size={12} strokeWidth={1.75} /> 02 //{' '}
+                        {t.showcaseSectionTitle}
                       </span>
-                      <span>{profile.favoriteAnime.length}/5</span>
+                      <span>
+                        {showcaseCards.length}/{MAX_SHOWCASE_SLOTS}
+                      </span>
                     </div>
+
                     {!profile.showFavorites ? (
                       <p className="editorial-muted-note">
-                        {t.userProfileFavoritesHidden}
+                        {t.showcaseHiddenNotice}
                       </p>
-                    ) : profile.favoriteAnime.length === 0 ? (
+                    ) : showcaseCards.length === 0 ? (
                       <p className="editorial-muted-note">
-                        {t.userProfileNoFavorites}
+                        {t.showcaseEmptyPublic}
                       </p>
                     ) : (
-                      <div className="dossier-poster-shelf">
-                        {profile.favoriteAnime.map((anime) => {
-                          const localizedTitle = resolveFavoriteAnimeTitle(
-                            anime,
-                            lang,
-                          );
-                          return (
-                            <figure
-                              key={anime.id}
-                              className="dossier-poster-item"
-                            >
-                              <div className="dossier-poster-frame">
-                                {anime.coverUrl ? (
-                                  <img
-                                    src={anime.coverUrl}
-                                    alt={localizedTitle}
-                                    className="dossier-poster-img"
-                                  />
-                                ) : (
-                                  <div className="dossier-poster-fallback">
-                                    <Sparkles size={18} strokeWidth={1.75} />
-                                  </div>
-                                )}
-                              </div>
-                              <figcaption title={localizedTitle}>
-                                {localizedTitle}
-                              </figcaption>
-                            </figure>
-                          );
-                        })}
+                      <div className="profile-showcase-grid modal-showcase-grid">
+                        {showcaseCards.map((entry) => (
+                          <div
+                            key={`${entry.slot}-${entry.userCardId}`}
+                            className="profile-showcase-cell"
+                          >
+                            <CollectibleCard
+                              card={entry.card}
+                              count={entry.count}
+                              compact
+                            />
+                          </div>
+                        ))}
                       </div>
                     )}
                   </div>
-
-                  {/* Favorite Characters Strip */}
-                  {profile.showFavorites && (
-                    <div className="dossier-section">
-                      <div className="dossier-section-head font-mono">
-                        <span className="dossier-section-label">
-                          <Users size={12} strokeWidth={1.75} /> 03 //{' '}
-                          {t.favCharsSectionTitle}
-                        </span>
-                        <span>{profile.favoriteCharacters.length}/5</span>
-                      </div>
-                      {profile.favoriteCharacters.length === 0 ? (
-                        <p className="editorial-muted-note">
-                          {t.userProfileNoFavorites}
-                        </p>
-                      ) : (
-                        <div className="dossier-poster-shelf">
-                          {profile.favoriteCharacters.map((char) => (
-                            <figure
-                              key={char.id}
-                              className="dossier-poster-item"
-                            >
-                              <div className="dossier-poster-frame">
-                                {char.imageUrl ? (
-                                  <img
-                                    src={char.imageUrl}
-                                    alt={char.name}
-                                    className="dossier-poster-img"
-                                  />
-                                ) : (
-                                  <div className="dossier-poster-fallback">
-                                    <UserIcon size={18} strokeWidth={1.75} />
-                                  </div>
-                                )}
-                              </div>
-                              <figcaption title={char.name}>
-                                <strong>{char.name}</strong>
-                                {char.animeTitle && (
-                                  <span title={char.animeTitle}>
-                                    {char.animeTitle}
-                                  </span>
-                                )}
-                              </figcaption>
-                            </figure>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
                 </>
               )}
             </div>

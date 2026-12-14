@@ -25,8 +25,10 @@ import {
   AnimeSearchResultItem,
 } from '../components/AnimeAutocompleteInput';
 import { useAuth } from '../context/AuthContext';
+import { useInventory } from '../context/InventoryContext';
 import { AppLanguage, useLanguage } from '../context/LanguageContext';
 import { useGlobalTypeToSearch } from '../hooks/useGlobalTypeToSearch';
+import type { DroppedPack } from '../utils/cards';
 import { formatRatingDelta } from '../utils/rating';
 import {
   ForfeitedRoundPenalty,
@@ -68,6 +70,7 @@ export interface ImageGameResponse {
   ratingDelta?: number;
   newRating?: number;
   forfeitedPrevious?: ForfeitedRoundPenalty;
+  droppedPack?: DroppedPack | null;
   userStats: UserGameStats;
   answer: RevealedAnimeAnswer | null;
 }
@@ -114,6 +117,7 @@ export function ImageGameTest({
   onStatsUpdate,
 }: ImageGameTestProps) {
   const { refreshProfile } = useAuth();
+  const { notifyPackDrop } = useInventory();
   const { lang, t } = useLanguage();
 
   const [category, setCategory] = useState<ImageGameCategory>('characters');
@@ -351,6 +355,9 @@ export function ImageGameTest({
         setActiveFrameStep(data.currentStep);
       }
       syncUserStats(data);
+      if (data.droppedPack) {
+        notifyPackDrop(data.droppedPack);
+      }
     } catch (err: unknown) {
       setErrorMessage(extractErrorMessage(err, t.imgErrGuess));
     } finally {

@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react';
 import { apiClient } from '../api/client';
+import type { ProfileShowcaseCardItem } from '../utils/cards';
 import type { RatingTier } from '../utils/rating';
 
 export type UserRole = 'USER' | 'ADMIN';
@@ -41,6 +42,7 @@ export interface AuthUser {
   bio: string | null;
   favoriteAnime: FavoriteAnimeItem[];
   favoriteCharacters: FavoriteCharacterItem[];
+  showcaseCards: ProfileShowcaseCardItem[];
   theme: AppTheme;
   profileTheme: string;
   isPublicProfile: boolean;
@@ -165,6 +167,7 @@ function normalizeUser(raw: AuthUser): AuthUser {
     favoriteCharacters: Array.isArray(raw.favoriteCharacters)
       ? raw.favoriteCharacters
       : [],
+    showcaseCards: Array.isArray(raw.showcaseCards) ? raw.showcaseCards : [],
   };
 }
 

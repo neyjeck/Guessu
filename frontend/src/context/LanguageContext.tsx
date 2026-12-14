@@ -570,6 +570,95 @@ export interface TranslationDictionary {
   mpVoteNextCommentDividerPrefix: string;
   landingFeature6Title: string;
   landingFeature6Desc: string;
+  // Collectible Cards, Packs, Inventory & Profile Showcase
+  navInventory: string;
+  navShortInventory: string;
+  packTierCommon: string;
+  packTierSilver: string;
+  packTierGold: string;
+  packTierDiamond: string;
+  packTierJade: string;
+  packTypeAnime: string;
+  packTypeCharacter: string;
+  cardTypeAnime: string;
+  cardTypeCharacter: string;
+  packUnitLabel: string;
+  packCardsCountLabel: string;
+  packJadeGuaranteeTag: string;
+  rarityLabelSSS: string;
+  rarityLabelSS: string;
+  rarityLabelS: string;
+  rarityLabelA: string;
+  rarityLabelB: string;
+  rarityLabelC: string;
+  rarityLabelD: string;
+  rarityLabelE: string;
+  invKicker: string;
+  invTitle: string;
+  invSubtitle: string;
+  invTabPacks: string;
+  invTabCards: string;
+  invTotalPacksLabel: string;
+  invUniqueCardsLabel: string;
+  invOpenPackBtn: string;
+  invOpeningPackBtn: string;
+  invPacksEmptyTitle: string;
+  invPacksEmptyDesc: string;
+  invFilterAll: string;
+  invFilterTypeLabel: string;
+  invFilterRarityLabel: string;
+  invSortLabel: string;
+  invSortRarity: string;
+  invSortCount: string;
+  invSortNewest: string;
+  invSearchPlaceholder: string;
+  invSearchClearAria: string;
+  invCardsEmptyTitle: string;
+  invCardsEmptyDesc: string;
+  invCardsEmptyFilteredTitle: string;
+  invCardsEmptyFilteredDesc: string;
+  invResetFiltersBtn: string;
+  invPagePrev: string;
+  invPageNext: string;
+  invPaginationLabel: string;
+  invErrLoadPacks: string;
+  invErrLoadCards: string;
+  invErrOpenPack: string;
+  invRetryBtn: string;
+  packModalKicker: string;
+  packModalTapHint: string;
+  packModalOpeningStatus: string;
+  packModalCardBackAria: string;
+  packModalNewBadge: string;
+  packModalRevealAllBtn: string;
+  packModalOpenAnotherBtn: string;
+  packModalRemainingLabel: string;
+  packModalAllRevealedLabel: string;
+  packDropPrefix: string;
+  packDropGoInventoryBtn: string;
+  packDropDismissAria: string;
+  showcaseSectionTitle: string;
+  showcaseSectionSubtitle: string;
+  showcaseEditBtn: string;
+  showcaseEmptyOwn: string;
+  showcaseEmptyPublic: string;
+  showcaseHiddenNotice: string;
+  showcaseSlotLabel: string;
+  showcaseSlotEmptyLabel: string;
+  showcaseEditorKicker: string;
+  showcaseEditorTitle: string;
+  showcaseEditorSubtitle: string;
+  showcaseEditorSlotsLabel: string;
+  showcaseEditorClearSlotAria: string;
+  showcaseEditorClearAllBtn: string;
+  showcaseEditorSaveBtn: string;
+  showcaseEditorSavingBtn: string;
+  showcaseEditorSavedToast: string;
+  showcaseEditorErrSave: string;
+  showcaseEditorPinnedTag: string;
+  showcaseEditorSlotSelectedHint: string;
+  showcaseEditorNoOwnedCards: string;
+  showcaseGoToInventoryBtn: string;
 }
 
 const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
@@ -645,7 +734,7 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     authPromptDesc:
       'Соло-режим зберігає вашу поточну серію (Streak), рекорд та MMR-рейтинг у Redis і PostgreSQL.',
     profileTitle: 'Профіль гравця',
-    profileSubtitle: 'Налаштуйте аватар, нікнейм, біо та вітрину улюблених аніме й персонажів.',
+    profileSubtitle: 'Налаштуйте аватар, нікнейм, біо та вітрину колекційних карток.',
     avatarUploadBtn: 'Завантажити файл',
     avatarUrlBtn: 'URL зображення',
     avatarUrlPlaceholder: 'Вставте пряме посилання https://...',
@@ -705,8 +794,8 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     privacyPublicProfileDesc: 'Дозволити іншим гравцям переглядати вашу сторінку профілю',
     privacyShowStatsLabel: 'Показувати ігрову статистику',
     privacyShowStatsDesc: 'Відображати ваш рейтинг, серію, кількість ігор та відсоток перемог',
-    privacyShowFavoritesLabel: 'Показувати улюблені аніме та персонажів',
-    privacyShowFavoritesDesc: 'Відображати ваші вітрини улюблених тайтлів і персонажів',
+    privacyShowFavoritesLabel: 'Показувати вітрину карток',
+    privacyShowFavoritesDesc: 'Відображати закріплені колекційні картки у вашому публічному профілі',
     settingsSavedToast: 'Налаштування збережено!',
     navPlayTogether: 'Грати разом',
     navFriends: 'Друзі',
@@ -1147,6 +1236,95 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     landingFeature6Title: 'Вгадай по коментарях',
     landingFeature6Desc:
       '4 реальні відгуки від люті до захвату із замальованими спойлерами та 5-й етап без цензури.',
+    navInventory: 'Інвентар',
+    navShortInventory: 'Картки',
+    packTierCommon: 'Звичайний',
+    packTierSilver: 'Срібний',
+    packTierGold: 'Золотий',
+    packTierDiamond: 'Діамантовий',
+    packTierJade: 'Нефритовий',
+    packTypeAnime: 'Аніме',
+    packTypeCharacter: 'Персонажі',
+    cardTypeAnime: 'Аніме',
+    cardTypeCharacter: 'Персонаж',
+    packUnitLabel: 'Пак',
+    packCardsCountLabel: '3 картки',
+    packJadeGuaranteeTag: 'Гарантія SSS',
+    rarityLabelSSS: 'SSS • Імператорська',
+    rarityLabelSS: 'SS • Платинова',
+    rarityLabelS: 'S • Золота',
+    rarityLabelA: 'A • Багряна',
+    rarityLabelB: 'B • Кобальтова',
+    rarityLabelC: 'C • Бронзова',
+    rarityLabelD: 'D • Сталева',
+    rarityLabelE: 'E • Графітова',
+    invKicker: 'АРХІВ // СХОВИЩЕ КАРТОК',
+    invTitle: 'Інвентар',
+    invSubtitle: 'Відкривайте отримані бустер-паки та переглядайте свою колекцію карток.',
+    invTabPacks: 'Паки',
+    invTabCards: 'Картки',
+    invTotalPacksLabel: 'Закритих паків',
+    invUniqueCardsLabel: 'Унікальних карток',
+    invOpenPackBtn: 'Відкрити пак',
+    invOpeningPackBtn: 'Відкриття...',
+    invPacksEmptyTitle: 'Немає закритих паків',
+    invPacksEmptyDesc:
+      'Вигравайте раунди в будь-якому режимі (Тексти, Фото-досьє, Опенінги, Коментарі чи Онлайн), щоб отримувати колекційні паки.',
+    invFilterAll: 'Усі',
+    invFilterTypeLabel: 'Тип',
+    invFilterRarityLabel: 'Рідкість',
+    invSortLabel: 'Сортування',
+    invSortRarity: 'За рідкістю',
+    invSortCount: 'За кількістю',
+    invSortNewest: 'Найновіші',
+    invSearchPlaceholder: 'Пошук серед ваших відкритих карток...',
+    invSearchClearAria: 'Очистити пошук',
+    invCardsEmptyTitle: 'Колекція поки порожня',
+    invCardsEmptyDesc: 'Відкрийте свій перший пак на вкладці «Паки», щоб отримати картки.',
+    invCardsEmptyFilteredTitle: 'Карток не знайдено',
+    invCardsEmptyFilteredDesc: 'Спробуйте змінити фільтри або пошуковий запит.',
+    invResetFiltersBtn: 'Скинути фільтри',
+    invPagePrev: 'Назад',
+    invPageNext: 'Далі',
+    invPaginationLabel: 'Сторінка',
+    invErrLoadPacks: 'Не вдалося завантажити ваші паки.',
+    invErrLoadCards: 'Не вдалося завантажити колекцію карток.',
+    invErrOpenPack: 'Не вдалося відкрити пак. Спробуйте ще раз.',
+    invRetryBtn: 'Повторити',
+    packModalKicker: 'РОЗПАКУВАННЯ // 3 КАРТКИ',
+    packModalTapHint: 'Натисніть на кожну картку, щоб перевернути та відкрити її',
+    packModalOpeningStatus: 'Розкриваємо печатку пака...',
+    packModalCardBackAria: 'Перевернути картку',
+    packModalNewBadge: 'НОВА',
+    packModalRevealAllBtn: 'Відкрити всі',
+    packModalOpenAnotherBtn: 'Відкрити ще один',
+    packModalRemainingLabel: 'Залишилось:',
+    packModalAllRevealedLabel: 'Усі 3 картки додано до вашого інвентарю',
+    packDropPrefix: 'Випав:',
+    packDropGoInventoryBtn: 'В інвентар',
+    packDropDismissAria: 'Закрити сповіщення про дроп',
+    showcaseSectionTitle: 'Вітрина карток',
+    showcaseSectionSubtitle: 'До 6 відкритих карток з вашого інвентарю на публічному профілі',
+    showcaseEditBtn: 'Редагувати вітрину',
+    showcaseEmptyOwn: 'Вітрина порожня. Закріпіть до 6 відкритих карток із вашої колекції.',
+    showcaseEmptyPublic: 'Гравець ще не закріпив картки на вітрині.',
+    showcaseHiddenNotice: 'Вітрина карток прихована налаштуваннями приватності.',
+    showcaseSlotLabel: 'Слот',
+    showcaseSlotEmptyLabel: 'Порожній слот',
+    showcaseEditorKicker: 'ПРОФІЛЬ // ВІТРИНА КАРТОК',
+    showcaseEditorTitle: 'Редагувати вітрину',
+    showcaseEditorSubtitle: 'Оберіть слот та призначте будь-яку відкриту картку з вашого інвентарю (до 6).',
+    showcaseEditorSlotsLabel: 'Слоти вітрини (01–06)',
+    showcaseEditorClearSlotAria: 'Очистити слот',
+    showcaseEditorClearAllBtn: 'Очистити все',
+    showcaseEditorSaveBtn: 'Зберегти вітрину',
+    showcaseEditorSavingBtn: 'Збереження...',
+    showcaseEditorSavedToast: 'Вітрину карток оновлено!',
+    showcaseEditorErrSave: 'Не вдалося зберегти вітрину карток.',
+    showcaseEditorPinnedTag: 'У слоті',
+    showcaseEditorSlotSelectedHint: 'Призначення у слот',
+    showcaseEditorNoOwnedCards: 'У вас ще немає відкритих карток. Відкрийте паки в Інвентарі.',
+    showcaseGoToInventoryBtn: 'Перейти до інвентарю',
   },
   en: {
     brandTitle: 'Guessu',
@@ -1220,7 +1398,7 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     authPromptDesc:
       'Solo mode tracks your active session in Redis and persists your Streak, Best Streak, and Rating in PostgreSQL.',
     profileTitle: 'Player Profile',
-    profileSubtitle: 'Customize your avatar, nickname, bio, and favorite anime & character showcases.',
+    profileSubtitle: 'Customize your avatar, nickname, bio, and collectible card showcase.',
     avatarUploadBtn: 'Upload Image',
     avatarUrlBtn: 'Paste Image URL',
     avatarUrlPlaceholder: 'Paste direct image link https://...',
@@ -1280,8 +1458,8 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     privacyPublicProfileDesc: 'Allow other players to view your profile page',
     privacyShowStatsLabel: 'Show Game Statistics',
     privacyShowStatsDesc: 'Display your MMR rating, streaks, games played, and win rate publicly',
-    privacyShowFavoritesLabel: 'Show Favorite Anime & Characters',
-    privacyShowFavoritesDesc: 'Display your favorite anime posters and character portraits publicly',
+    privacyShowFavoritesLabel: 'Show Card Showcase',
+    privacyShowFavoritesDesc: 'Display your pinned collectible cards on your public profile',
     settingsSavedToast: 'Settings saved!',
     navPlayTogether: 'Play Together',
     navFriends: 'Friends',
@@ -1724,6 +1902,95 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     landingFeature6Title: 'Guess by Comments',
     landingFeature6Desc:
       '4 real viewer comments from pure hate to high praise with blackout redactions — unmasked on Stage 5.',
+    navInventory: 'Inventory',
+    navShortInventory: 'Vault',
+    packTierCommon: 'Common',
+    packTierSilver: 'Silver',
+    packTierGold: 'Gold',
+    packTierDiamond: 'Diamond',
+    packTierJade: 'Jade',
+    packTypeAnime: 'Anime',
+    packTypeCharacter: 'Characters',
+    cardTypeAnime: 'Anime',
+    cardTypeCharacter: 'Character',
+    packUnitLabel: 'Pack',
+    packCardsCountLabel: '3 cards',
+    packJadeGuaranteeTag: 'Guaranteed SSS',
+    rarityLabelSSS: 'SSS • Imperial',
+    rarityLabelSS: 'SS • Platinum',
+    rarityLabelS: 'S • Gold',
+    rarityLabelA: 'A • Crimson',
+    rarityLabelB: 'B • Cobalt',
+    rarityLabelC: 'C • Bronze',
+    rarityLabelD: 'D • Steel',
+    rarityLabelE: 'E • Graphite',
+    invKicker: 'ARCHIVE // CARD VAULT',
+    invTitle: 'Inventory',
+    invSubtitle: 'Open earned booster packs and inspect your collectible anime and character cards.',
+    invTabPacks: 'Packs',
+    invTabCards: 'Cards',
+    invTotalPacksLabel: 'Unopened Packs',
+    invUniqueCardsLabel: 'Unique Cards',
+    invOpenPackBtn: 'Open Pack',
+    invOpeningPackBtn: 'Opening...',
+    invPacksEmptyTitle: 'No Unopened Packs',
+    invPacksEmptyDesc:
+      'Win rounds across any mode (Text, Images, Openings, Comments, or Online) to earn booster pack drops.',
+    invFilterAll: 'All',
+    invFilterTypeLabel: 'Type',
+    invFilterRarityLabel: 'Rarity',
+    invSortLabel: 'Sort',
+    invSortRarity: 'Rarity',
+    invSortCount: 'Quantity',
+    invSortNewest: 'Newest',
+    invSearchPlaceholder: 'Search within your opened cards...',
+    invSearchClearAria: 'Clear search',
+    invCardsEmptyTitle: 'No Cards Collected Yet',
+    invCardsEmptyDesc: 'Open your first pack in the Packs tab to start building your archive.',
+    invCardsEmptyFilteredTitle: 'No Matching Cards',
+    invCardsEmptyFilteredDesc: 'Try adjusting your type, rarity, or search query.',
+    invResetFiltersBtn: 'Reset Filters',
+    invPagePrev: 'Prev',
+    invPageNext: 'Next',
+    invPaginationLabel: 'Page',
+    invErrLoadPacks: 'Failed to load your owned packs.',
+    invErrLoadCards: 'Failed to load your card collection.',
+    invErrOpenPack: 'Failed to open pack. Please try again.',
+    invRetryBtn: 'Retry',
+    packModalKicker: 'UNSEALING // 3 CARDS',
+    packModalTapHint: 'Click each face-down plate to flip and reveal your cards',
+    packModalOpeningStatus: 'Breaking archival seal...',
+    packModalCardBackAria: 'Flip card',
+    packModalNewBadge: 'NEW',
+    packModalRevealAllBtn: 'Reveal All',
+    packModalOpenAnotherBtn: 'Open Another',
+    packModalRemainingLabel: 'Remaining:',
+    packModalAllRevealedLabel: 'All 3 cards have been stored in your inventory',
+    packDropPrefix: 'Dropped:',
+    packDropGoInventoryBtn: 'Inventory',
+    packDropDismissAria: 'Dismiss pack drop notice',
+    showcaseSectionTitle: 'Card Showcase',
+    showcaseSectionSubtitle: 'Pin up to 6 opened cards from your inventory to your public profile',
+    showcaseEditBtn: 'Edit Showcase',
+    showcaseEmptyOwn: 'Your showcase is empty. Pin up to 6 opened cards from your collection.',
+    showcaseEmptyPublic: 'This player has not pinned any cards yet.',
+    showcaseHiddenNotice: 'Card showcase is hidden by privacy settings.',
+    showcaseSlotLabel: 'Slot',
+    showcaseSlotEmptyLabel: 'Empty Slot',
+    showcaseEditorKicker: 'PROFILE // CARD SHOWCASE',
+    showcaseEditorTitle: 'Edit Card Showcase',
+    showcaseEditorSubtitle: 'Select a slot and assign any opened card from your inventory (up to 6).',
+    showcaseEditorSlotsLabel: 'Showcase Slots (01–06)',
+    showcaseEditorClearSlotAria: 'Clear slot',
+    showcaseEditorClearAllBtn: 'Clear All',
+    showcaseEditorSaveBtn: 'Save Showcase',
+    showcaseEditorSavingBtn: 'Saving...',
+    showcaseEditorSavedToast: 'Card showcase updated!',
+    showcaseEditorErrSave: 'Failed to update card showcase.',
+    showcaseEditorPinnedTag: 'Slot',
+    showcaseEditorSlotSelectedHint: 'Assigning to slot',
+    showcaseEditorNoOwnedCards: 'You have no opened cards yet. Open packs in your Inventory first.',
+    showcaseGoToInventoryBtn: 'Go to Inventory',
   },
   ru: {
     brandTitle: 'Guessu',
@@ -1797,7 +2064,7 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     authPromptDesc:
       'Соло-режим сохраняет вашу текущую серию (Streak), рекорд и MMR-рейтинг в Redis и PostgreSQL.',
     profileTitle: 'Профиль игрока',
-    profileSubtitle: 'Настройте аватар, никнейм, био и витрину любимых аниме и персонажей.',
+    profileSubtitle: 'Настройте аватар, никнейм, био и витрину коллекционных карт.',
     avatarUploadBtn: 'Загрузить файл',
     avatarUrlBtn: 'URL картинки',
     avatarUrlPlaceholder: 'Вставьте прямую ссылку https://...',
@@ -1857,8 +2124,8 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     privacyPublicProfileDesc: 'Разрешить другим игрокам просматривать вашу страницу профиля',
     privacyShowStatsLabel: 'Показывать игровую статистику',
     privacyShowStatsDesc: 'Отображать ваш рейтинг, серии, количество игр и процент побед',
-    privacyShowFavoritesLabel: 'Показывать любимые аниме и персонажей',
-    privacyShowFavoritesDesc: 'Отображать ваши витрины любимых тайтлов и персонажей',
+    privacyShowFavoritesLabel: 'Показывать витрину карт',
+    privacyShowFavoritesDesc: 'Отображать закреплённые коллекционные карты в вашем публичном профиле',
     settingsSavedToast: 'Настройки сохранены!',
     navPlayTogether: 'Играть вместе',
     navFriends: 'Друзья',
@@ -2299,6 +2566,95 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     landingFeature6Title: 'Угадай по комментариям',
     landingFeature6Desc:
       '4 реальных отзыва от жёсткого хейта до восторга с закрашенными спойлерами и 5-й этап без цензуры.',
+    navInventory: 'Инвентарь',
+    navShortInventory: 'Карты',
+    packTierCommon: 'Обычный',
+    packTierSilver: 'Серебряный',
+    packTierGold: 'Золотой',
+    packTierDiamond: 'Алмазный',
+    packTierJade: 'Нефритовый',
+    packTypeAnime: 'Аниме',
+    packTypeCharacter: 'Персонажи',
+    cardTypeAnime: 'Аниме',
+    cardTypeCharacter: 'Персонаж',
+    packUnitLabel: 'Пак',
+    packCardsCountLabel: '3 карты',
+    packJadeGuaranteeTag: 'Гарантия SSS',
+    rarityLabelSSS: 'SSS • Императорская',
+    rarityLabelSS: 'SS • Платиновая',
+    rarityLabelS: 'S • Золотая',
+    rarityLabelA: 'A • Багряная',
+    rarityLabelB: 'B • Кобальтовая',
+    rarityLabelC: 'C • Бронзовая',
+    rarityLabelD: 'D • Стальная',
+    rarityLabelE: 'E • Графитовая',
+    invKicker: 'АРХИВ // ХРАНИЛИЩЕ КАРТ',
+    invTitle: 'Инвентарь',
+    invSubtitle: 'Открывайте полученные бустер-паки и просматривайте свою коллекцию карт.',
+    invTabPacks: 'Паки',
+    invTabCards: 'Карты',
+    invTotalPacksLabel: 'Закрытых паков',
+    invUniqueCardsLabel: 'Уникальных карт',
+    invOpenPackBtn: 'Открыть пак',
+    invOpeningPackBtn: 'Открытие...',
+    invPacksEmptyTitle: 'Нет закрытых паков',
+    invPacksEmptyDesc:
+      'Побеждайте в раундах любого режима (Тексты, Фото-досье, Опенинги, Комментарии или Онлайн), чтобы получать коллекционные паки.',
+    invFilterAll: 'Все',
+    invFilterTypeLabel: 'Тип',
+    invFilterRarityLabel: 'Редкость',
+    invSortLabel: 'Сортировка',
+    invSortRarity: 'По редкости',
+    invSortCount: 'По количеству',
+    invSortNewest: 'Сначала новые',
+    invSearchPlaceholder: 'Поиск среди ваших открытых карт...',
+    invSearchClearAria: 'Очистить поиск',
+    invCardsEmptyTitle: 'Коллекция пока пуста',
+    invCardsEmptyDesc: 'Откройте свой первый пак во вкладке «Паки», чтобы получить карты.',
+    invCardsEmptyFilteredTitle: 'Карты не найдены',
+    invCardsEmptyFilteredDesc: 'Попробуйте изменить фильтры или поисковый запрос.',
+    invResetFiltersBtn: 'Сбросить фильтры',
+    invPagePrev: 'Назад',
+    invPageNext: 'Далее',
+    invPaginationLabel: 'Страница',
+    invErrLoadPacks: 'Не удалось загрузить ваши паки.',
+    invErrLoadCards: 'Не удалось загрузить коллекцию карт.',
+    invErrOpenPack: 'Не удалось открыть пак. Попробуйте ещё раз.',
+    invRetryBtn: 'Повторить',
+    packModalKicker: 'РАСПАКОВКА // 3 КАРТЫ',
+    packModalTapHint: 'Нажмите на каждую карту, чтобы перевернуть и открыть её',
+    packModalOpeningStatus: 'Снимаем печать пака...',
+    packModalCardBackAria: 'Перевернуть карту',
+    packModalNewBadge: 'НОВАЯ',
+    packModalRevealAllBtn: 'Открыть все',
+    packModalOpenAnotherBtn: 'Открыть ещё один',
+    packModalRemainingLabel: 'Осталось:',
+    packModalAllRevealedLabel: 'Все 3 карты сохранены в ваш инвентарь',
+    packDropPrefix: 'Выпал:',
+    packDropGoInventoryBtn: 'В инвентарь',
+    packDropDismissAria: 'Закрыть уведомление о дропе',
+    showcaseSectionTitle: 'Витрина карт',
+    showcaseSectionSubtitle: 'До 6 открытых карт из вашего инвентаря в публичном профиле',
+    showcaseEditBtn: 'Редактировать витрину',
+    showcaseEmptyOwn: 'Витрина пуста. Закрепите до 6 открытых карт из вашей коллекции.',
+    showcaseEmptyPublic: 'Игрок ещё не закрепил карты на витрине.',
+    showcaseHiddenNotice: 'Витрина карт скрыта настройками приватности.',
+    showcaseSlotLabel: 'Слот',
+    showcaseSlotEmptyLabel: 'Пустой слот',
+    showcaseEditorKicker: 'ПРОФИЛЬ // ВИТРИНА КАРТ',
+    showcaseEditorTitle: 'Редактировать витрину',
+    showcaseEditorSubtitle: 'Выберите слот и назначьте любую открытую карту из вашего инвентаря (до 6).',
+    showcaseEditorSlotsLabel: 'Слоты витрины (01–06)',
+    showcaseEditorClearSlotAria: 'Очистить слот',
+    showcaseEditorClearAllBtn: 'Очистить всё',
+    showcaseEditorSaveBtn: 'Сохранить витрину',
+    showcaseEditorSavingBtn: 'Сохранение...',
+    showcaseEditorSavedToast: 'Витрина карт обновлена!',
+    showcaseEditorErrSave: 'Не удалось сохранить витрину карт.',
+    showcaseEditorPinnedTag: 'Слот',
+    showcaseEditorSlotSelectedHint: 'Назначение в слот',
+    showcaseEditorNoOwnedCards: 'У вас ещё нет открытых карт. Откройте паки в Инвентаре.',
+    showcaseGoToInventoryBtn: 'Перейти в инвентарь',
   },
 };
 

@@ -26,8 +26,10 @@ import {
   CommentStageFeed,
 } from '../components/CommentStageFeed';
 import { useAuth } from '../context/AuthContext';
+import { useInventory } from '../context/InventoryContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useGlobalTypeToSearch } from '../hooks/useGlobalTypeToSearch';
+import type { DroppedPack } from '../utils/cards';
 import type {
   ForfeitedRoundPenalty,
   RevealedAnimeAnswer,
@@ -57,6 +59,7 @@ export interface CommentGameResponse {
   ratingDelta?: number;
   newRating?: number;
   forfeitedPrevious?: ForfeitedRoundPenalty;
+  droppedPack?: DroppedPack | null;
   userStats: UserGameStats;
   answer: RevealedAnimeAnswer | null;
 }
@@ -105,6 +108,7 @@ export function CommentGamePage({
   onStatsUpdate,
 }: CommentGamePageProps) {
   const { refreshProfile } = useAuth();
+  const { notifyPackDrop } = useInventory();
   const { lang, t } = useLanguage();
 
   const [gameState, setGameState] = useState<CommentGameResponse | null>(null);
@@ -306,6 +310,9 @@ export function CommentGamePage({
       );
       setGameState(response.data);
       syncUserStats(response.data);
+      if (response.data.droppedPack) {
+        notifyPackDrop(response.data.droppedPack);
+      }
     } catch (err: unknown) {
       setErrorCode(classifyCommentError(err, 'guess'));
     } finally {

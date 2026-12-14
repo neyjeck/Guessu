@@ -27,8 +27,10 @@ import {
   OpeningAudioTierSpec,
 } from '../components/OpeningAudioDeck';
 import { useAuth } from '../context/AuthContext';
+import { useInventory } from '../context/InventoryContext';
 import { AppLanguage, useLanguage } from '../context/LanguageContext';
 import { useGlobalTypeToSearch } from '../hooks/useGlobalTypeToSearch';
+import type { DroppedPack } from '../utils/cards';
 import { formatRatingDelta } from '../utils/rating';
 import {
   ForfeitedRoundPenalty,
@@ -67,6 +69,7 @@ export interface OpeningGameResponse {
   ratingDelta?: number;
   newRating?: number;
   forfeitedPrevious?: ForfeitedRoundPenalty;
+  droppedPack?: DroppedPack | null;
   userStats: UserGameStats;
   answer: RevealedAnimeAnswer | null;
   openingMeta: OpeningMetadata | null;
@@ -133,6 +136,7 @@ export function OpeningGamePage({
   onStatsUpdate,
 }: OpeningGamePageProps) {
   const { refreshProfile } = useAuth();
+  const { notifyPackDrop } = useInventory();
   const { lang, t } = useLanguage();
 
   const [gameState, setGameState] = useState<OpeningGameResponse | null>(null);
@@ -322,6 +326,9 @@ export function OpeningGamePage({
       );
       setGameState(response.data);
       syncUserStats(response.data);
+      if (response.data.droppedPack) {
+        notifyPackDrop(response.data.droppedPack);
+      }
     } catch (err: unknown) {
       setErrorCode(classifyOpeningError(err, 'guess'));
     } finally {

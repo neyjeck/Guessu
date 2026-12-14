@@ -23,8 +23,10 @@ import {
   AnimeSearchResultItem,
 } from '../components/AnimeAutocompleteInput';
 import { useAuth } from '../context/AuthContext';
+import { useInventory } from '../context/InventoryContext';
 import { AppLanguage, useLanguage } from '../context/LanguageContext';
 import { useGlobalTypeToSearch } from '../hooks/useGlobalTypeToSearch';
+import type { DroppedPack } from '../utils/cards';
 import { formatRatingDelta } from '../utils/rating';
 
 export type ClueDifficulty = 'HARD' | 'MEDIUM' | 'EASY';
@@ -82,6 +84,7 @@ export interface SoloGameResponse {
   ratingDelta?: number;
   newRating?: number;
   forfeitedPrevious?: ForfeitedRoundPenalty;
+  droppedPack?: DroppedPack | null;
   userStats: UserGameStats;
   answer: RevealedAnimeAnswer | null;
 }
@@ -128,6 +131,7 @@ export function SoloGameTest({
   onStatsUpdate,
 }: SoloGameTestProps) {
   const { refreshProfile } = useAuth();
+  const { notifyPackDrop } = useInventory();
   const { lang, t } = useLanguage();
 
   const [gameState, setGameState] = useState<SoloGameResponse | null>(null);
@@ -439,6 +443,9 @@ export function SoloGameTest({
       const data = response.data;
       setGameState(data);
       syncUserStats(data);
+      if (data.droppedPack) {
+        notifyPackDrop(data.droppedPack);
+      }
 
       const latestGuess = data.guesses[data.guesses.length - 1];
       const wasCorrect = latestGuess?.isCorrect === true || data.status === 'WON';
@@ -495,6 +502,9 @@ export function SoloGameTest({
       const data = response.data;
       setGameState(data);
       syncUserStats(data);
+      if (data.droppedPack) {
+        notifyPackDrop(data.droppedPack);
+      }
 
       const newlyUnlocked = data.unlockedClues.filter(
         (c) => c.step > prevUnlockedStep,
