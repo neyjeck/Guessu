@@ -9,6 +9,7 @@ import {
   LogOut,
   MessageSquareQuote,
   MessageSquareText,
+  Package,
   Radio,
   Settings,
   Trophy,
@@ -38,6 +39,7 @@ interface NavbarProps {
   displayRating: number;
   friendsMenuOpen: boolean;
   incomingRequestCount: number;
+  totalPacks: number;
   lobbyCode: string | null;
   onOverlayOpenChange?: (isOpen: boolean) => void;
 }
@@ -63,6 +65,7 @@ export function Navbar({
   displayRating,
   friendsMenuOpen,
   incomingRequestCount,
+  totalPacks,
   lobbyCode,
   onOverlayOpenChange,
 }: NavbarProps) {
@@ -176,6 +179,14 @@ export function Navbar({
       return {
         icon: Trophy,
         label: t.navLeaderboard,
+        badge: undefined as string | undefined,
+        isLive: false,
+      };
+    }
+    if (activeSection === 'inventory') {
+      return {
+        icon: Package,
+        label: t.navInventory,
         badge: undefined as string | undefined,
         isLive: false,
       };
@@ -301,6 +312,23 @@ export function Navbar({
                 <Trophy size={14} strokeWidth={1.75} aria-hidden="true" />
                 <span>{t.navLeaderboard}</span>
               </button>
+
+              <button
+                type="button"
+                className={`editorial-nav-link ${activeSection === 'inventory' ? 'active' : ''}`}
+                onClick={() => handleSelectNav('inventory')}
+              >
+                <Package size={14} strokeWidth={1.75} aria-hidden="true" />
+                <span>{t.navInventory}</span>
+                {totalPacks > 0 && (
+                  <span
+                    className="editorial-nav-dot"
+                    aria-label={`${totalPacks} ${t.invTotalPacksLabel}`}
+                  >
+                    {totalPacks > 99 ? '99+' : totalPacks}
+                  </span>
+                )}
+              </button>
             </div>
           </nav>
         )}
@@ -362,6 +390,12 @@ export function Navbar({
                   <span className="cm-lang-pill xs font-mono">
                     {mobilePill.badge}
                   </span>
+                )}
+                {totalPacks > 0 && (
+                  <span
+                    className="mobile-pack-dot"
+                    aria-label={`${totalPacks} ${t.invTotalPacksLabel}`}
+                  />
                 )}
                 <ChevronDown
                   size={12}
@@ -539,6 +573,33 @@ export function Navbar({
 
                         <button
                           type="button"
+                          className={`mobile-nav-sheet-item ${activeSection === 'inventory' ? 'active' : ''}`}
+                          onClick={() => handleSelectNav('inventory')}
+                        >
+                          <Package size={15} strokeWidth={1.75} aria-hidden="true" />
+                          <span className="header-dropdown-item-label">
+                            {t.navInventory}
+                          </span>
+                          {totalPacks > 0 && (
+                            <span
+                              className="editorial-nav-dot"
+                              aria-label={`${totalPacks} ${t.invTotalPacksLabel}`}
+                            >
+                              {totalPacks > 99 ? '99+' : totalPacks}
+                            </span>
+                          )}
+                          {activeSection === 'inventory' && (
+                            <Check
+                              size={14}
+                              strokeWidth={2.2}
+                              className="header-dropdown-check"
+                              aria-hidden="true"
+                            />
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
                           className={`mobile-nav-sheet-item ${friendsMenuOpen ? 'active' : ''}`}
                           onClick={handleSelectFriends}
                         >
@@ -597,6 +658,23 @@ export function Navbar({
               >
                 <Trophy size={14} strokeWidth={1.75} aria-hidden="true" />
                 <span>{t.navLeaderboard}</span>
+              </button>
+
+              <button
+                type="button"
+                className={`editorial-nav-link ${activeSection === 'inventory' ? 'active' : ''}`}
+                onClick={() => handleSelectNav('inventory')}
+              >
+                <Package size={14} strokeWidth={1.75} aria-hidden="true" />
+                <span>{t.navInventory}</span>
+                {totalPacks > 0 && (
+                  <span
+                    className="editorial-nav-dot"
+                    aria-label={`${totalPacks} ${t.invTotalPacksLabel}`}
+                  >
+                    {totalPacks > 99 ? '99+' : totalPacks}
+                  </span>
+                )}
               </button>
             </div>
           </div>

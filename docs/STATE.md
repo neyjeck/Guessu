@@ -73,9 +73,11 @@ tags:
   - Built `CardsModule` (`CardsPoolService` with cursor-hydrated Redis ID sets `cards:pool:{type}:{rarity}` + downward rarity fallback via `SRANDMEMBER`, `PackDropService` with `SET pack_drop:{roundKey}:{userId} 1 EX 3600 NX` + mutually-exclusive `0..999` drop roll + 50/50 pack type roll, and `InventoryController`/`InventoryService` for `GET /api/inventory/packs`, paginated `GET /api/inventory/cards`, and atomic transactional `POST /api/inventory/packs/open` with exact basis-point odds & JADE slot-3 guaranteed `SSS`).
   - Integrated `PackDropService.rollAndAward` across all solo modes (Text Clues, Image, Openings, Comments) and Online Multiplayer (`lobby:guess-result`, ack, `winner.droppedPack`) with safe guest skipping.
   - Disabled legacy arbitrary `favoriteAnime`/`favoriteCharacters` pinning, added `PUT /api/profile/showcase` with strict owned `count > 0` transactional validation (max 6 slots `1..6`), and exposed `showcaseCards` (`slot ASC`) on own & public user profiles.
+- [x] Collectible Cards & Packs — Part 3: Frontend Collectible Cards, Packs, Inventory, Flip Opening, Drop Toast, Showcase & i18n (`feat/cards-packs-system`):
+  - Built Tokyo Editorial / Archival Dossier `CollectibleCard` (`2:3`, 8 escalating rarity finishes `E..SSS` topped by Imperial Jade + Warm Gold trim), `PackVisual` (5 tiers × `ANIME`/`CHARACTER`, GPU-only `transform`/`opacity` sheen), `PackOpeningModal` (anti-abuse atomic open, `~350ms` split transition, 3D `rotateY(180deg)` flip with `SSS` jade edge hint), and non-intrusive `PackDropToast` wired across all 4 Solo modes + Online Multiplayer via `InventoryContext`.
+  - Built `InventoryPage` (`/inventory`, Packs + Cards sub-tabs with type/rarity/sort/debounced search & pagination) + Inventory navbar/mobile tab with vermilion pack counter badge, replaced legacy profile favorites with owned 6-slot Card Showcase + `ShowcaseEditorModal` (`PUT /api/profile/showcase`) in `ProfilePage` & `UserProfileModal`, and localized 100% of UI & card strings across `UA · EN · RU`.
 
 ## Tasks In Progress
-- [ ] Collectible Cards & Packs — Part 3: Frontend Pack Opening, Collection Inventory & Profile Showcase UI (`feat/cards-packs-system`).
 - [ ] Production deployment (`docs/DEPLOY.md`) and release cut (`dev` -> `main` upon user approval).
 
 ## Known Issues / Tech Debt

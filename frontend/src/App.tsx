@@ -10,11 +10,14 @@ import {
   PlayTogetherModal,
 } from './components/PlayTogetherModal';
 import { UserProfileModal } from './components/UserProfileModal';
+import { PackDropToast } from './components/cards/PackDropToast';
 import { useAuth } from './context/AuthContext';
+import { useInventory } from './context/InventoryContext';
 import { useLanguage } from './context/LanguageContext';
 import { useMultiplayer } from './context/MultiplayerContext';
 import { CommentGamePage } from './pages/CommentGamePage';
 import { ImageGameTest } from './pages/ImageGameTest';
+import { InventoryPage } from './pages/InventoryPage';
 import { LandingPage } from './pages/LandingPage';
 import { LeaderboardPage } from './pages/LeaderboardPage';
 import { OpeningGamePage } from './pages/OpeningGamePage';
@@ -29,6 +32,7 @@ export type NavSection =
   | 'comment-game'
   | 'multiplayer'
   | 'leaderboard'
+  | 'inventory'
   | 'profile'
   | 'settings';
 
@@ -36,6 +40,7 @@ type GuestView = 'landing' | 'auth';
 
 export function App() {
   const { user, isLoading, authError, clearAuthError, logout } = useAuth();
+  const { totalPacks } = useInventory();
   const { t } = useLanguage();
   const {
     lobby,
@@ -48,7 +53,15 @@ export function App() {
     acceptInvite,
   } = useMultiplayer();
 
-  const [activeSection, setActiveSection] = useState<NavSection>('play');
+  const [activeSection, setActiveSection] = useState<NavSection>(() => {
+    if (
+      typeof window !== 'undefined' &&
+      /^\/inventory\/?$/i.test(window.location.pathname)
+    ) {
+      return 'inventory';
+    }
+    return 'play';
+  });
   const [guestView, setGuestView] = useState<GuestView>('landing');
   const [guestAuthTab, setGuestAuthTab] = useState<AuthTab>('login');
   const [liveStats, setLiveStats] = useState<UserGameStats | null>(null);
@@ -66,6 +79,33 @@ export function App() {
 
   const handleNavOverlayChange = useCallback((isOpen: boolean) => {
     setNavOverlayOpen(isOpen);
+  }, []);
+
+  // Keep `/inventory` URL cleanly synchronized with activeSection & browser Back/Forward
+  const selectSection = useCallback((next: NavSection) => {
+    setActiveSection(next);
+    if (typeof window !== 'undefined') {
+      const isInventoryPath = /^\/inventory\/?$/i.test(
+        window.location.pathname,
+      );
+      if (next === 'inventory' && !isInventoryPath) {
+        window.history.pushState({}, '', '/inventory');
+      } else if (next !== 'inventory' && isInventoryPath) {
+        window.history.pushState({}, '', '/');
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      if (/^\/inventory\/?$/i.test(window.location.pathname)) {
+        setActiveSection('inventory');
+      } else {
+        setActiveSection((prev) => (prev === 'inventory' ? 'play' : prev));
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
   useEffect(() => {
@@ -173,10 +213,10 @@ export function App() {
     <div className="app-root">
       <Navbar
         activeSection={activeSection}
-        onSelectSection={setActiveSection}
+        onSelectSection={selectSection}
         onBrandClick={() => {
           if (user) {
-            setActiveSection('play');
+            selectSection('play');
           } else {
             returnToLanding();
           }
@@ -189,6 +229,7 @@ export function App() {
         displayRating={displayRating}
         friendsMenuOpen={friendsMenuOpen}
         incomingRequestCount={incomingRequestCount}
+        totalPacks={totalPacks}
         lobbyCode={lobby?.code ?? null}
         onOverlayOpenChange={handleNavOverlayChange}
       />
@@ -275,12 +316,14 @@ export function App() {
                 />
               )}
 
+              {activeSection === 'inventory' && <InventoryPage />}
+
               {activeSection === 'multiplayer' &&
                 lobby &&
                 (lobby.status === 'WAITING' ? (
                   <MultiplayerLobby
                     onViewProfile={(id) => setViewingProfileUserId(id)}
-                    onLeftLobby={() => setActiveSection('play')}
+                    onLeftLobby={() => selectSection('play')}
                   />
                 ) : (
                   <MultiplayerGame
@@ -288,13 +331,14 @@ export function App() {
                       activeSection === 'multiplayer' && !hasBlockingModal
                     }
                     onViewProfile={(id) => setViewingProfileUserId(id)}
-                    onLeftLobby={() => setActiveSection('play')}
+                    onLeftLobby={() => selectSection('play')}
                   />
                 ))}
 
               {activeSection === 'profile' && (
                 <ProfilePage
-                  onOpenSettings={() => setActiveSection('settings')}
+                  onOpenSettings={() => selectSection('settings')}
+                  onOpenInventory={() => selectSection('inventory')}
                   onLogout={() => void handleLogout()}
                 />
               )}
@@ -397,6 +441,14 @@ export function App() {
             </button>
           </div>
         </div>
+      )}
+
+      {/* Non-Intrusive Pack Drop Toast */}
+      {user && (
+        <PackDropToast
+          onNavigateInventory={() => selectSection('inventory')}
+          offsetAboveInvite={Boolean(pendingInvite)}
+        />
       )}
 
       {user && (
