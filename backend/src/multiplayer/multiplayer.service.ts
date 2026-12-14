@@ -19,6 +19,8 @@ import {
 import { AnimeEnrichmentService } from '../anime/anime-enrichment.service';
 import { hasExplicitSequelIndicator } from '../anime/anime-franchise.util';
 import { AnimeService } from '../anime/anime.service';
+import type { DroppedPack } from '../cards/cards.constants';
+import { PackDropService } from '../cards/pack-drop.service';
 import { serializeCommentsForClient } from '../comment-game/comment-redaction.util';
 import { CommentGameService } from '../comment-game/comment-game.service';
 import {
@@ -115,6 +117,7 @@ export class MultiplayerService implements OnModuleDestroy {
     private readonly ratingService: RatingService,
     @Optional() private readonly openingGameService?: OpeningGameService,
     @Optional() private readonly commentGameService?: CommentGameService,
+    @Optional() private readonly packDropService?: PackDropService,
   ) {}
 
   setServer(server: Server): void {
@@ -1076,6 +1079,7 @@ export class MultiplayerService implements OnModuleDestroy {
         winner: MultiplayerRoundWinner;
         targetAnime: RevealedAnimeAnswer;
         answer: RevealedAnimeAnswer;
+        droppedPack?: DroppedPack | null;
       }
     | { correct: false; animeId: string; title: string; cooldownMs?: number }
   > {
@@ -1171,12 +1175,18 @@ export class MultiplayerService implements OnModuleDestroy {
       player.roundsWon += 1;
       player.score += pointsAwarded;
 
+      const roundKey = `mp:${lobby.code}:${rs.roundToken}`;
+      const droppedPack = this.packDropService
+        ? await this.packDropService.rollAndAward(player.userId, roundKey)
+        : null;
+
       const winner: MultiplayerRoundWinner = {
         userId: player.userId,
         nickname: player.nickname,
         avatarUrl: player.avatarUrl,
         guessedAtStep: rs.currentStep,
         pointsAwarded,
+        droppedPack,
       };
 
       const solvedSet = new Set(rs.solvedUserIds ?? []);
@@ -1191,6 +1201,7 @@ export class MultiplayerService implements OnModuleDestroy {
         winner,
         targetAnime,
         answer: targetAnime,
+        droppedPack,
       };
     });
   }

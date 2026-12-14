@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { FriendshipStatus, Prisma, User } from '@prisma/client';
+import { MAX_SHOWCASE_SLOTS } from '../cards/cards.constants';
 import {
   getRatingTier,
   RatingService,
@@ -14,10 +15,8 @@ import {
 import { PresenceService } from '../presence/presence.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
-import {
-  FavoriteAnimeItem,
-  FavoriteCharacterItem,
-} from './entities/user-response.entity';
+import { UpdateShowcaseDto } from './dto/update-showcase.dto';
+import { ProfileShowcaseCardItem } from './entities/user-response.entity';
 
 export type ProfileFriendshipStatus =
   | 'SELF'
@@ -25,16 +24,6 @@ export type ProfileFriendshipStatus =
   | 'PENDING_OUTGOING'
   | 'PENDING_INCOMING'
   | 'ACCEPTED';
-
-export interface EnrichedFavoriteAnimeItem {
-  id: string;
-  title: string;
-  titleUk: string | null;
-  titleEn: string | null;
-  titleRu: string | null;
-  titleRomaji: string | null;
-  coverUrl: string | null;
-}
 
 export interface UserPublicProfileView {
   id: string;
@@ -61,9 +50,38 @@ export interface UserPublicProfileView {
     gamesPlayed: number;
     gamesWon: number;
   } | null;
-  favoriteAnime: EnrichedFavoriteAnimeItem[];
-  favoriteCharacters: FavoriteCharacterItem[];
+  favoriteAnime: never[];
+  favoriteCharacters: never[];
+  showcaseCards: ProfileShowcaseCardItem[];
 }
+
+const SHOWCASE_CARD_SELECT = {
+  slot: true,
+  userCardId: true,
+  userCard: {
+    select: {
+      count: true,
+      obtainedAt: true,
+      card: {
+        select: {
+          id: true,
+          type: true,
+          rarity: true,
+          externalId: true,
+          animeId: true,
+          nameEn: true,
+          nameRu: true,
+          nameUk: true,
+          animeNameEn: true,
+          animeNameRu: true,
+          animeNameUk: true,
+          imageUrl: true,
+          popularity: true,
+        },
+      },
+    },
+  },
+} as const;
 
 const SAFE_ME_SELECT = {
   id: true,
@@ -133,13 +151,144 @@ export class UsersService {
     if (!user) {
       throw new NotFoundException(`User with ID "${id}" not found`);
     }
-    const rank = await this.ratingService.getGlobalRankForRating(user.rating);
+    const [rank, showcaseCards] = await Promise.all([
+      this.ratingService.getGlobalRankForRating(user.rating),
+      this.getProfileShowcaseCards(id),
+    ]);
     const tier = getRatingTier(user.rating);
     return {
       ...user,
+      favoriteAnime: [],
+      favoriteCharacters: [],
+      showcaseCards,
       rank,
       tier,
     };
+  }
+
+  async getProfileShowcaseCards(
+    userId: string,
+  ): Promise<ProfileShowcaseCardItem[]> {
+    const rows = await this.prisma.userProfileCard.findMany({
+      where: {
+        userId,
+        userCard: {
+          userId,
+          count: { gt: 0 },
+        },
+      },
+      orderBy: { slot: 'asc' },
+      select: SHOWCASE_CARD_SELECT,
+    });
+
+    return rows.map((row) => ({
+      slot: row.slot,
+      userCardId: row.userCardId,
+      count: row.userCard.count,
+      obtainedAt: row.userCard.obtainedAt,
+      card: row.userCard.card,
+    }));
+  }
+
+  /**
+   * Atomically replaces the authenticated user's profile showcase slots (max 6, slots 1..6).
+   * Strictly verifies that every `userCardId` belongs to `userId` and has `count > 0`.
+   */
+  async updateProfileShowcase(
+    userId: string,
+    dto: UpdateShowcaseDto,
+  ): Promise<ProfileShowcaseCardItem[]> {
+    const slots = dto.slots ?? [];
+    if (slots.length > MAX_SHOWCASE_SLOTS) {
+      throw new BadRequestException(
+        `You can showcase at most ${MAX_SHOWCASE_SLOTS} cards.`,
+      );
+    }
+
+    const seenSlots = new Set<number>();
+    const seenUserCardIds = new Set<number>();
+
+    for (const entry of slots) {
+      if (
+        !Number.isInteger(entry.slot) ||
+        entry.slot < 1 ||
+        entry.slot > MAX_SHOWCASE_SLOTS
+      ) {
+        throw new BadRequestException(
+          `Showcase slot must be an integer between 1 and ${MAX_SHOWCASE_SLOTS}.`,
+        );
+      }
+      if (!Number.isInteger(entry.userCardId) || entry.userCardId < 1) {
+        throw new BadRequestException('Invalid userCardId in showcase slots.');
+      }
+      if (seenSlots.has(entry.slot)) {
+        throw new BadRequestException(
+          `Duplicate showcase slot ${entry.slot} is not allowed.`,
+        );
+      }
+      if (seenUserCardIds.has(entry.userCardId)) {
+        throw new BadRequestException(
+          'The same owned card cannot be assigned to multiple showcase slots.',
+        );
+      }
+      seenSlots.add(entry.slot);
+      seenUserCardIds.add(entry.userCardId);
+    }
+
+    const requestedUserCardIds = Array.from(seenUserCardIds);
+
+    return this.prisma.$transaction(async (tx) => {
+      if (requestedUserCardIds.length > 0) {
+        const ownedCards = await tx.userCard.findMany({
+          where: {
+            id: { in: requestedUserCardIds },
+            userId,
+            count: { gt: 0 },
+          },
+          select: { id: true },
+        });
+
+        if (ownedCards.length !== requestedUserCardIds.length) {
+          throw new ForbiddenException(
+            'You can only showcase cards that you currently own.',
+          );
+        }
+      }
+
+      await tx.userProfileCard.deleteMany({
+        where: { userId },
+      });
+
+      if (slots.length > 0) {
+        await tx.userProfileCard.createMany({
+          data: slots.map((entry) => ({
+            userId,
+            slot: entry.slot,
+            userCardId: entry.userCardId,
+          })),
+        });
+      }
+
+      const updatedRows = await tx.userProfileCard.findMany({
+        where: {
+          userId,
+          userCard: {
+            userId,
+            count: { gt: 0 },
+          },
+        },
+        orderBy: { slot: 'asc' },
+        select: SHOWCASE_CARD_SELECT,
+      });
+
+      return updatedRows.map((row) => ({
+        slot: row.slot,
+        userCardId: row.userCardId,
+        count: row.userCard.count,
+        obtainedAt: row.userCard.obtainedAt,
+        card: row.userCard.card,
+      }));
+    });
   }
 
   async findPublicProfileById(id: string, requesterId?: string) {
@@ -151,12 +300,22 @@ export class UsersService {
       throw new NotFoundException(`User with ID "${id}" not found`);
     }
     if (requesterId && requesterId === user.id) {
-      return user;
+      const showcaseCards = await this.getProfileShowcaseCards(user.id);
+      return {
+        ...user,
+        favoriteAnime: [],
+        favoriteCharacters: [],
+        showcaseCards,
+      };
     }
 
     if (!user.isPublicProfile) {
       throw new ForbiddenException('This user profile is private.');
     }
+
+    const showcaseCards = user.showFavorites
+      ? await this.getProfileShowcaseCards(user.id)
+      : [];
 
     return {
       ...user,
@@ -165,8 +324,9 @@ export class UsersService {
       maxStreak: user.showStats ? user.maxStreak : 0,
       gamesPlayed: user.showStats ? user.gamesPlayed : 0,
       gamesWon: user.showStats ? user.gamesWon : 0,
-      favoriteAnime: user.showFavorites ? user.favoriteAnime : [],
-      favoriteCharacters: user.showFavorites ? user.favoriteCharacters : [],
+      favoriteAnime: [],
+      favoriteCharacters: [],
+      showcaseCards,
     };
   }
 
@@ -235,55 +395,16 @@ export class UsersService {
         stats: null,
         favoriteAnime: [],
         favoriteCharacters: [],
+        showcaseCards: [],
       };
     }
 
     const canViewStats = isSelf || isFriend || user.showStats;
     const canViewFavorites = isSelf || isFriend || user.showFavorites;
 
-    const rawFavAnime = Array.isArray(user.favoriteAnime)
-      ? (user.favoriteAnime as unknown as FavoriteAnimeItem[])
+    const showcaseCards = canViewFavorites
+      ? await this.getProfileShowcaseCards(user.id)
       : [];
-    const rawFavChars = Array.isArray(user.favoriteCharacters)
-      ? (user.favoriteCharacters as unknown as FavoriteCharacterItem[])
-      : [];
-
-    let enrichedFavoriteAnime: EnrichedFavoriteAnimeItem[] = [];
-    if (canViewFavorites && rawFavAnime.length > 0) {
-      const numericIds = rawFavAnime
-        .map((item) => Number.parseInt(String(item.id), 10))
-        .filter((n) => Number.isInteger(n) && n > 0);
-
-      const animeRows =
-        numericIds.length > 0
-          ? await this.prisma.anime.findMany({
-              where: { id: { in: numericIds } },
-              select: {
-                id: true,
-                titleUk: true,
-                titleEn: true,
-                titleRu: true,
-                titleRomaji: true,
-                coverUrl: true,
-              },
-            })
-          : [];
-
-      const animeMap = new Map(animeRows.map((row) => [String(row.id), row]));
-
-      enrichedFavoriteAnime = rawFavAnime.map((item) => {
-        const dbRow = animeMap.get(String(item.id));
-        return {
-          id: String(item.id),
-          title: item.title,
-          titleUk: dbRow?.titleUk ?? null,
-          titleEn: dbRow?.titleEn ?? null,
-          titleRu: dbRow?.titleRu ?? null,
-          titleRomaji: dbRow?.titleRomaji ?? null,
-          coverUrl: dbRow?.coverUrl ?? item.coverUrl ?? null,
-        };
-      });
-    }
 
     return {
       id: user.id,
@@ -312,8 +433,9 @@ export class UsersService {
             gamesWon: user.gamesWon,
           }
         : null,
-      favoriteAnime: canViewFavorites ? enrichedFavoriteAnime : [],
-      favoriteCharacters: canViewFavorites ? rawFavChars : [],
+      favoriteAnime: [],
+      favoriteCharacters: [],
+      showcaseCards,
     };
   }
 
@@ -386,48 +508,6 @@ export class UsersService {
       } else {
         data.avatarUrl = null;
       }
-    }
-
-    if (dto.favoriteAnime !== undefined) {
-      if (dto.favoriteAnime.length > 5) {
-        throw new BadRequestException(
-          'You can select at most 5 favorite anime.',
-        );
-      }
-      const dedupedAnime = dto.favoriteAnime
-        .filter(
-          (item, index, arr) =>
-            arr.findIndex((other) => other.id === item.id) === index,
-        )
-        .slice(0, 5)
-        .map((item) => ({
-          id: String(item.id),
-          title: item.title.trim(),
-          coverUrl: item.coverUrl.trim(),
-        }));
-      data.favoriteAnime = dedupedAnime as unknown as Prisma.InputJsonValue;
-    }
-
-    if (dto.favoriteCharacters !== undefined) {
-      if (dto.favoriteCharacters.length > 5) {
-        throw new BadRequestException(
-          'You can select at most 5 favorite characters.',
-        );
-      }
-      const dedupedChars = dto.favoriteCharacters
-        .filter(
-          (item, index, arr) =>
-            arr.findIndex((other) => other.id === item.id) === index,
-        )
-        .slice(0, 5)
-        .map((item) => ({
-          id: Number(item.id),
-          name: item.name.trim(),
-          imageUrl: item.imageUrl.trim(),
-          ...(item.animeTitle ? { animeTitle: item.animeTitle.trim() } : {}),
-        }));
-      data.favoriteCharacters =
-        dedupedChars as unknown as Prisma.InputJsonValue;
     }
 
     if (dto.theme !== undefined) {

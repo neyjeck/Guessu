@@ -3,6 +3,7 @@ import type { Server } from 'socket.io';
 import { AiClueService } from '../ai/ai-clue.service';
 import { AnimeEnrichmentService } from '../anime/anime-enrichment.service';
 import { AnimeService } from '../anime/anime.service';
+import { PackDropService } from '../cards/pack-drop.service';
 import { ImageSourceService } from '../image-game/image-source.service';
 import { RatingService } from '../leaderboard/rating.service';
 import { OpeningGameService } from '../opening-game/opening-game.service';
@@ -480,5 +481,81 @@ describe('MultiplayerService (unanimous skip votes, verdict payload, clueLang sy
     expect(roundEnded?.payload).toMatchObject({
       isUnredacted: true,
     });
+  });
+
+  it('awards droppedPack on multiplayer win and attaches it to submitGuess and winner payloads', async () => {
+    const mockPackDropService = {
+      rollAndAward: jest.fn().mockResolvedValue({
+        tier: 'GOLD',
+        packType: 'CHARACTER',
+      }),
+    } as unknown as PackDropService;
+
+    const serviceWithPacks = new MultiplayerService(
+      {
+        getClient: () => ({
+          get: jest.fn(async (key: string) => redisStore.get(key) ?? null),
+          set: jest.fn(async (key: string, val: string) => {
+            redisStore.set(key, val);
+            return 'OK';
+          }),
+          del: jest.fn(async (key: string) => {
+            redisStore.delete(key);
+            return 1;
+          }),
+        }),
+      } as unknown as RedisService,
+      animeService as unknown as AnimeService,
+      animeEnrichmentService as unknown as AnimeEnrichmentService,
+      aiClueService as unknown as AiClueService,
+      {} as unknown as ImageSourceService,
+      { emitToUser: jest.fn(), isOnline: jest.fn(() => false) } as unknown as PresenceService,
+      {} as unknown as RatingService,
+      openingGameService as unknown as OpeningGameService,
+      undefined,
+      mockPackDropService,
+    );
+
+    const localEvents: Array<{ event: string; payload: unknown }> = [];
+    serviceWithPacks.setServer({
+      to: jest.fn(() => ({
+        emit: jest.fn((event: string, payload: unknown) => {
+          localEvents.push({ event, payload });
+        }),
+      })),
+      in: jest.fn(() => ({ socketsLeave: jest.fn() })),
+    } as unknown as Server);
+
+    try {
+      const lobby = createPlayingLobby(2);
+      seedLobby(lobby);
+
+      const res = await serviceWithPacks.submitGuess('u1', '101', 'ROOM55');
+      expect(res.correct).toBe(true);
+      if (res.correct) {
+        expect(res.droppedPack).toEqual({
+          tier: 'GOLD',
+          packType: 'CHARACTER',
+        });
+        expect(res.winner.droppedPack).toEqual({
+          tier: 'GOLD',
+          packType: 'CHARACTER',
+        });
+      }
+
+      expect(mockPackDropService.rollAndAward).toHaveBeenCalledWith(
+        'u1',
+        'mp:ROOM55:tok-abc123',
+      );
+      const ended = localEvents.find((e) => e.event === 'lobby:round-ended');
+      expect(ended?.payload).toMatchObject({
+        winner: {
+          userId: 'u1',
+          droppedPack: { tier: 'GOLD', packType: 'CHARACTER' },
+        },
+      });
+    } finally {
+      serviceWithPacks.onModuleDestroy();
+    }
   });
 });
