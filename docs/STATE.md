@@ -12,10 +12,10 @@ tags:
 > **Note:** Keep this file strictly under 100 lines. Read at the start of every session and update upon task completion.
 
 ## Current Context
-- **Active Branch:** `staging` (merged `feat/comment-guessing-mode` on top of `fix/opening-polish-and-streaming`)
+- **Active Branch:** `feat/cards-packs-system` (branched from `staging`)
 - **Latest Release Branch:** `main` (initial scaffolding synced)
 - **CI Pipeline:** `.github/workflows/ci.yml` configured for `main`, `dev`, and `feat/**`
-- **Database Status:** Prisma migrations through `add_anime_comments` applied (`AnimeComment` multi-comment pool per `(rootAnilistId, stage)` + `GameMode.COMMENTS`, `AnimeOpening` with 664 active openings across 152 franchises, `User.rating` DESC index, `Friendship`, `AnimeImagePack` v2, 30,549-row catalog / 21,444 roots / 9,105 sequels, `pg_trgm` & GIN indexes).
+- **Database Status:** Prisma migrations through `add_cards_and_packs` applied (`Card`, `UserPack`, `UserCard`, `UserProfileCard` + `CardType`/`CardRarity`/`PackTier` enums; `AnimeComment` pool + `GameMode.COMMENTS`, `AnimeOpening` with 664 active openings across 152 franchises, `User.rating` DESC index, `Friendship`, `AnimeImagePack` v2, 30,549-row catalog / 21,444 roots / 9,105 sequels, `pg_trgm` & GIN indexes).
 
 ## Completed Milestones
 - [x] Repository architecture, Docker Compose (PostgreSQL 16 `pg_trgm` + Redis 7), and NestJS modular monolith scaffolded.
@@ -65,9 +65,13 @@ tags:
   - Added `AnimeComment` multi-comment pool table (`add_anime_comments` migration) + `GameMode.COMMENTS` and idempotent `npm run comments:sync` (`backend/scripts/sync-comments.ts`, local BBCode/Cyrillic/1–10 sentence pre-filter + single compact JSON-only LLM tagging call + exact TS span computation preserving profanity & formatting).
   - Built `CommentGameModule` (`/api/comment-game/*`, RAM-cached eligible franchise pools, O(1) franchise validation, uniform franchise + non-repeating seen-comment selection, 80-franchise Solo Redis+DB / 30-franchise Multiplayer anti-repetition, server-side redaction stripping until Stage 5, Solo MMR `+25/+20/+15/+10/+5/-10`) and integrated `'comments'` mode into `MultiplayerService` / lobbies.
   - Built `CommentStageFeed`, `AnimeVerdictCard` (fixing Verdict Card layout so localized + original title, cover, year, and points ALWAYS render on win & loss), `CommentGamePage`, Online Multiplayer Comment Mode view, Type-Anywhere keyboard support, responsive mobile sticky dock, and 100% `UA/EN/RU` UI localization with untranslated Russian comments + `RU` pill.
+- [x] Collectible Cards & Packs — Part 1: Database Schema & Local Card Sync (`feat/cards-packs-system`):
+  - Added `CardType`, `CardRarity` (`E..SSS`), and `PackTier` (`COMMON..JADE`) enums plus `Card`, `UserPack`, `UserCard`, and `UserProfileCard` models (`add_cards_and_packs` migration) with inverse `User` relations and composite unique/lookup indexes.
+  - Added idempotent local `npm run sync:cards` script (`backend/scripts/sync-cards.ts`) syncing rank-tiered `ANIME` cards from PostgreSQL and 3-factor balanced `CHARACTER` cards from AniList GraphQL batches (`id_in`, `429 Retry-After` + exponential backoff, hard `SUPPORTING` ceiling <= `A`), ready for SQL dump deployment to 1 GB RAM production.
 
 ## Tasks In Progress
-- [ ] Ready for production deployment (`docs/DEPLOY.md`) and release cut (`dev` -> `main` upon user approval).
+- [ ] Collectible Cards & Packs — Part 2+: Pack earning/opening backend API, collection & showcase endpoints, and frontend UI (`feat/cards-packs-system`).
+- [ ] Production deployment (`docs/DEPLOY.md`) and release cut (`dev` -> `main` upon user approval).
 
 ## Known Issues / Tech Debt
 - Ensure valid `GROQ_API_KEY` (and optional `GEMINI_API_KEY`) are set in `backend/.env` for live LLM clue generation.

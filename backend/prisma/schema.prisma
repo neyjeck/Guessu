@@ -31,6 +31,30 @@ enum FriendshipStatus {
   ACCEPTED
 }
 
+enum CardType {
+  ANIME
+  CHARACTER
+}
+
+enum CardRarity {
+  E
+  D
+  C
+  B
+  A
+  S
+  SS
+  SSS
+}
+
+enum PackTier {
+  COMMON
+  SILVER
+  GOLD
+  DIAMOND
+  JADE
+}
+
 model User {
   id                 String        @id @default(uuid())
   username           String        @unique
@@ -57,8 +81,11 @@ model User {
   createdAt              DateTime      @default(now())
   updatedAt              DateTime      @updatedAt
   gameSessions           GameSession[]
-  sentFriendRequests     Friendship[]  @relation("SentFriendRequests")
-  receivedFriendRequests Friendship[]  @relation("ReceivedFriendRequests")
+  sentFriendRequests     Friendship[]      @relation("SentFriendRequests")
+  receivedFriendRequests Friendship[]      @relation("ReceivedFriendRequests")
+  packs                  UserPack[]
+  cards                  UserCard[]
+  profileCards           UserProfileCard[]
 
   @@index([rating(sort: Desc)])
 }
@@ -174,4 +201,66 @@ model GameSession {
 
   @@index([userId])
   @@index([status])
+}
+
+model Card {
+  id          Int        @id @default(autoincrement())
+  type        CardType
+  rarity      CardRarity
+  externalId  Int
+  animeId     Int?
+  nameEn      String
+  nameRu      String?
+  nameUk      String?
+  animeNameEn String?
+  animeNameRu String?
+  animeNameUk String?
+  imageUrl    String
+  popularity  Int        @default(0)
+  userCards   UserCard[]
+
+  @@unique([type, externalId])
+  @@index([type, rarity])
+}
+
+model UserPack {
+  id        Int      @id @default(autoincrement())
+  userId    String
+  tier      PackTier
+  packType  CardType
+  quantity  Int      @default(0)
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, tier, packType])
+  @@index([userId])
+}
+
+model UserCard {
+  id         Int      @id @default(autoincrement())
+  userId     String
+  cardId     Int
+  count      Int      @default(1)
+  obtainedAt DateTime @default(now())
+
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  card      Card              @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  showcases UserProfileCard[]
+
+  @@unique([userId, cardId])
+  @@index([userId])
+}
+
+model UserProfileCard {
+  id         Int    @id @default(autoincrement())
+  userId     String
+  userCardId Int
+  slot       Int
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userCard UserCard @relation(fields: [userCardId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, slot])
+  @@unique([userId, userCardId])
 }
