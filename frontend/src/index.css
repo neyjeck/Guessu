@@ -12677,7 +12677,7 @@ button.cc-card {
 /* Top Bar: Rank Plate (Top-Left) + Stack/Slot/New Badges (Top-Right) */
 .cc-top-bar {
   position: relative;
-  z-index: 7;
+  z-index: 10;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -12686,20 +12686,23 @@ button.cc-card {
 }
 
 .cc-rank-badge {
+  position: relative;
+  z-index: 10;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 24px;
-  height: 21px;
-  padding: 0 0.36rem;
-  font-size: 0.68rem;
+  min-width: 26px;
+  height: 22px;
+  padding: 0 0.4rem;
+  font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.06em;
   line-height: 1;
   border-radius: 2px;
-  border: 1px solid #3f464e;
+  border: 1.5px solid #7c8590;
   background-color: rgba(14, 14, 13, 0.92);
-  color: #d6d3cd;
+  color: #f2efe9;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6));
   clip-path: polygon(0 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%);
 }
 
@@ -12759,13 +12762,16 @@ button.cc-card {
 /* Bottom Matte Archival Dossier Caption */
 .cc-caption {
   position: relative;
-  z-index: 7;
+  z-index: 8;
   margin-top: auto;
-  padding: 0.42rem 0.5rem 0.5rem;
-  background-color: rgba(14, 14, 13, 0.92);
+  flex-shrink: 0;
+  min-height: 4.65rem;
+  padding: 0.45rem 0.52rem 0.5rem;
+  background-color: rgba(14, 14, 13, 0.93);
   border-top: 1px solid rgba(255, 255, 255, 0.08);
   display: flex;
   flex-direction: column;
+  justify-content: flex-start;
   gap: 0.14rem;
 }
 
@@ -12800,6 +12806,7 @@ button.cc-card {
   color: #f2efe9;
   display: -webkit-box;
   -webkit-line-clamp: 2;
+  line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
   word-break: break-word;
@@ -12827,6 +12834,7 @@ button.cc-card {
 }
 
 .cc-card.cc-compact .cc-caption {
+  min-height: 4.2rem;
   padding: 0.34rem 0.4rem 0.4rem;
 }
 
@@ -12850,8 +12858,9 @@ button.cc-card {
   border-top-color: rgba(63, 70, 78, 0.65);
 }
 .cc-rank-e {
-  border-color: #3f464e;
-  color: #b4bac2;
+  background-color: rgba(14, 14, 13, 0.92);
+  border-color: #7c8590;
+  color: #e2e6eb;
 }
 
 /* D: Cold steel (#64748b), subtle inner hairline */
@@ -12865,8 +12874,9 @@ button.cc-card {
   border-top-color: rgba(100, 116, 139, 0.55);
 }
 .cc-rank-d {
-  border-color: #64748b;
-  color: #cbd5e1;
+  background-color: rgba(14, 14, 13, 0.92);
+  border-color: #8296b0;
+  color: #e2ecf8;
 }
 
 /* C: Muted bronze (#a67c52), chamfered inner corner ticks */
@@ -12891,8 +12901,9 @@ button.cc-card {
   border-top-color: rgba(166, 124, 82, 0.58);
 }
 .cc-rank-c {
-  border-color: #a67c52;
-  color: #ddb892;
+  background-color: rgba(14, 14, 13, 0.92);
+  border-color: #c89666;
+  color: #f3d2b0;
 }
 
 /* B: Steel cobalt (#4f83b8), double hairline frame + side index notches */
@@ -12923,8 +12934,9 @@ button.cc-card {
   border-top-color: rgba(79, 131, 184, 0.65);
 }
 .cc-rank-b {
-  border-color: #4f83b8;
-  color: #93c0ec;
+  background-color: rgba(14, 14, 13, 0.92);
+  border-color: #6099d4;
+  color: #b8dcff;
 }
 
 /* A: Signature vermilion-crimson alloy (#d94e43), etched corner brackets + hover sheen */
@@ -12968,9 +12980,9 @@ button.cc-card {
   border-top-color: rgba(217, 78, 67, 0.72);
 }
 .cc-rank-a {
-  border-color: #d94e43;
-  background-color: rgba(217, 78, 67, 0.18);
-  color: #f4a59c;
+  border-color: #e85a4f;
+  background-color: rgba(14, 14, 13, 0.92);
+  color: #ffb4ac;
 }
 
 /* S: Brushed champagne gold (#d4af37), tiered metallic frame + restrained hover sheen */
@@ -13016,9 +13028,9 @@ button.cc-card {
   border-top-color: rgba(212, 175, 55, 0.78);
 }
 .cc-rank-s {
-  border-color: #d4af37;
-  background-color: rgba(212, 175, 55, 0.16);
-  color: #f0d784;
+  border-color: #e5be45;
+  background-color: rgba(14, 14, 13, 0.92);
+  color: #fae38e;
 }
 
 /* SS: Platinum & ice diamond (#9be7ff / #e2f1f8), double facet border + crisp cool edge shimmer */
@@ -13064,8 +13076,8 @@ button.cc-card {
 }
 .cc-rank-ss {
   border-color: #9be7ff;
-  background-color: rgba(155, 231, 255, 0.16);
-  color: #e2f1f8;
+  background-color: rgba(14, 14, 13, 0.92);
+  color: #e8f8ff;
 }
 
 /* SSS: Most prestigious — Deep Imperial Jade (#10b981 -> #065f46) + Fine Warm Gold Trim (#e8c56b) */
@@ -13141,8 +13153,8 @@ button.cc-card {
 }
 .cc-rank-sss {
   border-color: #e8c56b;
-  background: linear-gradient(135deg, #065f46 0%, #0d7a58 100%);
-  color: #f7e3a1;
+  background: linear-gradient(135deg, #064e3b 0%, #0b6b4d 100%);
+  color: #fce9a8;
 }
 
 /* --------------------------------------------------------------------------
@@ -13919,9 +13931,11 @@ button.cc-card {
   justify-content: center;
 }
 
+.editorial-modal-dialog.pack-open-dialog,
 .pack-open-dialog {
-  width: min(820px, 100%);
-  max-height: calc(100dvh - 1.5rem);
+  width: 94vw;
+  max-width: 1040px;
+  max-height: 92dvh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -13940,14 +13954,19 @@ button.cc-card {
   border-color: rgba(212, 175, 55, 0.55);
 }
 
+.editorial-modal-head.pack-open-head {
+  padding: 0.95rem 1.25rem;
+}
+
 .pack-open-body {
-  flex: 1;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
-  padding: 1.15rem 1.25rem;
+  padding: 1.25rem;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.95rem;
+  gap: 1.1rem;
 }
 
 .pack-open-hint {
@@ -14028,20 +14047,24 @@ button.cc-card {
   font-size: 0.9rem;
 }
 
-/* 3-Card Flip Grid */
+/* 3-Card Flip Grid (Mobile: centered 2+1 wrap; Tablet/Desktop: 3 spacious columns) */
 .pack-flip-grid {
   width: 100%;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1rem;
-  max-width: 720px;
+  max-width: 940px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
 }
 
 .pack-flip-slot {
+  flex: 0 0 45%;
+  width: 45%;
+  max-width: 185px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.48rem;
+  gap: 0.55rem;
 }
 
 .pack-flip-scene {
@@ -14085,6 +14108,10 @@ button.cc-card {
 
 .pack-card-front {
   transform: rotateY(180deg);
+}
+
+.pack-card-front .cc-card {
+  height: 100%;
 }
 
 /* Face-Down Archival Card Back */
@@ -14156,9 +14183,9 @@ button.cc-card {
 .pack-status-pill {
   display: inline-flex;
   align-items: center;
-  padding: 0.12rem 0.45rem;
+  padding: 0.16rem 0.55rem;
   border-radius: 2px;
-  font-size: 0.66rem;
+  font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.06em;
 }
@@ -14180,12 +14207,13 @@ button.cc-card {
 }
 
 .pack-open-footer {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
   flex-wrap: wrap;
-  padding: 0.85rem 1.25rem;
+  padding: 0.9rem 1.25rem;
   background-color: var(--bg-elevated);
   border-top: 1px solid var(--border-color);
 }
@@ -14629,6 +14657,69 @@ button.cc-card {
   .showcase-picker-cards-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+
+  .editorial-modal-head.pack-open-head {
+    padding: 1.15rem 2rem;
+  }
+
+  .pack-open-body {
+    padding: 2rem;
+    gap: 1.25rem;
+  }
+
+  .pack-split-stage {
+    min-height: 360px;
+  }
+
+  .pack-flip-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.5rem;
+  }
+
+  .pack-flip-slot {
+    flex: initial;
+    width: 100%;
+    max-width: none;
+    gap: 0.65rem;
+  }
+
+  .pack-card-back-q {
+    font-size: 3rem;
+  }
+
+  .pack-flip-grid .cc-top-bar {
+    padding: 0.6rem 0.6rem 0;
+  }
+
+  .pack-flip-grid .cc-rank-badge {
+    min-width: 30px;
+    height: 25px;
+    padding: 0 0.48rem;
+    font-size: 0.78rem;
+  }
+
+  .pack-flip-grid .cc-caption {
+    padding: 0.58rem 0.68rem 0.65rem;
+    min-height: 5.5rem;
+  }
+
+  .pack-flip-grid .cc-caption-meta {
+    font-size: 0.62rem;
+  }
+
+  .pack-flip-grid .cc-title {
+    font-size: 0.9rem;
+    line-height: 1.24;
+  }
+
+  .pack-flip-grid .cc-subtitle {
+    font-size: 0.72rem;
+  }
+
+  .pack-open-footer {
+    padding: 1rem 2rem;
+  }
 }
 
 @media (min-width: 768px) {
@@ -14666,6 +14757,10 @@ button.cc-card {
 
   .showcase-picker-cards-grid {
     grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .pack-flip-grid {
+    gap: 2rem;
   }
 }
 
@@ -14726,48 +14821,39 @@ button.cc-card {
     padding: 0.5rem;
   }
 
+  .editorial-modal-dialog.pack-open-dialog,
   .pack-open-dialog {
-    max-height: calc(100dvh - 1rem);
+    width: 94vw;
+    max-height: 92dvh;
   }
 
   .pack-open-body {
-    padding: 0.85rem 0.7rem;
-    gap: 0.72rem;
-  }
-
-  .pack-flip-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.48rem;
+    padding: 1.25rem 0.9rem;
+    gap: 0.85rem;
   }
 
   .pack-card-back {
-    padding: 0.45rem 0.3rem;
+    padding: 0.55rem 0.45rem;
   }
 
   .pack-card-back-q {
-    font-size: 1.65rem;
+    font-size: 2rem;
   }
 
   .pack-flip-grid .cc-top-bar {
-    padding: 0.28rem 0.28rem 0;
+    padding: 0.36rem 0.36rem 0;
   }
 
   .pack-flip-grid .cc-rank-badge {
-    height: 17px;
-    min-width: 18px;
-    padding: 0 0.22rem;
-    font-size: 0.56rem;
-  }
-
-  .pack-flip-grid .cc-count-badge,
-  .pack-flip-grid .cc-new-badge {
-    height: 16px;
-    padding: 0 0.22rem;
-    font-size: 0.54rem;
+    height: 20px;
+    min-width: 24px;
+    padding: 0 0.34rem;
+    font-size: 0.66rem;
   }
 
   .pack-flip-grid .cc-caption {
-    padding: 0.28rem 0.3rem 0.32rem;
+    padding: 0.38rem 0.44rem 0.42rem;
+    min-height: 3.45rem;
   }
 
   .pack-flip-grid .cc-caption-meta {
@@ -14775,16 +14861,16 @@ button.cc-card {
   }
 
   .pack-flip-grid .cc-title {
-    font-size: 0.64rem;
-    line-height: 1.18;
+    font-size: 0.74rem;
+    line-height: 1.2;
   }
 
   .pack-flip-grid .cc-subtitle {
-    font-size: 0.56rem;
+    font-size: 0.62rem;
   }
 
   .pack-open-footer {
-    padding: 0.72rem 0.75rem;
+    padding: 0.75rem 1rem calc(0.85rem + env(safe-area-inset-bottom, 0px));
     flex-direction: column;
     align-items: stretch;
   }

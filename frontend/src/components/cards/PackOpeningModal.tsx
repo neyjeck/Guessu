@@ -232,11 +232,7 @@ export function PackOpeningModal({
 
                           {/* Face-Up Collectible Card */}
                           <div className="pack-card-front">
-                            <CollectibleCard
-                              card={item.card}
-                              count={item.count}
-                              isNew={item.isNew}
-                            />
+                            <CollectibleCard card={item.card} />
                           </div>
                         </div>
                       </div>
