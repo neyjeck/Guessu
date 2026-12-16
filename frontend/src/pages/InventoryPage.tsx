@@ -277,57 +277,70 @@ export function InventoryPage() {
   };
 
   return (
-    <section className="inventory-page" aria-label={t.invTitle}>
-      {/* Editorial Dossier Header */}
-      <header className="inventory-header">
-        <div className="inventory-header-left">
-          <span className="editorial-kicker font-mono">{t.invKicker}</span>
-          <h1 className="profile-dossier-title">{t.invTitle}</h1>
-          <p className="profile-dossier-sub">{t.invSubtitle}</p>
+    <section
+      className="inventory-page kinetic-inventory-page"
+      data-hue-mode="inventory"
+      aria-label={t.invTitle}
+    >
+      {/* Unified Kinetic Game Header Banner with Docked Packs | Cards Tabs */}
+      <header className="game-header-banner">
+        <div className="game-header-banner-main">
+          <div className="game-header-banner-left">
+            <span className="game-header-banner-icon" aria-hidden="true">
+              <Package size={20} strokeWidth={2} />
+            </span>
+            <div className="game-header-banner-copy">
+              <h1 className="game-header-banner-title">{t.invTitle}</h1>
+              <p className="game-header-banner-sub">{t.invSubtitle}</p>
+            </div>
+          </div>
+
+          <div className="game-header-banner-stats">
+            <span className="stat-pill">
+              <span className="stat-pill-label">{t.invTotalPacksLabel}</span>
+              <span className="stat-pill-value">{totalPacks}</span>
+            </span>
+            <span className="stat-pill">
+              <span className="stat-pill-label">{t.invUniqueCardsLabel}</span>
+              <span className="stat-pill-value">{cardsTotal}</span>
+            </span>
+          </div>
         </div>
 
-        <div className="dossier-key-stats font-mono">
-          <div className="dossier-key-block">
-            <span className="dossier-key-label">{t.invTotalPacksLabel}</span>
-            <strong className="dossier-key-val">{totalPacks}</strong>
-          </div>
-          <div className="dossier-key-block">
-            <span className="dossier-key-label">{t.invUniqueCardsLabel}</span>
-            <strong className="dossier-key-val">{cardsTotal}</strong>
-          </div>
+        <div
+          className="game-header-tabs"
+          role="tablist"
+          aria-label={t.invTitle}
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'packs'}
+            className={`game-header-tab ${activeTab === 'packs' ? 'active' : ''}`}
+            onClick={() => setActiveTab('packs')}
+          >
+            <Package size={15} strokeWidth={2} aria-hidden="true" />
+            <span>{t.invTabPacks}</span>
+            {totalPacks > 0 && (
+              <span className="kinetic-nav-badge font-mono">
+                {totalPacks > 99 ? '99+' : totalPacks}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'cards'}
+            className={`game-header-tab ${activeTab === 'cards' ? 'active' : ''}`}
+            onClick={() => setActiveTab('cards')}
+          >
+            <Layers size={15} strokeWidth={2} aria-hidden="true" />
+            <span>{t.invTabCards}</span>
+            <span className="inventory-tab-count font-mono">{cardsTotal}</span>
+          </button>
         </div>
       </header>
-
-      {/* Sub-tabs: Packs | Cards */}
-      <div className="inventory-tabs-bar" role="tablist" aria-label={t.invTitle}>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'packs'}
-          className={`inventory-tab-btn ${activeTab === 'packs' ? 'active' : ''}`}
-          onClick={() => setActiveTab('packs')}
-        >
-          <Package size={15} strokeWidth={1.75} aria-hidden="true" />
-          <span>{t.invTabPacks}</span>
-          {totalPacks > 0 && (
-            <span className="inventory-tab-badge font-mono">
-              {totalPacks > 99 ? '99+' : totalPacks}
-            </span>
-          )}
-        </button>
-
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'cards'}
-          className={`inventory-tab-btn ${activeTab === 'cards' ? 'active' : ''}`}
-          onClick={() => setActiveTab('cards')}
-        >
-          <Layers size={15} strokeWidth={1.75} aria-hidden="true" />
-          <span>{t.invTabCards}</span>
-          <span className="inventory-tab-count font-mono">{cardsTotal}</span>
-        </button>
-      </div>
 
       {/* PACKS TAB */}
       {activeTab === 'packs' && (
@@ -343,10 +356,10 @@ export function InventoryPage() {
               <p>{t.invErrLoadPacks}</p>
               <button
                 type="button"
-                className="editorial-btn-secondary"
+                className="btn-tactile btn-tactile-secondary"
                 onClick={() => void refreshPacks()}
               >
-                <RotateCcw size={14} strokeWidth={1.75} />
+                <RotateCcw size={14} strokeWidth={2} />
                 <span>{t.invRetryBtn}</span>
               </button>
             </div>
@@ -391,7 +404,7 @@ export function InventoryPage() {
 
                       <button
                         type="button"
-                        className="editorial-btn-primary inventory-open-pack-btn"
+                        className="btn-tactile btn-tactile-primary full-width inventory-open-pack-btn"
                         disabled={isAnyOpening || pack.quantity <= 0}
                         onClick={() =>
                           void executeOpenPack(pack.tier, pack.packType)
@@ -401,14 +414,14 @@ export function InventoryPage() {
                           <>
                             <Loader2
                               size={15}
-                              strokeWidth={1.75}
+                              strokeWidth={2}
                               className="spin-icon"
                             />
                             <span>{t.invOpeningPackBtn}</span>
                           </>
                         ) : (
                           <>
-                            <PackageOpen size={15} strokeWidth={1.75} />
+                            <PackageOpen size={15} strokeWidth={2} />
                             <span>{t.invOpenPackBtn}</span>
                           </>
                         )}
@@ -556,10 +569,10 @@ export function InventoryPage() {
               <p>{t.invErrLoadCards}</p>
               <button
                 type="button"
-                className="editorial-btn-secondary"
+                className="btn-tactile btn-tactile-secondary"
                 onClick={() => void fetchOwnedCards()}
               >
-                <RotateCcw size={14} strokeWidth={1.75} />
+                <RotateCcw size={14} strokeWidth={2} />
                 <span>{t.invRetryBtn}</span>
               </button>
             </div>
@@ -579,10 +592,10 @@ export function InventoryPage() {
               {hasActiveFilters && (
                 <button
                   type="button"
-                  className="editorial-btn-secondary"
+                  className="btn-tactile btn-tactile-secondary"
                   onClick={handleResetFilters}
                 >
-                  <RotateCcw size={14} strokeWidth={1.75} />
+                  <RotateCcw size={14} strokeWidth={2} />
                   <span>{t.invResetFiltersBtn}</span>
                 </button>
               )}
@@ -611,11 +624,11 @@ export function InventoryPage() {
                 >
                   <button
                     type="button"
-                    className="editorial-btn-secondary compact"
+                    className="btn-tactile btn-tactile-secondary sm"
                     disabled={page <= 1 || isLoadingCards}
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
                   >
-                    <ChevronLeft size={14} strokeWidth={1.75} />
+                    <ChevronLeft size={14} strokeWidth={2} />
                     <span>{t.invPagePrev}</span>
                   </button>
 
@@ -626,14 +639,14 @@ export function InventoryPage() {
 
                   <button
                     type="button"
-                    className="editorial-btn-secondary compact"
+                    className="btn-tactile btn-tactile-secondary sm"
                     disabled={page >= cardsTotalPages || isLoadingCards}
                     onClick={() =>
                       setPage((p) => Math.min(cardsTotalPages, p + 1))
                     }
                   >
                     <span>{t.invPageNext}</span>
-                    <ChevronRight size={14} strokeWidth={1.75} />
+                    <ChevronRight size={14} strokeWidth={2} />
                   </button>
                 </nav>
               )}

@@ -41,6 +41,7 @@ export function PackDropToast({
       className={`pack-drop-toast pack-drop-tier-${tierSlug} ${
         offsetAboveInvite ? 'has-invite-offset' : ''
       }`}
+      data-hue-mode="inventory"
       role="status"
       aria-live="polite"
       onMouseEnter={() => setPaused(true)}
@@ -51,13 +52,18 @@ export function PackDropToast({
       <div className="pack-drop-toast-accent" aria-hidden="true" />
 
       <div className="pack-drop-toast-icon" aria-hidden="true">
-        <Package size={16} strokeWidth={1.75} />
+        <Package size={17} strokeWidth={2} />
       </div>
 
       <div className="pack-drop-toast-content">
-        <span className="pack-drop-toast-kicker font-mono">
-          {t.packDropPrefix}
-        </span>
+        <div className="pack-drop-toast-meta">
+          <span className="pack-drop-toast-kicker font-mono">
+            {t.packDropPrefix}
+          </span>
+          <span className={`pack-drop-tier-pill font-mono tier-${tierSlug}`}>
+            {tierLabel}
+          </span>
+        </div>
         <strong className="pack-drop-toast-title">
           {tierLabel} {t.packUnitLabel} ({typeLabel})
         </strong>
@@ -71,7 +77,7 @@ export function PackDropToast({
           }}
         >
           <span>{t.packDropGoInventoryBtn}</span>
-          <ArrowUpRight size={13} strokeWidth={1.75} aria-hidden="true" />
+          <ArrowUpRight size={13} strokeWidth={2} aria-hidden="true" />
         </a>
       </div>
 
@@ -81,7 +87,7 @@ export function PackDropToast({
         aria-label={t.packDropDismissAria}
         onClick={dismissDropToast}
       >
-        <X size={14} strokeWidth={1.75} />
+        <X size={14} strokeWidth={2} />
       </button>
     </aside>
   );

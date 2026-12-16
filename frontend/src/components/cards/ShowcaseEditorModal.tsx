@@ -285,27 +285,32 @@ export function ShowcaseEditorModal({
   return (
     <div
       className="editorial-modal-backdrop drawer-mobile"
+      data-hue-mode="profile"
       onClick={() => {
         if (!isSaving) onClose();
       }}
     >
       <div
-        className="editorial-modal-dialog showcase-editor-dialog"
+        className="editorial-modal-dialog showcase-editor-dialog kinetic-drawer-dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby="showcase-editor-title"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
-        <div className="editorial-modal-head">
-          <div className="editorial-modal-title-group">
-            <span className="editorial-kicker font-mono">
-              {t.showcaseEditorKicker}
+        {/* Sticky Header */}
+        <div className="editorial-modal-head mp-tournament-head showcase-editor-head">
+          <div className="mp-tournament-head-left">
+            <span className="game-header-banner-icon compact" aria-hidden="true">
+              <Layers size={18} strokeWidth={2} />
             </span>
-            <h2 id="showcase-editor-title" className="editorial-modal-title">
-              <Layers size={16} strokeWidth={1.75} />
-              <span>{t.showcaseEditorTitle}</span>
-            </h2>
+            <div className="editorial-modal-title-group">
+              <span className="editorial-kicker font-mono">
+                {t.showcaseEditorKicker}
+              </span>
+              <h2 id="showcase-editor-title" className="editorial-modal-title">
+                <span>{t.showcaseEditorTitle}</span>
+              </h2>
+            </div>
           </div>
           <button
             type="button"
@@ -500,10 +505,10 @@ export function ShowcaseEditorModal({
               <p>{t.invErrLoadCards}</p>
               <button
                 type="button"
-                className="editorial-btn-secondary compact"
+                className="btn-tactile btn-tactile-secondary sm"
                 onClick={() => void fetchInventory()}
               >
-                <RotateCcw size={13} strokeWidth={1.75} />
+                <RotateCcw size={13} strokeWidth={2} />
                 <span>{t.invRetryBtn}</span>
               </button>
             </div>
@@ -518,7 +523,7 @@ export function ShowcaseEditorModal({
               {hasFilters ? (
                 <button
                   type="button"
-                  className="editorial-btn-secondary compact"
+                  className="btn-tactile btn-tactile-secondary sm"
                   onClick={() => {
                     setTypeFilter('ALL');
                     setRarityFilter('ALL');
@@ -527,20 +532,20 @@ export function ShowcaseEditorModal({
                     setPage(1);
                   }}
                 >
-                  <RotateCcw size={13} strokeWidth={1.75} />
+                  <RotateCcw size={13} strokeWidth={2} />
                   <span>{t.invResetFiltersBtn}</span>
                 </button>
               ) : (
                 onOpenInventory && (
                   <button
                     type="button"
-                    className="editorial-btn-primary compact"
+                    className="btn-tactile btn-tactile-primary sm"
                     onClick={() => {
                       onClose();
                       onOpenInventory();
                     }}
                   >
-                    <Package size={14} strokeWidth={1.75} />
+                    <Package size={14} strokeWidth={2} />
                     <span>{t.showcaseGoToInventoryBtn}</span>
                   </button>
                 )
@@ -577,11 +582,11 @@ export function ShowcaseEditorModal({
                 <div className="inventory-pagination font-mono">
                   <button
                     type="button"
-                    className="editorial-btn-secondary compact"
+                    className="btn-tactile btn-tactile-secondary sm"
                     disabled={page <= 1 || isLoadingCards}
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
                   >
-                    <ChevronLeft size={14} strokeWidth={1.75} />
+                    <ChevronLeft size={14} strokeWidth={2} />
                     <span>{t.invPagePrev}</span>
                   </button>
                   <span className="inventory-page-indicator">
@@ -589,12 +594,12 @@ export function ShowcaseEditorModal({
                   </span>
                   <button
                     type="button"
-                    className="editorial-btn-secondary compact"
+                    className="btn-tactile btn-tactile-secondary sm"
                     disabled={page >= totalPages || isLoadingCards}
                     onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                   >
                     <span>{t.invPageNext}</span>
-                    <ChevronRight size={14} strokeWidth={1.75} />
+                    <ChevronRight size={14} strokeWidth={2} />
                   </button>
                 </div>
               )}
@@ -609,22 +614,22 @@ export function ShowcaseEditorModal({
           )}
         </div>
 
-        {/* Footer */}
+        {/* Sticky Footer */}
         <div className="showcase-editor-footer">
           <button
             type="button"
-            className="editorial-btn-secondary compact"
+            className="btn-tactile btn-tactile-ghost sm danger"
             disabled={isSaving || filledCount === 0}
             onClick={handleClearAll}
           >
-            <Trash2 size={14} strokeWidth={1.75} />
+            <Trash2 size={14} strokeWidth={2} />
             <span>{t.showcaseEditorClearAllBtn}</span>
           </button>
 
           <div className="showcase-editor-footer-right">
             <button
               type="button"
-              className="editorial-btn-secondary"
+              className="btn-tactile btn-tactile-secondary sm"
               disabled={isSaving}
               onClick={onClose}
             >
@@ -632,18 +637,18 @@ export function ShowcaseEditorModal({
             </button>
             <button
               type="button"
-              className="editorial-btn-primary"
+              className="btn-tactile btn-tactile-primary sm"
               disabled={isSaving}
               onClick={() => void handleSave()}
             >
               {isSaving ? (
                 <>
-                  <Loader2 size={15} strokeWidth={1.75} className="spin-icon" />
+                  <Loader2 size={15} strokeWidth={2} className="spin-icon" />
                   <span>{t.showcaseEditorSavingBtn}</span>
                 </>
               ) : (
                 <>
-                  <Save size={15} strokeWidth={1.75} />
+                  <Save size={15} strokeWidth={2} />
                   <span>{t.showcaseEditorSaveBtn}</span>
                 </>
               )}

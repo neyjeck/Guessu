@@ -17163,17 +17163,866 @@ button.cc-card {
   }
 }
 
+/* ==========================================================================
+   Kinetic Game UI — Part 3:
+   Inventory, Cards/Packs Harmonization, Top 100 Leaderboard,
+   Profile Banner/Showcase & Friends Menu
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. Inventory Page, Collectible Cards/Packs, PackOpeningModal & PackDropToast
+   -------------------------------------------------------------------------- */
+.kinetic-inventory-page {
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.kinetic-inventory-page .inventory-tab-count {
+  padding: 0.08rem 0.42rem;
+  border-radius: 999px;
+  background-color: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.7rem;
+  color: var(--text-secondary);
+}
+
+.kinetic-inventory-page .inventory-toolbar,
+.showcase-editor-toolbar {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 0.85rem;
+}
+
+.inventory-search-input {
+  background-color: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  font-size: 1rem; /* 16px on mobile */
+}
+
+.inventory-search-input:focus {
+  border-color: var(--accent);
+  outline: 2px solid hsla(var(--hue), 82%, 60%, 0.25);
+  outline-offset: -1px;
+}
+
+.inventory-segmented {
+  background-color: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 3px;
+}
+
+.inventory-seg-btn {
+  font-family: var(--font-display);
+  font-weight: 600;
+  border-radius: var(--radius-sm);
+}
+
+.inventory-seg-btn.active {
+  background-color: var(--bg-elevated);
+  color: var(--accent-text);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.inventory-sort-select {
+  background-color: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  font-family: var(--font-body);
+  font-weight: 500;
+}
+
+.inventory-sort-select:focus {
+  border-color: var(--accent);
+}
+
+.inventory-rarity-pill {
+  background-color: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  border-bottom: 2px solid hsl(var(--hue), 15%, 9%);
+  border-radius: var(--radius-sm);
+  transition: transform 0.08s ease, border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+
+.inventory-rarity-pill:active {
+  transform: translateY(1px);
+}
+
+.inventory-rarity-pill.active {
+  background-color: var(--bg-elevated);
+  border-color: var(--accent);
+  border-bottom-color: var(--accent-deep);
+  color: var(--text-primary);
+}
+
+.inventory-pack-tile {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-bottom: 3px solid hsl(var(--hue), 15%, 9%);
+  border-radius: var(--radius-lg);
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+.inventory-pack-tile:hover {
+  border-color: var(--border-strong);
+  transform: translateY(-2px);
+}
+
+.inventory-pack-visual-stage {
+  background-color: var(--bg-inset);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.inventory-pack-heading strong {
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+/* CollectibleCard & PackVisual Kinetic Harmonization (preserves all 8 rarities & 5 foil tiers) */
+.cc-card {
+  border-radius: var(--radius-md);
+}
+
+.cc-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.cc-rank-badge,
+.cc-count-badge,
+.cc-new-badge,
+.cc-slot-badge {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  border-radius: 4px;
+}
+
+.pack-foil {
+  border-radius: var(--radius-md);
+}
+
+.pack-tier-name {
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+/* PackOpeningModal Kinetic Polish */
+.editorial-modal-dialog.pack-open-dialog,
+.pack-open-dialog {
+  width: 94vw;
+  max-width: 1040px;
+  max-height: 92dvh;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-strong);
+  border-top: 3px solid var(--accent);
+  background-color: var(--bg-surface);
+}
+
+.pack-open-dialog.pack-open-tier-jade {
+  border-top-color: #10b981;
+}
+
+.pack-open-dialog.pack-open-tier-diamond {
+  border-top-color: #9be7ff;
+}
+
+.pack-open-dialog.pack-open-tier-gold {
+  border-top-color: #f0b840;
+}
+
+.pack-open-footer {
+  background-color: var(--bg-inset);
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* PackDropToast — Crisp osu!-style Slide-In Game Notification */
+@keyframes packDropSlideIn {
+  0% {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.pack-drop-toast {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 0.78rem 0.85rem 0.78rem 1rem;
+  animation: packDropSlideIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.pack-drop-toast-accent {
+  width: 4px;
+}
+
+.pack-drop-toast-icon {
+  background-color: var(--bg-inset);
+  border-color: var(--border-strong);
+  width: 34px;
+  height: 34px;
+}
+
+.pack-drop-toast-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.pack-drop-tier-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.08rem 0.36rem;
+  border-radius: 4px;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  background-color: var(--bg-inset);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+}
+
+.pack-drop-tier-pill.tier-gold {
+  color: #f0d784;
+  border-color: rgba(240, 184, 64, 0.5);
+}
+
+.pack-drop-tier-pill.tier-diamond {
+  color: #9be7ff;
+  border-color: rgba(155, 231, 255, 0.5);
+}
+
+.pack-drop-tier-pill.tier-jade {
+  color: #7ee3be;
+  border-color: rgba(16, 185, 129, 0.55);
+}
+
+.pack-drop-toast-title {
+  font-family: var(--font-display);
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+/* --------------------------------------------------------------------------
+   2. Top 100 Leaderboard (Royal Indigo-Steel — Podium & osu! Separated Rows)
+   -------------------------------------------------------------------------- */
+.kinetic-lb-page {
+  max-width: 1080px;
+  gap: 1.1rem;
+}
+
+.kinetic-lb-page .lb-showcase-block {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-bottom: 3px solid hsl(var(--hue), 15%, 9%);
+  border-radius: var(--radius-lg);
+  transition: transform 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.kinetic-lb-page .lb-showcase-block:hover {
+  background-color: var(--bg-card);
+  transform: translateY(-2px);
+}
+
+.kinetic-lb-page .lb-showcase-block.rank-gold {
+  border-top: 3px solid #f0b840;
+}
+
+.kinetic-lb-page .lb-showcase-block.rank-silver {
+  border-top: 3px solid #b9c4d4;
+}
+
+.kinetic-lb-page .lb-showcase-block.rank-bronze {
+  border-top: 3px solid #cd7f4b;
+}
+
+.kinetic-lb-page .lb-showcase-block.is-me {
+  border-color: var(--accent);
+}
+
+.kinetic-lb-page .lb-showcase-num.rank-gold {
+  color: #f0b840;
+}
+
+.kinetic-lb-page .lb-showcase-num.rank-silver {
+  color: #b9c4d4;
+}
+
+.kinetic-lb-page .lb-showcase-num.rank-bronze {
+  color: #cd7f4b;
+}
+
+.kinetic-lb-page .lb-showcase-metrics {
+  background-color: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 0.62rem 0.72rem;
+}
+
+/* Signature osu! High-Density Separated Rounded Rows (#4..#100) */
+.kinetic-lb-page .lb-editorial-table {
+  background-color: transparent;
+  border: none;
+  border-radius: 0;
+  overflow: visible;
+  display: flex;
+  flex-direction: column;
+  gap: 0.42rem;
+}
+
+.kinetic-lb-page .lb-editorial-table-head {
+  background-color: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 0.5rem 0.95rem;
+}
+
+.kinetic-lb-page .lb-editorial-table-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.38rem;
+}
+
+.kinetic-lb-page .lb-editorial-row {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 0.62rem 0.95rem;
+  transition: transform 0.12s ease, background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.kinetic-lb-page .lb-editorial-row:hover {
+  background-color: var(--bg-card);
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+}
+
+.kinetic-lb-page .lb-editorial-row.is-me {
+  background-color: var(--accent-soft);
+  border-color: hsla(var(--hue), 82%, 60%, 0.48);
+  border-left: 3px solid var(--accent);
+}
+
+.kinetic-lb-page .lb-td-rank {
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.kinetic-lb-page .lb-td-rating-num {
+  padding: 0.14rem 0.48rem;
+  border-radius: 5px;
+  background-color: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  font-weight: 700;
+}
+
+/* Sticky "My Rank" Bar */
+.kinetic-lb-page .lb-sticky-my-rank {
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius-md);
+  bottom: 0.75rem;
+}
+
+/* --------------------------------------------------------------------------
+   3. osu!-Caliber Profile Header, Compact 4-Tile Stat Strip, Showcase & Friends
+   -------------------------------------------------------------------------- */
+.kinetic-profile-page {
+  max-width: 1040px;
+  gap: 1.05rem;
+}
+
+.kinetic-profile-banner-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-top: 3px solid var(--accent);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.kinetic-profile-banner-card.modal-banner {
+  border-top-width: 2px;
+}
+
+.kinetic-profile-hero {
+  position: relative;
+  width: 100%;
+  height: 152px;
+  background-color: var(--bg-card);
+  background-image: var(--guessu-banner-pattern);
+  background-repeat: repeat;
+  overflow: hidden;
+}
+
+.kinetic-profile-hero.modal-hero {
+  height: 112px;
+}
+
+.kinetic-profile-hero-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 24%;
+  opacity: 0.48;
+  display: block;
+}
+
+.kinetic-profile-hero-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    hsla(var(--hue), 16%, 9%, 0.18) 0%,
+    hsla(var(--hue), 14%, 11%, 0.72) 62%,
+    var(--bg-surface) 100%
+  );
+  pointer-events: none;
+}
+
+.kinetic-profile-header-body {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.85rem 1.25rem;
+  padding: 0 1.25rem 1.1rem;
+  margin-top: -42px;
+}
+
+.kinetic-profile-header-body.modal-body {
+  padding: 0 1rem 0.95rem;
+  margin-top: -36px;
+}
+
+.kinetic-profile-header-left {
+  display: flex;
+  align-items: flex-end;
+  gap: 1rem;
+  min-width: 0;
+  flex: 1 1 280px;
+}
+
+.kinetic-profile-avatar {
+  position: relative;
+  width: 102px;
+  height: 102px;
+  border-radius: 14px;
+  border: 3px solid var(--accent);
+  background-color: var(--bg-inset);
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.kinetic-profile-avatar.sm {
+  width: 82px;
+  height: 82px;
+  border-radius: 12px;
+  cursor: default;
+}
+
+.kinetic-profile-avatar.tier-bronze { border-color: var(--tier-bronze); }
+.kinetic-profile-avatar.tier-silver { border-color: var(--tier-silver); }
+.kinetic-profile-avatar.tier-gold { border-color: var(--tier-gold); }
+.kinetic-profile-avatar.tier-platinum { border-color: var(--tier-platinum); }
+.kinetic-profile-avatar.tier-diamond { border-color: var(--tier-diamond); }
+.kinetic-profile-avatar.tier-master { border-color: var(--tier-master); }
+
+.kinetic-profile-avatar:hover .profile-avatar-overlay {
+  opacity: 1;
+}
+
+.kinetic-profile-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 0.36rem;
+  min-width: 0;
+  padding-bottom: 0.15rem;
+}
+
+.kinetic-profile-name-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.kinetic-profile-username {
+  font-family: var(--font-display);
+  font-size: 1.42rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.kinetic-profile-username.sm {
+  font-size: 1.18rem;
+}
+
+.kinetic-profile-pills {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.kinetic-profile-bio-preview {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  line-height: 1.45;
+  max-width: 560px;
+}
+
+.kinetic-profile-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  flex-shrink: 0;
+}
+
+/* Compact 4-Tile Stat Strip (grid-cols-2 sm:grid-cols-4) */
+.kinetic-profile-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.55rem;
+  padding: 0.85rem 1.25rem 1.1rem;
+  border-top: 1px solid var(--border-subtle);
+  background-color: hsl(var(--hue), 15%, 10%);
+}
+
+.kinetic-profile-stats-grid.modal-stats {
+  padding: 0;
+  border-top: none;
+  background-color: transparent;
+}
+
+.kinetic-stat-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+  padding: 0.65rem 0.78rem;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid var(--accent);
+  min-width: 0;
+}
+
+.kinetic-stat-tile-label {
+  font-family: var(--font-body);
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kinetic-stat-tile-val {
+  font-size: 1.08rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.15;
+}
+
+.kinetic-stat-tile-val small {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.kinetic-surface-panel {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+}
+
+.kinetic-surface-panel .editorial-panel-head {
+  background-color: var(--bg-card);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.kinetic-profile-page .editorial-input,
+.kinetic-profile-page .editorial-textarea {
+  background-color: var(--bg-inset);
+  border-color: var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.kinetic-profile-page .editorial-input:focus,
+.kinetic-profile-page .editorial-textarea:focus {
+  border-color: var(--accent);
+  outline: 2px solid hsla(var(--hue), 82%, 60%, 0.25);
+  outline-offset: -1px;
+}
+
+/* Full-Height Mobile-Safe Drawers (Showcase Editor, Friends, UserProfileModal) */
+.kinetic-drawer-dialog {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-top: 3px solid var(--accent);
+  border-radius: var(--radius-lg);
+}
+
+.showcase-editor-dialog.kinetic-drawer-dialog {
+  width: min(880px, 100%);
+  max-height: 88dvh;
+}
+
+.showcase-editor-head {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+}
+
+.showcase-editor-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 6;
+  background-color: var(--bg-inset);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.showcase-editor-slots-section {
+  background-color: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+}
+
+.showcase-editor-slot {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+/* Friends Menu — osu!-Style Compact User Bars */
+.friends-editorial-dialog .editorial-tab-bar {
+  background-color: var(--bg-inset);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.friends-editorial-dialog .editorial-tab-btn {
+  font-family: var(--font-display);
+  font-weight: 600;
+}
+
+.friends-editorial-dialog .editorial-tab-btn.active::after {
+  height: 3px;
+  background-color: var(--accent);
+}
+
+.friends-editorial-list {
+  border: none;
+  background-color: transparent;
+  gap: 0.45rem;
+  overflow: visible;
+}
+
+.friends-editorial-row {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 0.68rem 0.85rem;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.friends-editorial-row:hover {
+  background-color: var(--bg-elevated);
+  border-color: var(--border-strong);
+}
+
+.friends-row-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.friends-row-actions .btn-tactile.icon-only {
+  min-width: 36px;
+  padding: 0.38rem 0.5rem;
+}
+
+/* --------------------------------------------------------------------------
+   4. Part 3 Responsive Rules (375px Mobile · 768px Tablet · 1440px Desktop)
+   -------------------------------------------------------------------------- */
+@media (min-width: 640px) {
+  .inventory-search-input {
+    font-size: 0.875rem; /* sm:text-sm */
+  }
+}
+
+@media (max-width: 1023px) {
+  .kinetic-lb-page .lb-sticky-my-rank {
+    bottom: calc(var(--mobile-nav-h, 60px) + env(safe-area-inset-bottom, 0px) + 0.5rem);
+  }
+}
+
+@media (max-width: 767px) {
+  .kinetic-lb-page .lb-editorial-table-head {
+    display: none;
+  }
+
+  .kinetic-lb-page .lb-editorial-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    padding: 0.65rem 0.78rem;
+  }
+}
+
+@media (max-width: 639px) {
+  .kinetic-profile-hero {
+    height: 112px;
+  }
+
+  .kinetic-profile-hero.modal-hero {
+    height: 88px;
+  }
+
+  .kinetic-profile-header-body,
+  .kinetic-profile-header-body.modal-body {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 0 0.85rem 0.9rem;
+    margin-top: -36px;
+    gap: 0.75rem;
+  }
+
+  .kinetic-profile-header-left {
+    align-items: flex-end;
+    gap: 0.75rem;
+  }
+
+  .kinetic-profile-avatar {
+    width: 76px;
+    height: 76px;
+    border-radius: 12px;
+  }
+
+  .kinetic-profile-avatar.sm {
+    width: 66px;
+    height: 66px;
+  }
+
+  .kinetic-profile-username {
+    font-size: 1.15rem;
+  }
+
+  .kinetic-profile-actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.45rem;
+  }
+
+  .kinetic-profile-actions > :only-child,
+  .kinetic-profile-actions > :nth-child(3) {
+    grid-column: 1 / -1;
+  }
+
+  .kinetic-profile-actions .btn-tactile {
+    width: 100%;
+  }
+
+  .kinetic-profile-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.45rem;
+    padding: 0.72rem 0.85rem 0.85rem;
+  }
+
+  .kinetic-profile-stats-grid.modal-stats {
+    padding: 0;
+  }
+
+  /* Full-Height Mobile Drawer (h-[100dvh]) for Showcase Editor, Friends & Profile Modal */
+  .editorial-modal-backdrop:has(.showcase-editor-dialog) {
+    padding: 0;
+    align-items: stretch;
+  }
+
+  .showcase-editor-dialog.kinetic-drawer-dialog,
+  .friends-editorial-dialog.kinetic-drawer-dialog,
+  .dossier-profile-dialog.kinetic-drawer-dialog {
+    width: 100%;
+    max-width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+  }
+
+  .showcase-editor-head {
+    padding-top: calc(0.85rem + env(safe-area-inset-top, 0px));
+  }
+
+  .showcase-editor-footer {
+    padding: 0.72rem 0.85rem calc(0.8rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .friends-row-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .friends-row-actions .btn-tactile {
+    flex: 0 1 auto;
+    min-height: 38px;
+  }
+
+  .profile-save-actions .btn-tactile {
+    width: 100%;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cc-rarity-ss .cc-sheen,
   .cc-rarity-sss .cc-sheen,
   .pack-foil::after,
-  .op-disc-spin {
+  .op-disc-spin,
+  .pack-drop-toast {
     animation: none;
+  }
+
+  .cc-rarity-ss .cc-sheen,
+  .cc-rarity-sss .cc-sheen,
+  .pack-foil::after {
     opacity: 0;
   }
 
   .btn-tactile,
-  .mp-flat-timer-fill {
+  .mp-flat-timer-fill,
+  .inventory-pack-tile,
+  .kinetic-lb-page .lb-showcase-block,
+  .kinetic-lb-page .lb-editorial-row {
     transition: none;
   }
 }

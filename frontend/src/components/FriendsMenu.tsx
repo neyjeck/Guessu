@@ -190,21 +190,29 @@ export function FriendsMenu({
   };
 
   return (
-    <div className="editorial-modal-backdrop drawer-mobile" onClick={onClose}>
+    <div
+      className="editorial-modal-backdrop drawer-mobile"
+      data-hue-mode="friends"
+      onClick={onClose}
+    >
       <div
-        className="editorial-modal-dialog friends-editorial-dialog"
+        className="editorial-modal-dialog friends-editorial-dialog kinetic-drawer-dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby="friends-modal-title"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="editorial-modal-head">
-          <div className="editorial-modal-title-group">
-            <span className="editorial-kicker font-mono">{t.friendsKicker}</span>
-            <h2 id="friends-modal-title" className="editorial-modal-title">
-              <Users size={18} strokeWidth={1.75} />
-              <span>{t.friendsTitle}</span>
-            </h2>
+        <div className="editorial-modal-head mp-tournament-head">
+          <div className="mp-tournament-head-left">
+            <span className="game-header-banner-icon compact" aria-hidden="true">
+              <Users size={18} strokeWidth={2} />
+            </span>
+            <div className="editorial-modal-title-group">
+              <span className="editorial-kicker font-mono">{t.friendsKicker}</span>
+              <h2 id="friends-modal-title" className="editorial-modal-title">
+                <span>{t.friendsTitle}</span>
+              </h2>
+            </div>
           </div>
           <button
             type="button"
@@ -330,28 +338,28 @@ export function FriendsMenu({
                       <div className="friends-row-actions">
                         <button
                           type="button"
-                          className="editorial-btn-secondary xs"
+                          className="btn-tactile btn-tactile-secondary sm"
                           onClick={() => onViewProfile(friend.id)}
                         >
-                          <UserIcon size={13} strokeWidth={1.75} />
+                          <UserIcon size={13} strokeWidth={2} />
                           <span>{t.friendsViewProfileBtn}</span>
                         </button>
 
                         {lobby && (
                           <button
                             type="button"
-                            className="editorial-btn-primary xs"
+                            className="btn-tactile btn-tactile-primary sm"
                             disabled={Boolean(invitedIds[friend.id])}
                             onClick={() => void handleInviteToLobby(friend.id)}
                           >
                             {invitedIds[friend.id] ? (
                               <>
-                                <Check size={13} strokeWidth={1.75} />
+                                <Check size={13} strokeWidth={2} />
                                 <span>{t.mpInvitedBtn}</span>
                               </>
                             ) : (
                               <>
-                                <Send size={13} strokeWidth={1.75} />
+                                <Send size={13} strokeWidth={2} />
                                 <span>{t.friendsInviteLobbyBtn}</span>
                               </>
                             )}
@@ -360,13 +368,13 @@ export function FriendsMenu({
 
                         <button
                           type="button"
-                          className="editorial-btn-danger xs icon-only"
+                          className="btn-tactile btn-tactile-ghost sm danger icon-only"
                           disabled={busyId === friend.id}
                           title={t.friendsRemoveBtn}
                           aria-label={t.friendsRemoveBtn}
                           onClick={() => void handleRemoveFriend(friend.id)}
                         >
-                          <UserMinus size={13} strokeWidth={1.75} />
+                          <UserMinus size={13} strokeWidth={2} />
                         </button>
                       </div>
                     </div>
@@ -429,22 +437,22 @@ export function FriendsMenu({
                         <div className="friends-row-actions">
                           <button
                             type="button"
-                            className="editorial-btn-primary xs"
+                            className="btn-tactile btn-tactile-primary sm"
                             disabled={busyId === req.id}
                             onClick={() =>
                               void handleAccept(req.id, req.user.id)
                             }
                           >
-                            <Check size={13} strokeWidth={1.75} />
+                            <Check size={13} strokeWidth={2} />
                             <span>{t.friendsAcceptBtn}</span>
                           </button>
                           <button
                             type="button"
-                            className="editorial-btn-danger xs"
+                            className="btn-tactile btn-tactile-ghost sm danger"
                             disabled={busyId === req.id}
                             onClick={() => void handleDeclineOrCancel(req.id)}
                           >
-                            <X size={13} strokeWidth={1.75} />
+                            <X size={13} strokeWidth={2} />
                             <span>{t.friendsDeclineBtn}</span>
                           </button>
                         </div>
@@ -499,11 +507,11 @@ export function FriendsMenu({
                         <div className="friends-row-actions">
                           <button
                             type="button"
-                            className="editorial-btn-secondary xs"
+                            className="btn-tactile btn-tactile-secondary sm"
                             disabled={busyId === req.id}
                             onClick={() => void handleDeclineOrCancel(req.id)}
                           >
-                            <X size={13} strokeWidth={1.75} />
+                            <X size={13} strokeWidth={2} />
                             <span>{t.friendsCancelBtn}</span>
                           </button>
                         </div>
@@ -579,44 +587,44 @@ export function FriendsMenu({
                       <div className="friends-row-actions">
                         <button
                           type="button"
-                          className="editorial-btn-secondary xs"
+                          className="btn-tactile btn-tactile-secondary sm"
                           onClick={() => onViewProfile(user.id)}
                         >
-                          <UserIcon size={13} strokeWidth={1.75} />
+                          <UserIcon size={13} strokeWidth={2} />
                           <span>{t.friendsViewProfileBtn}</span>
                         </button>
 
                         {user.friendshipStatus === 'ACCEPTED' ? (
                           <span className="friends-state-stamp accepted font-mono">
-                            <UserCheck size={12} strokeWidth={1.75} />
+                            <UserCheck size={12} strokeWidth={2} />
                             <span>{t.friendsAlreadyBadge}</span>
                           </span>
                         ) : user.friendshipStatus === 'PENDING_OUTGOING' ? (
                           <span className="friends-state-stamp pending font-mono">
-                            <Clock size={12} strokeWidth={1.75} />
+                            <Clock size={12} strokeWidth={2} />
                             <span>{t.friendsPendingBadge}</span>
                           </span>
                         ) : user.friendshipStatus === 'PENDING_INCOMING' &&
                           user.requestId ? (
                           <button
                             type="button"
-                            className="editorial-btn-primary xs"
+                            className="btn-tactile btn-tactile-primary sm"
                             disabled={busyId === user.requestId}
                             onClick={() =>
                               void handleAccept(user.requestId!, user.id)
                             }
                           >
-                            <Check size={13} strokeWidth={1.75} />
+                            <Check size={13} strokeWidth={2} />
                             <span>{t.friendsAcceptBtn}</span>
                           </button>
                         ) : (
                           <button
                             type="button"
-                            className="editorial-btn-primary xs"
+                            className="btn-tactile btn-tactile-primary sm"
                             disabled={busyId === user.id}
                             onClick={() => void handleSendRequest(user.id)}
                           >
-                            <UserPlus size={13} strokeWidth={1.75} />
+                            <UserPlus size={13} strokeWidth={2} />
                             <span>{t.friendsAddBtn}</span>
                           </button>
                         )}
