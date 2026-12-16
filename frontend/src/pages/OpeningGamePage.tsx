@@ -386,43 +386,65 @@ export function OpeningGamePage({
   };
 
   return (
-    <section className="op-game-shell" aria-label={t.navOpenings}>
-      {/* Top Control Strip */}
-      <header className="dossier-control-strip">
-        <div className="dossier-strip-left">
-          <span className="dossier-strip-kicker font-mono">
-            <Disc3 size={14} strokeWidth={1.75} />
-            <span>{t.opKicker}</span>
-          </span>
-          {gameState && (
-            <span className="dossier-meta-chip font-mono">
-              {String(currentStepDisplay).padStart(2, '0')} /{' '}
-              {String(totalSteps).padStart(2, '0')}
+    <section
+      className="op-game-shell kinetic-opening-shell"
+      data-hue-mode="openings"
+      aria-label={t.navOpenings}
+    >
+      {/* Unified Kinetic Game Header Banner */}
+      <header className="game-header-banner">
+        <div className="game-header-banner-main compact">
+          <div className="game-header-banner-left">
+            <span className="game-header-banner-icon compact" aria-hidden="true">
+              <Disc3 size={19} strokeWidth={2} />
             </span>
-          )}
-        </div>
+            <div className="game-header-banner-copy">
+              <h1 className="game-header-banner-title compact">
+                {t.navOpenings}
+              </h1>
+            </div>
+          </div>
 
-        <div className="dossier-strip-right">
-          <span className="dossier-meta-chip streak font-mono">
-            <Flame size={13} strokeWidth={1.75} />
-            <span>{streakCount}</span>
-          </span>
-
-          <button
-            type="button"
-            className="dossier-new-round-btn"
-            disabled={isStarting || isSubmitting}
-            title={isPlaying ? t.newRoundForfeitTooltip : undefined}
-            onClick={handleNewRoundClick}
-          >
-            <RotateCcw size={13} strokeWidth={1.75} />
-            <span>{gameState ? t.opNewRoundBtn : t.opStartBtn}</span>
-            {isPlaying && (
-              <span className="new-round-penalty-pill font-mono">
-                {t.newRoundPenaltyBadge}
+          <div className="game-header-banner-stats">
+            <span className="stat-pill">
+              <span className="stat-pill-label dossier-chip-prefix">
+                {t.chatStepCounterPrefix}
               </span>
-            )}
-          </button>
+              <span className="stat-pill-value">
+                {currentStepDisplay}/{totalSteps}
+              </span>
+            </span>
+
+            <span
+              className={`stat-pill ${streakCount > 0 ? 'warning' : ''}`}
+              title={t.streakLabel}
+            >
+              <Flame size={13} strokeWidth={2} className={streakCount > 0 ? 'stat-pill-flame-active' : ''} />
+              <span className="stat-pill-value">{streakCount}</span>
+            </span>
+
+            <button
+              type="button"
+              className="btn-tactile btn-tactile-secondary sm kinetic-new-round-btn"
+              disabled={isStarting || isSubmitting}
+              title={isPlaying ? t.newRoundForfeitTooltip : undefined}
+              onClick={handleNewRoundClick}
+            >
+              {isStarting ? (
+                <Loader2 size={13} strokeWidth={2} className="spin-icon" />
+              ) : gameState ? (
+                <RotateCcw size={13} strokeWidth={2} />
+              ) : (
+                <Play size={13} strokeWidth={2} />
+              )}
+              <span>{gameState ? t.opNewRoundBtn : t.opStartBtn}</span>
+              {isPlaying && (
+                <span className="new-round-penalty-pill font-mono">
+                  {t.newRoundPenaltyBadge}
+                </span>
+              )}
+            </button>
+          </div>
         </div>
       </header>
 
@@ -494,10 +516,10 @@ export function OpeningGamePage({
             <p className="focal-empty-copy">{t.opEmptyPrompt}</p>
             <button
               type="button"
-              className="editorial-btn-primary"
+              className="btn-tactile btn-tactile-primary"
               onClick={() => void handleStartRound(false)}
             >
-              <Play size={15} strokeWidth={1.75} />
+              <Play size={15} strokeWidth={2} />
               <span>{t.opStartBtn}</span>
             </button>
           </div>
@@ -633,12 +655,12 @@ export function OpeningGamePage({
 
                   <button
                     type="button"
-                    className="verdict-next-btn"
+                    className="btn-tactile btn-tactile-primary verdict-next-btn"
                     disabled={isStarting}
                     onClick={() => void handleStartRound(false)}
                   >
                     <span>{t.opNextRoundBtn}</span>
-                    <ArrowRight size={15} strokeWidth={1.75} />
+                    <ArrowRight size={15} strokeWidth={2} />
                   </button>
                 </div>
               </div>
@@ -693,16 +715,16 @@ export function OpeningGamePage({
 
                 <button
                   type="button"
-                  className="dossier-guess-btn"
+                  className="btn-tactile btn-tactile-primary dossier-guess-btn"
                   disabled={!selectedAnime || isSubmitting}
                   aria-label={t.chatSendGuessAria}
                   title={t.guessBtn}
                   onClick={() => void handleGuessSubmit()}
                 >
                   {isSubmitting ? (
-                    <Loader2 size={15} strokeWidth={1.75} className="spin-icon" />
+                    <Loader2 size={15} strokeWidth={2} className="spin-icon" />
                   ) : (
-                    <SendHorizontal size={15} strokeWidth={1.75} />
+                    <SendHorizontal size={15} strokeWidth={2} />
                   )}
                   <span className="dossier-guess-label">{t.guessBtn}</span>
                 </button>
@@ -711,27 +733,27 @@ export function OpeningGamePage({
               <div className="dossier-dock-actions dossier-dock-secondary">
                 <button
                   type="button"
-                  className="dossier-secondary-btn"
+                  className="btn-tactile btn-tactile-secondary dossier-secondary-btn"
                   disabled={
                     isSubmitting || gameState.currentStep >= gameState.totalSteps
                   }
                   onClick={() => void handleUnlockNext()}
                 >
                   {gameState.currentStep < gameState.totalSteps ? (
-                    <Unlock size={14} strokeWidth={1.75} />
+                    <Unlock size={14} strokeWidth={2} />
                   ) : (
-                    <SkipForward size={14} strokeWidth={1.75} />
+                    <SkipForward size={14} strokeWidth={2} />
                   )}
                   <span>{t.opUnlockNextBtn}</span>
                 </button>
 
                 <button
                   type="button"
-                  className="dossier-danger-btn"
+                  className="btn-tactile btn-tactile-ghost dossier-secondary-btn danger"
                   disabled={isSubmitting}
                   onClick={() => void handleSurrender()}
                 >
-                  <Flag size={14} strokeWidth={1.75} />
+                  <Flag size={14} strokeWidth={2} />
                   <span>{t.opSurrenderBtn}</span>
                 </button>
               </div>

@@ -459,13 +459,20 @@ export function App() {
 
       {/* Real-time Lobby Invite Toast */}
       {pendingInvite && user && (
-        <div className="mp-invite-toast" role="alert" aria-live="polite">
+        <div
+          className="mp-invite-toast"
+          data-hue-mode="multiplayer"
+          role="alert"
+          aria-live="polite"
+        >
           <div className="mp-invite-toast-header">
-            <Bell size={17} strokeWidth={1.75} />
+            <span className="mp-invite-toast-icon" aria-hidden="true">
+              <Bell size={15} strokeWidth={2} />
+            </span>
             <strong>{t.mpInviteReceivedTitle}</strong>
             <button
               type="button"
-              className="modal-close-btn small"
+              className="editorial-icon-close mp-invite-toast-close"
               aria-label={t.mpInviteDismissBtn}
               onClick={dismissInvite}
             >
@@ -484,19 +491,19 @@ export function App() {
                   : t.mpModeText}
             ,{' '}
             {pendingInvite.roundsCount} {t.mpRoundLabel.toLowerCase()} •{' '}
-            <code>{pendingInvite.code}</code>)
+            <code className="mp-invite-toast-code">{pendingInvite.code}</code>)
           </p>
           <div className="mp-invite-toast-actions">
             <button
               type="button"
-              className="game-btn primary compact"
+              className="btn-tactile btn-tactile-primary sm"
               onClick={() => void handleAcceptInviteToast()}
             >
               {t.mpInviteJoinBtn}
             </button>
             <button
               type="button"
-              className="game-btn secondary compact"
+              className="btn-tactile btn-tactile-secondary sm"
               onClick={dismissInvite}
             >
               {t.mpInviteDismissBtn}

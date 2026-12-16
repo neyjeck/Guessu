@@ -9,6 +9,8 @@ import {
   Crown,
   Disc3,
   Eye,
+  FileText,
+  Film,
   Loader2,
   Lock,
   LogOut,
@@ -19,6 +21,7 @@ import {
   SkipForward,
   TrendingDown,
   TrendingUp,
+  Trophy,
   User as UserIcon,
   X,
 } from 'lucide-react';
@@ -295,43 +298,54 @@ export function MultiplayerGame({
   };
 
   // =========================================================================
-  // FINISHED — Editorial Final Match Results Table
+  // FINISHED — Kinetic Final Match Podium & Scoreboard
   // =========================================================================
   if (lobby.status === 'FINISHED') {
     return (
-      <section className="mp-finished-shell" aria-label={t.mpFinalPodiumTitle}>
-        <header className="mp-finished-header">
-          <div className="mp-finished-header-left">
-            <span className="editorial-kicker font-mono">
-              {t.mpLobbyTicketKicker} // {lobby.code}
-            </span>
-            <h2 className="mp-finished-title">{t.mpFinalPodiumTitle}</h2>
-            <p className="mp-finished-sub">{t.mpFinalSubtitle}</p>
-          </div>
-          <div className="mp-finished-header-actions">
-            {isHost ? (
+      <section
+        className="mp-finished-shell"
+        data-hue-mode="multiplayer"
+        aria-label={t.mpFinalPodiumTitle}
+      >
+        <header className="game-header-banner mp-finished-banner">
+          <div className="game-header-banner-main">
+            <div className="game-header-banner-left">
+              <span className="game-header-banner-icon" aria-hidden="true">
+                <Trophy size={20} strokeWidth={2} />
+              </span>
+              <div className="mp-finished-header-left">
+                <span className="editorial-kicker font-mono">
+                  {t.mpLobbyTicketKicker} // {lobby.code}
+                </span>
+                <h2 className="mp-finished-title">{t.mpFinalPodiumTitle}</h2>
+                <p className="mp-finished-sub">{t.mpFinalSubtitle}</p>
+              </div>
+            </div>
+            <div className="mp-finished-header-actions">
+              {isHost ? (
+                <button
+                  type="button"
+                  className="btn-tactile btn-tactile-primary"
+                  onClick={() => void playAgain()}
+                >
+                  <RotateCcw size={15} strokeWidth={2} />
+                  <span>{t.mpPlayAgainBtn}</span>
+                </button>
+              ) : (
+                <span className="mp-waiting-pill font-mono">
+                  <Loader2 size={14} strokeWidth={1.75} className="spin-icon" />
+                  <span>{t.mpWaitingHostRestart}</span>
+                </span>
+              )}
               <button
                 type="button"
-                className="editorial-btn-primary"
-                onClick={() => void playAgain()}
+                className="btn-tactile btn-tactile-secondary"
+                onClick={() => void handleLeave()}
               >
-                <RotateCcw size={15} strokeWidth={1.75} />
-                <span>{t.mpPlayAgainBtn}</span>
+                <LogOut size={15} strokeWidth={2} />
+                <span>{t.mpLeaveLobbyBtn}</span>
               </button>
-            ) : (
-              <span className="mp-waiting-pill font-mono">
-                <Loader2 size={14} strokeWidth={1.75} className="spin-icon" />
-                <span>{t.mpWaitingHostRestart}</span>
-              </span>
-            )}
-            <button
-              type="button"
-              className="editorial-btn-secondary"
-              onClick={() => void handleLeave()}
-            >
-              <LogOut size={15} strokeWidth={1.75} />
-              <span>{t.mpLeaveLobbyBtn}</span>
-            </button>
+            </div>
           </div>
         </header>
 
@@ -461,7 +475,7 @@ export function MultiplayerGame({
     100,
     Math.max(0, (stepRemainingMs / stepDurationMs) * 100),
   );
-  const isUrgent = lobby.status === 'PLAYING' && stepRemainingSec <= 3;
+  const isUrgent = lobby.status === 'PLAYING' && stepRemainingSec <= 5;
 
   const roundResultRemainingSec =
     rs?.roundEndsAt != null
@@ -550,83 +564,83 @@ export function MultiplayerGame({
   );
 
   // =========================================================================
-  // TEXT MODE — Upgraded Multiplayer Archivist Chat
+  // TEXT MODE — Kinetic Multiplayer Clue Feed
   // =========================================================================
   if (lobby.settings.mode === 'text') {
     return (
-      <section className="archivist-chat-shell mp-chat-shell" aria-label={t.mpModeText}>
-        {/* Top Bar: Round indicator, flat timer, Leave */}
-        <header className="archivist-chat-header mp-chat-header">
-          <div className="archivist-identity">
-            <div className="archivist-avatar" aria-hidden="true">
-              <Archive size={16} strokeWidth={1.75} />
-              <span className="archivist-online-dot" />
-            </div>
-            <div className="archivist-identity-meta">
-              <div className="archivist-title-line">
-                <span className="archivist-name mp-round-mobile-hide">
-                  {t.chatArchivistName}
-                </span>
-                <span className="archivist-sep mp-round-mobile-hide">//</span>
-                <span className="archivist-tag mp-round-badge font-mono">
-                  {t.mpRoundLabel.toUpperCase()} {lobby.currentRound}/
-                  {lobby.settings.roundsCount}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div className="archivist-header-controls">
-            <span
-              className="archivist-meta-chip font-mono"
-              title={t.mpClueLangHint}
-            >
-              <strong>{roomClueLangBadge}</strong>
-            </span>
-
-            {rs && (
-              <span className="archivist-meta-chip font-mono">
-                <span className="archivist-chip-prefix">
-                  {t.chatStepCounterPrefix}{' '}
-                </span>
-                <strong>
-                  {rs.currentStep}/{rs.totalSteps}
-                </strong>
+      <section
+        className="archivist-chat-shell mp-chat-shell kinetic-clue-shell"
+        data-hue-mode="multiplayer"
+        aria-label={t.mpModeText}
+      >
+        {/* Compact Top Match HUD Bar */}
+        <header className="game-header-banner in-shell mp-live-hud">
+          <div className="game-header-banner-main compact">
+            <div className="game-header-banner-left mp-hud-left-cluster">
+              <span className="game-header-banner-icon compact" aria-hidden="true">
+                <FileText size={17} strokeWidth={2} />
               </span>
-            )}
-
-            {isPlaying && rs && (
+              <span className="stat-pill mp-round-stat-pill">
+                <span className="stat-pill-label mp-round-mobile-hide">
+                  {t.mpRoundLabel}
+                </span>
+                <span className="stat-pill-value">
+                  {lobby.currentRound}/{lobby.settings.roundsCount}
+                </span>
+              </span>
               <span
-                className={`mp-hud-timer font-mono ${isUrgent ? 'urgent' : ''}`}
-                title={isFinalStep ? t.mpFinalStepTimerLabel : t.mpStepTimerLabel}
+                className="cm-lang-pill font-mono"
+                title={t.mpClueLangHint}
               >
-                <Clock size={13} strokeWidth={1.75} />
-                <strong>
-                  {stepRemainingSec}
-                  {t.mpSecondsShort}
-                </strong>
+                {roomClueLangBadge}
               </span>
-            )}
+            </div>
 
-            <button
-              type="button"
-              className="mp-leave-icon-btn"
-              onClick={() => void handleLeave()}
-              title={t.mpLeaveLobbyBtn}
-              aria-label={t.mpLeaveLobbyBtn}
-            >
-              <LogOut size={13} strokeWidth={1.75} />
-              <span className="mp-leave-label">{t.mpLeaveLobbyBtn}</span>
-            </button>
+            <div className="game-header-banner-stats">
+              {rs && (
+                <span className="stat-pill">
+                  <span className="stat-pill-label archivist-chip-prefix">
+                    {t.chatStepCounterPrefix}
+                  </span>
+                  <span className="stat-pill-value">
+                    {rs.currentStep}/{rs.totalSteps}
+                  </span>
+                </span>
+              )}
+
+              {isPlaying && rs && (
+                <span
+                  className={`mp-hud-timer font-mono ${isUrgent ? 'urgent' : ''}`}
+                  title={isFinalStep ? t.mpFinalStepTimerLabel : t.mpStepTimerLabel}
+                >
+                  <Clock size={13} strokeWidth={2} />
+                  <strong>
+                    {stepRemainingSec}
+                    {t.mpSecondsShort}
+                  </strong>
+                </span>
+              )}
+
+              <button
+                type="button"
+                className="btn-tactile btn-tactile-ghost sm danger mp-leave-icon-btn"
+                onClick={() => void handleLeave()}
+                title={t.mpLeaveLobbyBtn}
+                aria-label={t.mpLeaveLobbyBtn}
+              >
+                <LogOut size={13} strokeWidth={2} />
+                <span className="mp-leave-label">{t.mpLeaveLobbyBtn}</span>
+              </button>
+            </div>
           </div>
         </header>
 
-        {/* Crisp Flat Countdown Progress Bar */}
+        {/* Crisp Flat GPU-Composited Countdown Progress Bar */}
         {isPlaying && rs && (
           <div className="mp-flat-timer-track" aria-hidden="true">
             <div
               className={`mp-flat-timer-fill ${isUrgent ? 'urgent' : ''}`}
-              style={{ width: `${stepProgressPct}%` }}
+              style={{ transform: `scaleX(${stepProgressPct / 100})` }}
             />
           </div>
         )}
@@ -682,12 +696,16 @@ export function MultiplayerGame({
                   const paddedStep = String(clue.step).padStart(2, '0');
                   return (
                     <article key={event.id} className="chat-msg-row incoming">
-                      <div className="chat-clue-bubble">
+                      <div className="chat-clue-bubble kinetic-clue-card">
                         <div className="chat-clue-header">
-                          <span className="chat-clue-tag font-mono">
-                            {t.chatArchivistName} // {t.chatClueTagPrefix}{' '}
-                            {paddedStep}
-                          </span>
+                          <div className="clue-card-index-group">
+                            <span className="clue-index-badge font-mono">
+                              {paddedStep}
+                            </span>
+                            <span className="chat-clue-tag font-mono">
+                              {t.chatClueTagPrefix}
+                            </span>
+                          </div>
                           <span
                             className={`chat-diff-tag font-mono diff-${clue.difficulty.toLowerCase()}`}
                           >
@@ -906,7 +924,7 @@ export function MultiplayerGame({
                     {isHost && (
                       <button
                         type="button"
-                        className="verdict-next-btn"
+                        className="btn-tactile btn-tactile-primary verdict-next-btn"
                         onClick={() => void nextRound()}
                       >
                         <span>
@@ -914,7 +932,7 @@ export function MultiplayerGame({
                             ? t.mpHostFinishNowBtn
                             : t.mpHostNextRoundBtn}
                         </span>
-                        <ArrowRight size={15} strokeWidth={1.75} />
+                        <ArrowRight size={15} strokeWidth={2} />
                       </button>
                     )}
                   </div>
@@ -944,15 +962,15 @@ export function MultiplayerGame({
 
             <button
               type="button"
-              className="composer-send-btn"
+              className="btn-tactile btn-tactile-primary composer-send-btn"
               disabled={!isPlaying || !selectedAnime || isGuessing}
               aria-label={t.chatSendGuessAria}
               onClick={() => void handleSubmitGuess()}
             >
               {isGuessing ? (
-                <Loader2 size={16} strokeWidth={1.75} className="spin-icon" />
+                <Loader2 size={16} strokeWidth={2} className="spin-icon" />
               ) : (
-                <SendHorizontal size={16} strokeWidth={1.75} />
+                <SendHorizontal size={16} strokeWidth={2} />
               )}
               <span className="composer-send-label">{t.guessBtn}</span>
             </button>
@@ -961,11 +979,11 @@ export function MultiplayerGame({
           <div className="composer-secondary-row">
             <button
               type="button"
-              className={`composer-secondary-btn ${hasUserVoted ? 'voted' : ''}`}
+              className={`btn-tactile btn-tactile-secondary sm composer-secondary-btn ${hasUserVoted ? 'voted' : ''}`}
               disabled={!isPlaying || hasUserVoted || isVoting || isRoundLoading}
               onClick={() => void handleVoteNext()}
             >
-              <SkipForward size={14} strokeWidth={1.75} />
+              <SkipForward size={14} strokeWidth={2} />
               <span>
                 {isFinalStep ? t.mpSkipRoundVoteBtn : t.mpNextClueVoteBtn}
               </span>
@@ -999,72 +1017,78 @@ export function MultiplayerGame({
 
     return (
       <section
-        className="cm-game-shell mp-comments-shell"
+        className="cm-game-shell mp-comments-shell kinetic-comments-shell"
+        data-hue-mode="multiplayer"
         aria-label={t.mpModeComments}
       >
-        {/* Top Control Strip */}
-        <header className="dossier-control-strip mp-dossier-header">
-          <div className="mp-dossier-head-left">
-            <span className="dossier-strip-kicker font-mono">
-              <MessageSquareQuote size={14} strokeWidth={1.75} />
-              <span>{t.mpModeComments}</span>
-            </span>
-            <span
-              className="cm-lang-pill font-mono"
-              title={t.cmLangTooltip}
-            >
-              {t.cmLangPill}
-            </span>
-            <span className="dossier-meta-chip font-mono">
-              {t.mpRoundLabel.toUpperCase()}{' '}
-              <strong>
-                {lobby.currentRound}/{lobby.settings.roundsCount}
-              </strong>
-            </span>
-            {rs && (
-              <span className="dossier-meta-chip font-mono">
-                <strong>
-                  {rs.currentStep}/{rs.totalSteps}
-                </strong>
+        {/* Compact Top Match HUD Bar */}
+        <header className="game-header-banner mp-live-hud">
+          <div className="game-header-banner-main compact">
+            <div className="game-header-banner-left mp-hud-left-cluster">
+              <span className="game-header-banner-icon compact" aria-hidden="true">
+                <MessageSquareQuote size={17} strokeWidth={2} />
               </span>
-            )}
-            {isPlaying && rs && (
+              <span className="stat-pill mp-round-stat-pill">
+                <span className="stat-pill-label mp-round-mobile-hide">
+                  {t.mpRoundLabel}
+                </span>
+                <span className="stat-pill-value">
+                  {lobby.currentRound}/{lobby.settings.roundsCount}
+                </span>
+              </span>
               <span
-                className={`mp-hud-timer font-mono ${isUrgent ? 'urgent' : ''}`}
-                title={isFinalStep ? t.mpFinalStepTimerLabel : t.mpStepTimerLabel}
+                className="cm-lang-pill font-mono"
+                title={t.cmLangTooltip}
               >
-                <Clock size={13} strokeWidth={1.75} />
-                <strong>
-                  {stepRemainingSec}
-                  {t.mpSecondsShort}
-                </strong>
+                {t.cmLangPill}
               </span>
-            )}
+            </div>
+
+            <div className="game-header-banner-stats">
+              {rs && (
+                <span className="stat-pill">
+                  <span className="stat-pill-label dossier-chip-prefix">
+                    {t.chatStepCounterPrefix}
+                  </span>
+                  <span className="stat-pill-value">
+                    {rs.currentStep}/{rs.totalSteps}
+                  </span>
+                </span>
+              )}
+              {isPlaying && rs && (
+                <span
+                  className={`mp-hud-timer font-mono ${isUrgent ? 'urgent' : ''}`}
+                  title={isFinalStep ? t.mpFinalStepTimerLabel : t.mpStepTimerLabel}
+                >
+                  <Clock size={13} strokeWidth={2} />
+                  <strong>
+                    {stepRemainingSec}
+                    {t.mpSecondsShort}
+                  </strong>
+                </span>
+              )}
+              <button
+                type="button"
+                className="btn-tactile btn-tactile-ghost sm danger mp-leave-icon-btn"
+                title={t.mpLeaveLobbyBtn}
+                aria-label={t.mpLeaveLobbyBtn}
+                onClick={() => void handleLeave()}
+              >
+                <LogOut size={13} strokeWidth={2} />
+                <span className="mp-leave-label">{t.mpLeaveLobbyBtn}</span>
+              </button>
+            </div>
           </div>
 
-          <div className="dossier-strip-right">
-            <button
-              type="button"
-              className="mp-leave-icon-btn"
-              title={t.mpLeaveLobbyBtn}
-              aria-label={t.mpLeaveLobbyBtn}
-              onClick={() => void handleLeave()}
-            >
-              <LogOut size={13} strokeWidth={1.75} />
-              <span className="mp-leave-label">{t.mpLeaveLobbyBtn}</span>
-            </button>
-          </div>
+          {isPlaying && rs && (
+            <div className="mp-flat-timer-track" aria-hidden="true">
+              <div
+                className={`mp-flat-timer-fill ${isUrgent ? 'urgent' : ''}`}
+                style={{ transform: `scaleX(${stepProgressPct / 100})` }}
+              />
+            </div>
+          )}
         </header>
-
-        {/* Crisp Flat Countdown Bar */}
-        {isPlaying && rs && (
-          <div className="mp-flat-timer-track boxed" aria-hidden="true">
-            <div
-              className={`mp-flat-timer-fill ${isUrgent ? 'urgent' : ''}`}
-              style={{ width: `${stepProgressPct}%` }}
-            />
-          </div>
-        )}
 
         {/* Compact Horizontal Player Ticker */}
         <div className="mp-ticker-panel">{renderPlayerTicker()}</div>
@@ -1206,16 +1230,16 @@ export function MultiplayerGame({
 
               <button
                 type="button"
-                className="dossier-guess-btn"
+                className="btn-tactile btn-tactile-primary dossier-guess-btn"
                 disabled={!isPlaying || !selectedAnime || isGuessing}
                 aria-label={t.chatSendGuessAria}
                 title={t.guessBtn}
                 onClick={() => void handleSubmitGuess()}
               >
                 {isGuessing ? (
-                  <Loader2 size={15} strokeWidth={1.75} className="spin-icon" />
+                  <Loader2 size={15} strokeWidth={2} className="spin-icon" />
                 ) : (
-                  <SendHorizontal size={15} strokeWidth={1.75} />
+                  <SendHorizontal size={15} strokeWidth={2} />
                 )}
                 <span className="dossier-guess-label">{t.guessBtn}</span>
               </button>
@@ -1224,14 +1248,14 @@ export function MultiplayerGame({
             <div className="dossier-dock-actions dossier-dock-secondary single-action">
               <button
                 type="button"
-                className={`dossier-secondary-btn ${hasUserVoted ? 'voted' : ''}`}
+                className={`btn-tactile btn-tactile-secondary dossier-secondary-btn ${hasUserVoted ? 'voted' : ''}`}
                 disabled={!isPlaying || hasUserVoted || isVoting || isRoundLoading}
                 onClick={() => void handleVoteNext()}
               >
                 {nextIsUnredact ? (
-                  <Eye size={15} strokeWidth={1.75} />
+                  <Eye size={15} strokeWidth={2} />
                 ) : (
-                  <SkipForward size={15} strokeWidth={1.75} />
+                  <SkipForward size={15} strokeWidth={2} />
                 )}
                 <span>
                   {isFinalStep
@@ -1260,7 +1284,8 @@ export function MultiplayerGame({
 
     return (
       <section
-        className="op-game-shell mp-opening-shell"
+        className="op-game-shell mp-opening-shell kinetic-opening-shell"
+        data-hue-mode="multiplayer"
         aria-label={t.mpModeOpening}
       >
         {/* Background audio preloader during 3s intermission before round timer starts */}
@@ -1274,62 +1299,67 @@ export function MultiplayerGame({
           />
         )}
 
-        {/* Top Control Strip */}
-        <header className="dossier-control-strip mp-dossier-header">
-          <div className="mp-dossier-head-left">
-            <span className="dossier-strip-kicker font-mono">
-              <Disc3 size={14} strokeWidth={1.75} />
-              <span>{t.mpModeOpening}</span>
-            </span>
-            <span className="dossier-meta-chip font-mono">
-              {t.mpRoundLabel.toUpperCase()}{' '}
-              <strong>
-                {lobby.currentRound}/{lobby.settings.roundsCount}
-              </strong>
-            </span>
-            {rs && (
-              <span className="dossier-meta-chip font-mono">
-                <strong>
-                  {rs.currentStep}/{rs.totalSteps}
-                </strong>
+        {/* Compact Top Match HUD Bar */}
+        <header className="game-header-banner mp-live-hud">
+          <div className="game-header-banner-main compact">
+            <div className="game-header-banner-left mp-hud-left-cluster">
+              <span className="game-header-banner-icon compact" aria-hidden="true">
+                <Disc3 size={17} strokeWidth={2} />
               </span>
-            )}
-            {isPlaying && rs && (
-              <span
-                className={`mp-hud-timer font-mono ${isUrgent ? 'urgent' : ''}`}
+              <span className="stat-pill mp-round-stat-pill">
+                <span className="stat-pill-label mp-round-mobile-hide">
+                  {t.mpRoundLabel}
+                </span>
+                <span className="stat-pill-value">
+                  {lobby.currentRound}/{lobby.settings.roundsCount}
+                </span>
+              </span>
+            </div>
+
+            <div className="game-header-banner-stats">
+              {rs && (
+                <span className="stat-pill">
+                  <span className="stat-pill-label dossier-chip-prefix">
+                    {t.chatStepCounterPrefix}
+                  </span>
+                  <span className="stat-pill-value">
+                    {rs.currentStep}/{rs.totalSteps}
+                  </span>
+                </span>
+              )}
+              {isPlaying && rs && (
+                <span
+                  className={`mp-hud-timer font-mono ${isUrgent ? 'urgent' : ''}`}
+                >
+                  <Clock size={13} strokeWidth={2} />
+                  <strong>
+                    {stepRemainingSec}
+                    {t.mpSecondsShort}
+                  </strong>
+                </span>
+              )}
+              <button
+                type="button"
+                className="btn-tactile btn-tactile-ghost sm danger mp-leave-icon-btn"
+                title={t.mpLeaveLobbyBtn}
+                aria-label={t.mpLeaveLobbyBtn}
+                onClick={() => void handleLeave()}
               >
-                <Clock size={13} strokeWidth={1.75} />
-                <strong>
-                  {stepRemainingSec}
-                  {t.mpSecondsShort}
-                </strong>
-              </span>
-            )}
+                <LogOut size={13} strokeWidth={2} />
+                <span className="mp-leave-label">{t.mpLeaveLobbyBtn}</span>
+              </button>
+            </div>
           </div>
 
-          <div className="dossier-strip-right">
-            <button
-              type="button"
-              className="mp-leave-icon-btn"
-              title={t.mpLeaveLobbyBtn}
-              aria-label={t.mpLeaveLobbyBtn}
-              onClick={() => void handleLeave()}
-            >
-              <LogOut size={13} strokeWidth={1.75} />
-              <span className="mp-leave-label">{t.mpLeaveLobbyBtn}</span>
-            </button>
-          </div>
+          {isPlaying && rs && (
+            <div className="mp-flat-timer-track" aria-hidden="true">
+              <div
+                className={`mp-flat-timer-fill ${isUrgent ? 'urgent' : ''}`}
+                style={{ transform: `scaleX(${stepProgressPct / 100})` }}
+              />
+            </div>
+          )}
         </header>
-
-        {/* Crisp Flat Countdown Bar */}
-        {isPlaying && rs && (
-          <div className="mp-flat-timer-track boxed" aria-hidden="true">
-            <div
-              className={`mp-flat-timer-fill ${isUrgent ? 'urgent' : ''}`}
-              style={{ width: `${stepProgressPct}%` }}
-            />
-          </div>
-        )}
 
         {/* Compact Horizontal Player Ticker */}
         <div className="mp-ticker-panel">{renderPlayerTicker()}</div>
@@ -1494,7 +1524,7 @@ export function MultiplayerGame({
                       {isHost && (
                         <button
                           type="button"
-                          className="verdict-next-btn"
+                          className="btn-tactile btn-tactile-primary verdict-next-btn"
                           onClick={() => void nextRound()}
                         >
                           <span>
@@ -1502,7 +1532,7 @@ export function MultiplayerGame({
                               ? t.mpHostFinishNowBtn
                               : t.mpHostNextRoundBtn}
                           </span>
-                          <ArrowRight size={14} strokeWidth={1.75} />
+                          <ArrowRight size={14} strokeWidth={2} />
                         </button>
                       )}
                     </div>
@@ -1576,16 +1606,16 @@ export function MultiplayerGame({
 
               <button
                 type="button"
-                className="dossier-guess-btn"
+                className="btn-tactile btn-tactile-primary dossier-guess-btn"
                 disabled={!isPlaying || !selectedAnime || isGuessing}
                 aria-label={t.chatSendGuessAria}
                 title={t.guessBtn}
                 onClick={() => void handleSubmitGuess()}
               >
                 {isGuessing ? (
-                  <Loader2 size={15} strokeWidth={1.75} className="spin-icon" />
+                  <Loader2 size={15} strokeWidth={2} className="spin-icon" />
                 ) : (
-                  <SendHorizontal size={15} strokeWidth={1.75} />
+                  <SendHorizontal size={15} strokeWidth={2} />
                 )}
                 <span className="dossier-guess-label">{t.guessBtn}</span>
               </button>
@@ -1594,11 +1624,11 @@ export function MultiplayerGame({
             <div className="dossier-dock-actions dossier-dock-secondary single-action">
               <button
                 type="button"
-                className={`dossier-secondary-btn ${hasUserVoted ? 'voted' : ''}`}
+                className={`btn-tactile btn-tactile-secondary dossier-secondary-btn ${hasUserVoted ? 'voted' : ''}`}
                 disabled={!isPlaying || hasUserVoted || isVoting || isRoundLoading}
                 onClick={() => void handleVoteNext()}
               >
-                <SkipForward size={15} strokeWidth={1.75} />
+                <SkipForward size={15} strokeWidth={2} />
                 <span>
                   {isFinalStep ? t.mpSkipRoundVoteBtn : t.mpVoteNextTierBtn} (
                   {voteCount}/{voteRequired})
@@ -1617,62 +1647,72 @@ export function MultiplayerGame({
   const recentAttempts = partyAttempts.slice(-6).reverse();
 
   return (
-    <section className="dossier-game-shell mp-dossier-shell" aria-label={t.mpModeImage}>
-      {/* Top Control Strip */}
-      <header className="dossier-control-strip mp-dossier-header">
-        <div className="mp-dossier-head-left">
-          <span className="dossier-meta-chip font-mono">
-            {t.mpRoundLabel.toUpperCase()}{' '}
-            <strong>
-              {lobby.currentRound}/{lobby.settings.roundsCount}
-            </strong>
-          </span>
-          {rs && (
-            <span className="dossier-meta-chip font-mono">
-              <span className="dossier-chip-prefix">
-                {t.imgFrameCounterPrefix}{' '}
+    <section
+      className="dossier-game-shell mp-dossier-shell kinetic-image-shell"
+      data-hue-mode="multiplayer"
+      aria-label={t.mpModeImage}
+    >
+      {/* Compact Top Match HUD Bar */}
+      <header className="game-header-banner mp-live-hud">
+        <div className="game-header-banner-main compact">
+          <div className="game-header-banner-left mp-hud-left-cluster">
+            <span className="game-header-banner-icon compact" aria-hidden="true">
+              <Film size={17} strokeWidth={2} />
+            </span>
+            <span className="stat-pill mp-round-stat-pill">
+              <span className="stat-pill-label mp-round-mobile-hide">
+                {t.mpRoundLabel}
               </span>
-              <strong>
-                {rs.currentStep}/{rs.totalSteps}
-              </strong>
+              <span className="stat-pill-value">
+                {lobby.currentRound}/{lobby.settings.roundsCount}
+              </span>
             </span>
-          )}
-          {isPlaying && rs && (
-            <span
-              className={`mp-hud-timer font-mono ${isUrgent ? 'urgent' : ''}`}
+          </div>
+
+          <div className="game-header-banner-stats">
+            {rs && (
+              <span className="stat-pill">
+                <span className="stat-pill-label dossier-chip-prefix">
+                  {t.imgFrameCounterPrefix}
+                </span>
+                <span className="stat-pill-value">
+                  {rs.currentStep}/{rs.totalSteps}
+                </span>
+              </span>
+            )}
+            {isPlaying && rs && (
+              <span
+                className={`mp-hud-timer font-mono ${isUrgent ? 'urgent' : ''}`}
+              >
+                <Clock size={13} strokeWidth={2} />
+                <strong>
+                  {stepRemainingSec}
+                  {t.mpSecondsShort}
+                </strong>
+              </span>
+            )}
+            <button
+              type="button"
+              className="btn-tactile btn-tactile-ghost sm danger mp-leave-icon-btn"
+              title={t.mpLeaveLobbyBtn}
+              aria-label={t.mpLeaveLobbyBtn}
+              onClick={() => void handleLeave()}
             >
-              <Clock size={13} strokeWidth={1.75} />
-              <strong>
-                {stepRemainingSec}
-                {t.mpSecondsShort}
-              </strong>
-            </span>
-          )}
+              <LogOut size={13} strokeWidth={2} />
+              <span className="mp-leave-label">{t.mpLeaveLobbyBtn}</span>
+            </button>
+          </div>
         </div>
 
-        <div className="dossier-strip-right">
-          <button
-            type="button"
-            className="mp-leave-icon-btn"
-            title={t.mpLeaveLobbyBtn}
-            aria-label={t.mpLeaveLobbyBtn}
-            onClick={() => void handleLeave()}
-          >
-            <LogOut size={13} strokeWidth={1.75} />
-            <span className="mp-leave-label">{t.mpLeaveLobbyBtn}</span>
-          </button>
-        </div>
+        {isPlaying && rs && (
+          <div className="mp-flat-timer-track" aria-hidden="true">
+            <div
+              className={`mp-flat-timer-fill ${isUrgent ? 'urgent' : ''}`}
+              style={{ transform: `scaleX(${stepProgressPct / 100})` }}
+            />
+          </div>
+        )}
       </header>
-
-      {/* Crisp Flat Countdown Bar */}
-      {isPlaying && rs && (
-        <div className="mp-flat-timer-track boxed" aria-hidden="true">
-          <div
-            className={`mp-flat-timer-fill ${isUrgent ? 'urgent' : ''}`}
-            style={{ width: `${stepProgressPct}%` }}
-          />
-        </div>
-      )}
 
       {/* Compact Horizontal Player Ticker */}
       <div className="mp-ticker-panel">{renderPlayerTicker()}</div>
@@ -1692,8 +1732,8 @@ export function MultiplayerGame({
         </div>
       )}
 
-      {/* Two-Part Visual Stage */}
-      <div className="dossier-visual-stage">
+      {/* Kinetic Beatmap-Style Visual Stage + 4-Frame Strip */}
+      <div className="dossier-visual-stage kinetic-image-stage">
         {/* Left: Focal Inspection Canvas + Stamped Winner Overlay */}
         <div className="focal-viewer-panel">
           {isRoundLoading ? (
@@ -1863,7 +1903,7 @@ export function MultiplayerGame({
                       {isHost && (
                         <button
                           type="button"
-                          className="verdict-next-btn compact"
+                          className="btn-tactile btn-tactile-primary sm verdict-next-btn compact"
                           onClick={() => void nextRound()}
                         >
                           <span>
@@ -1871,7 +1911,7 @@ export function MultiplayerGame({
                               ? t.mpHostFinishNowBtn
                               : t.mpHostNextRoundBtn}
                           </span>
-                          <ArrowRight size={14} strokeWidth={1.75} />
+                          <ArrowRight size={14} strokeWidth={2} />
                         </button>
                       )}
                     </div>
@@ -2012,16 +2052,16 @@ export function MultiplayerGame({
 
             <button
               type="button"
-              className="dossier-guess-btn"
+              className="btn-tactile btn-tactile-primary dossier-guess-btn"
               disabled={!isPlaying || !selectedAnime || isGuessing}
               aria-label={t.chatSendGuessAria}
               title={t.guessBtn}
               onClick={() => void handleSubmitGuess()}
             >
               {isGuessing ? (
-                <Loader2 size={15} strokeWidth={1.75} className="spin-icon" />
+                <Loader2 size={15} strokeWidth={2} className="spin-icon" />
               ) : (
-                <SendHorizontal size={15} strokeWidth={1.75} />
+                <SendHorizontal size={15} strokeWidth={2} />
               )}
               <span className="dossier-guess-label">{t.guessBtn}</span>
             </button>
@@ -2030,11 +2070,11 @@ export function MultiplayerGame({
           <div className="dossier-dock-actions dossier-dock-secondary single-action">
             <button
               type="button"
-              className={`dossier-secondary-btn ${hasUserVoted ? 'voted' : ''}`}
+              className={`btn-tactile btn-tactile-secondary dossier-secondary-btn ${hasUserVoted ? 'voted' : ''}`}
               disabled={!isPlaying || hasUserVoted || isVoting || isRoundLoading}
               onClick={() => void handleVoteNext()}
             >
-              <SkipForward size={15} strokeWidth={1.75} />
+              <SkipForward size={15} strokeWidth={2} />
               <span>
                 {isFinalStep ? t.mpSkipRoundVoteBtn : t.mpNextClueVoteBtn} (
                 {voteCount}/{voteRequired})

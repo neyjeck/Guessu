@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { Loader2, Search, X } from 'lucide-react';
+import { Film, Loader2, Search, X } from 'lucide-react';
 import { apiClient } from '../api/client';
 import { AppLanguage, useLanguage } from '../context/LanguageContext';
 
@@ -445,13 +445,21 @@ export function AnimeAutocompleteInput({
                       }}
                       onClick={() => handleSelect(item)}
                     >
-                      {item.coverUrl && (
+                      {item.coverUrl ? (
                         <img
                           src={item.coverUrl}
                           alt={primary}
+                          referrerPolicy="no-referrer"
                           className="autocomplete-cover"
                           loading="lazy"
                         />
+                      ) : (
+                        <span
+                          className="autocomplete-cover autocomplete-cover-fallback"
+                          aria-hidden="true"
+                        >
+                          <Film size={14} strokeWidth={1.75} />
+                        </span>
                       )}
                       <div className="autocomplete-titles">
                         <div className="autocomplete-primary-title">
