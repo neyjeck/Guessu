@@ -174,9 +174,6 @@ export function SettingsPage() {
       <section className="editorial-panel">
         <div className="editorial-panel-head">
           <div>
-            <span className="editorial-kicker font-mono">
-              01 // {t.settingsThemeSectionTitle}
-            </span>
             <h3 className="editorial-panel-title">
               <Palette size={16} strokeWidth={1.75} />
               <span>{t.settingsThemeSectionTitle}</span>
@@ -240,9 +237,6 @@ export function SettingsPage() {
       <section className="editorial-panel">
         <div className="editorial-panel-head">
           <div>
-            <span className="editorial-kicker font-mono">
-              02 // {t.settingsAudioSectionTitle}
-            </span>
             <h3 className="editorial-panel-title">
               <Volume2 size={16} strokeWidth={1.75} />
               <span>{t.settingsAudioSectionTitle}</span>
@@ -346,9 +340,6 @@ export function SettingsPage() {
       <section className="editorial-panel">
         <div className="editorial-panel-head">
           <div>
-            <span className="editorial-kicker font-mono">
-              03 // {t.settingsPrivacySectionTitle}
-            </span>
             <h3 className="editorial-panel-title">
               <Shield size={16} strokeWidth={1.75} />
               <span>{t.settingsPrivacySectionTitle}</span>

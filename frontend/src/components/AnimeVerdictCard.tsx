@@ -236,7 +236,7 @@ export function AnimeVerdictCard({
           {originalTitle && (
             <p className="verdict-subtitle">
               <span className="cm-verdict-orig-key font-mono">
-                {t.cmOriginalTitlePrefix} //
+                {t.cmOriginalTitlePrefix}:
               </span>{' '}
               {originalTitle}
             </p>

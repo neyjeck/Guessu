@@ -410,7 +410,9 @@ export function LandingPage({
 
                   <div className="dossier-clue-row">
                     <div className="dossier-clue-meta">
-                      <span className="dossier-clue-index">01 // CLUE</span>
+                      <span className="dossier-clue-index">
+                        {t.clueStepLabel} 1
+                      </span>
                       <span className="dossier-tier-chip hard">
                         {t.mpClueHard}
                       </span>
@@ -420,7 +422,9 @@ export function LandingPage({
 
                   <div className="dossier-clue-row highlighted">
                     <div className="dossier-clue-meta">
-                      <span className="dossier-clue-index">02 // CLUE</span>
+                      <span className="dossier-clue-index">
+                        {t.clueStepLabel} 2
+                      </span>
                       <span className="dossier-tier-chip medium">
                         {t.mpClueMedium}
                       </span>
@@ -478,7 +482,7 @@ export function LandingPage({
 
                   <div className="portal-preview-foot-strip font-mono">
                     <span>
-                      FRAME {CONTACT_FRAMES[activeFrameIdx].index} / 04
+                      {t.imgFrameCounterPrefix} {activeFrameIdx + 1} / 4
                     </span>
                     <span className="portal-preview-accent-readout">
                       {t[CONTACT_FRAMES[activeFrameIdx].tierKey]}
@@ -491,7 +495,7 @@ export function LandingPage({
                 <div className="portal-preview-pane">
                   <div className="portal-preview-head">
                     <span className="dossier-file-id">
-                      VAULT // 3-CARD PACK DROP
+                      {t.landingFeatureCardsTitle} · {t.packCardsCountLabel}
                     </span>
                     <span className="dossier-step-tag">JADE · SSS</span>
                   </div>

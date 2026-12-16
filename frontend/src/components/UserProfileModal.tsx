@@ -166,9 +166,6 @@ export function UserProfileModal({ userId, onClose }: UserProfileModalProps) {
               <UserIcon size={18} strokeWidth={2} />
             </span>
             <div className="editorial-modal-title-group">
-              <span className="editorial-kicker font-mono">
-                {t.profileDossierKicker}
-              </span>
               <h2 id="user-profile-modal-title" className="editorial-modal-title">
                 <span>{t.userProfileTitle}</span>
               </h2>
@@ -352,7 +349,7 @@ export function UserProfileModal({ userId, onClose }: UserProfileModalProps) {
                   {/* Compact 4-Tile Stat Strip */}
                   <div className="dossier-section">
                     <div className="dossier-section-head font-mono">
-                      <span>01 // {t.statsSectionTitle}</span>
+                      <span>{t.statsSectionTitle}</span>
                     </div>
                     {profile.showStats && profile.stats ? (
                       <div className="kinetic-profile-stats-grid modal-stats font-mono">
@@ -397,11 +394,11 @@ export function UserProfileModal({ userId, onClose }: UserProfileModalProps) {
                     )}
                   </div>
 
-                  {/* 02 // Collectible Card Showcase (up to 6 slots) */}
+                  {/* Collectible Card Showcase (up to 6 slots) */}
                   <div className="dossier-section">
                     <div className="dossier-section-head font-mono">
                       <span className="dossier-section-label">
-                        <Layers size={12} strokeWidth={1.75} /> 02 //{' '}
+                        <Layers size={12} strokeWidth={1.75} />{' '}
                         {t.showcaseSectionTitle}
                       </span>
                       <span>

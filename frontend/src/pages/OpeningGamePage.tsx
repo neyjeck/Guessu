@@ -634,7 +634,7 @@ export function OpeningGamePage({
                       <div className="op-verdict-track-meta">
                         <div className="op-track-row">
                           <span className="op-track-key font-mono">
-                            {t.opSongLabel} //
+                            {t.opSongLabel}:
                           </span>
                           <strong className="op-track-val">
                             {gameState.openingMeta.songTitle}
@@ -642,7 +642,7 @@ export function OpeningGamePage({
                         </div>
                         <div className="op-track-row">
                           <span className="op-track-key font-mono">
-                            {t.opArtistLabel} //
+                            {t.opArtistLabel}:
                           </span>
                           <span className="op-track-val secondary">
                             {gameState.openingMeta.artistName ||
@@ -675,7 +675,7 @@ export function OpeningGamePage({
           {(wrongGuesses.length > 0 || pendingGuess) && (
             <div className="dossier-attempts-strip">
               <span className="dossier-attempts-label font-mono">
-                {t.imgAttemptsLabel} //
+                {t.imgAttemptsLabel}:
               </span>
               <div className="dossier-attempts-chips">
                 {wrongGuesses.map((entry, idx) => (

@@ -182,9 +182,6 @@ export function PlayTogetherModal({
               <Users size={19} strokeWidth={2} />
             </span>
             <div className="editorial-modal-title-group">
-              <span className="editorial-kicker font-mono">
-                {t.mpModalKicker}
-              </span>
               <h2 id="mp-modal-title" className="editorial-modal-title">
                 <span>{t.mpModalTitle}</span>
               </h2>

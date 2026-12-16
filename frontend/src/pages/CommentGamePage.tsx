@@ -568,7 +568,7 @@ export function CommentGamePage({
           {(wrongGuesses.length > 0 || pendingGuess) && (
             <div className="dossier-attempts-strip">
               <span className="dossier-attempts-label font-mono">
-                {t.imgAttemptsLabel} //
+                {t.imgAttemptsLabel}:
               </span>
               <div className="dossier-attempts-chips">
                 {wrongGuesses.map((entry, idx) => (

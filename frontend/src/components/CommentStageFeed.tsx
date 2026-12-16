@@ -191,7 +191,6 @@ export function CommentStageFeed({
           const isNewest = idx === orderedComments.length - 1;
           const showAvatar =
             Boolean(comment.authorAvatarUrl) && !brokenAvatars[comment.id];
-          const paddedStage = String(comment.stage).padStart(2, '0');
 
           return (
             <article
@@ -232,8 +231,7 @@ export function CommentStageFeed({
                   <span
                     className={`cm-stage-badge stage-${comment.stage} font-mono`}
                   >
-                    {paddedStage}/{String(totalSteps).padStart(2, '0')} //{' '}
-                    {stageNames[comment.stage]}
+                    {comment.stage}/{totalSteps} · {stageNames[comment.stage]}
                   </span>
                   <Quote
                     size={14}

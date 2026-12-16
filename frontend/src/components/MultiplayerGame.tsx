@@ -315,7 +315,7 @@ export function MultiplayerGame({
               </span>
               <div className="mp-finished-header-left">
                 <span className="editorial-kicker font-mono">
-                  {t.mpLobbyTicketKicker} // {lobby.code}
+                  {t.mpLobbyTicketKicker}: {lobby.code}
                 </span>
                 <h2 className="mp-finished-title">{t.mpFinalPodiumTitle}</h2>
                 <p className="mp-finished-sub">{t.mpFinalSubtitle}</p>
@@ -1386,7 +1386,7 @@ export function MultiplayerGame({
               <span className="focal-ready-tag font-mono">
                 {t.mpOpeningPreloadTitle}{' '}
                 {roundLoadingInfo
-                  ? `// ${roundLoadingInfo.nextRound}/${roundLoadingInfo.roundsCount}`
+                  ? `· ${roundLoadingInfo.nextRound}/${roundLoadingInfo.roundsCount}`
                   : ''}
               </span>
               <p className="focal-empty-copy">{t.mpOpeningPreloadSub}</p>
@@ -1503,7 +1503,7 @@ export function MultiplayerGame({
                           <div className="op-verdict-track-meta">
                             <div className="op-track-row">
                               <span className="op-track-key font-mono">
-                                {t.opSongLabel} //
+                                {t.opSongLabel}:
                               </span>
                               <strong className="op-track-val">
                                 {rs.openingMeta.songTitle}
@@ -1511,7 +1511,7 @@ export function MultiplayerGame({
                             </div>
                             <div className="op-track-row">
                               <span className="op-track-key font-mono">
-                                {t.opArtistLabel} //
+                                {t.opArtistLabel}:
                               </span>
                               <span className="op-track-val secondary">
                                 {rs.openingMeta.artistName || t.opUnknownArtist}
@@ -1756,10 +1756,9 @@ export function MultiplayerGame({
             <div className="focal-canvas-wrap">
               <div className="focal-frame-tag font-mono">
                 <span>
-                  {t.imgFrameCounterPrefix}{' '}
-                  {String(activeImage.step).padStart(2, '0')}
+                  {t.imgFrameCounterPrefix} {activeImage.step}
                 </span>
-                <span className="focal-tag-sep">//</span>
+                <span className="focal-tag-sep">·</span>
                 <span>{tierLabelMap[activeImage.tier]}</span>
               </div>
 
@@ -1798,7 +1797,7 @@ export function MultiplayerGame({
               {isRoundResult && activeImage.label && (
                 <div className="focal-character-caption">
                   <span className="focal-caption-index font-mono">
-                    {String(activeImage.step).padStart(2, '0')} //
+                    #{activeImage.step}
                   </span>
                   <span className="focal-caption-name">{activeImage.label}</span>
                 </div>
@@ -1922,15 +1921,8 @@ export function MultiplayerGame({
           )}
         </div>
 
-        {/* Right: Synchronized 4-Frame Contact Sheet */}
+        {/* Right: Synchronized 4-Frame Strip */}
         <aside className="contact-sheet-panel" aria-label={t.imgContactSheetLabel}>
-          <div className="contact-sheet-bar">
-            <span className="contact-sheet-bar-title font-mono">
-              {t.imgContactSheetLabel}
-            </span>
-            <span className="contact-sheet-bar-code font-mono">01—04</span>
-          </div>
-
           <div className="contact-sheet-grid">
             {[1, 2, 3, 4].map((step) => {
               const item = imagesByStep.get(step);

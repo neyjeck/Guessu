@@ -242,9 +242,6 @@ export function MultiplayerLobby({
           <section className="editorial-panel">
             <div className="editorial-panel-head">
               <div>
-                <span className="editorial-kicker font-mono">
-                  01 // {t.mpLobbyRosterKicker}
-                </span>
                 <h3 className="editorial-panel-title">
                   <Users size={16} strokeWidth={1.75} />
                   <span>{t.mpPlayersTitle}</span>
@@ -434,9 +431,6 @@ export function MultiplayerLobby({
           <section className="editorial-panel">
             <div className="editorial-panel-head">
               <div>
-                <span className="editorial-kicker font-mono">
-                  02 // {t.mpLobbyManifestoKicker}
-                </span>
                 <h3 className="editorial-panel-title">
                   <Settings2 size={16} strokeWidth={1.75} />
                   <span>{t.mpRulesTitle}</span>

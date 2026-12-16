@@ -219,7 +219,7 @@ export function PackOpeningModal({
                               className="pack-card-back-slot font-mono"
                               aria-hidden="true"
                             >
-                              0{idx + 1} // 03
+                              {idx + 1} / 3
                             </span>
                             <span
                               className="pack-card-back-q font-display"

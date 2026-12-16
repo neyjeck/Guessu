@@ -391,7 +391,7 @@ export function ProfilePage({
         <div className="editorial-panel-head showcase-panel-head">
           <div>
             <span className="editorial-kicker font-mono">
-              01 // {t.showcaseSectionTitle}
+              {t.showcaseSectionTitle}
             </span>
             <p className="editorial-panel-sub">{t.showcaseSectionSubtitle}</p>
           </div>
@@ -462,7 +462,7 @@ export function ProfilePage({
         <div className="editorial-panel-head">
           <div>
             <span className="editorial-kicker font-mono">
-              02 // {t.profileEditIdentityTitle}
+              {t.profileEditIdentityTitle}
             </span>
           </div>
         </div>

@@ -304,9 +304,6 @@ export function ShowcaseEditorModal({
               <Layers size={18} strokeWidth={2} />
             </span>
             <div className="editorial-modal-title-group">
-              <span className="editorial-kicker font-mono">
-                {t.showcaseEditorKicker}
-              </span>
               <h2 id="showcase-editor-title" className="editorial-modal-title">
                 <span>{t.showcaseEditorTitle}</span>
               </h2>

@@ -620,13 +620,12 @@ export function ImageGameTest({
             </div>
           ) : (
             <div className="focal-canvas-wrap">
-              {/* Top-left archival frame tag */}
+              {/* Top-left frame badge */}
               <div className="focal-frame-tag font-mono">
                 <span>
-                  {t.imgFrameCounterPrefix}{' '}
-                  {String(activeImage.step).padStart(2, '0')}
+                  {t.imgFrameCounterPrefix} {activeImage.step}
                 </span>
-                <span className="focal-tag-sep">//</span>
+                <span className="focal-tag-sep">·</span>
                 <span>{tierLabelMap[activeImage.tier]}</span>
               </div>
 
@@ -666,7 +665,7 @@ export function ImageGameTest({
               {isFinished && activeImage.label && (
                 <div className="focal-character-caption">
                   <span className="focal-caption-index font-mono">
-                    {String(activeImage.step).padStart(2, '0')} //
+                    #{activeImage.step}
                   </span>
                   <span className="focal-caption-name">
                     {activeImage.label}
@@ -677,15 +676,8 @@ export function ImageGameTest({
           )}
         </div>
 
-        {/* Right / Bottom 4-Frame 35mm Contact Sheet Strip */}
+        {/* Right / Bottom 4-Frame Progression Strip */}
         <aside className="contact-sheet-panel" aria-label={t.imgContactSheetLabel}>
-          <div className="contact-sheet-bar">
-            <span className="contact-sheet-bar-title font-mono">
-              {t.imgContactSheetLabel}
-            </span>
-            <span className="contact-sheet-bar-code font-mono">01—04</span>
-          </div>
-
           <div className="contact-sheet-grid">
             {[1, 2, 3, 4].map((step) => {
               const item = imagesByStep.get(step);

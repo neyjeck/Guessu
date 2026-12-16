@@ -208,7 +208,6 @@ export function FriendsMenu({
               <Users size={18} strokeWidth={2} />
             </span>
             <div className="editorial-modal-title-group">
-              <span className="editorial-kicker font-mono">{t.friendsKicker}</span>
               <h2 id="friends-modal-title" className="editorial-modal-title">
                 <span>{t.friendsTitle}</span>
               </h2>

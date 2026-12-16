@@ -344,15 +344,6 @@ export function AuthDossierCard({
     window.location.href = resolveBackendUrl('/api/auth/google');
   };
 
-  const kickerText =
-    activeTab === 'login'
-      ? t.authKickerLogin
-      : activeTab === 'register'
-        ? t.authKickerRegister
-        : activeTab === 'verify-email'
-          ? t.authKickerVerify
-          : t.authKickerReset;
-
   const modalTitle =
     activeTab === 'login'
       ? t.authTitleLogin
@@ -373,7 +364,6 @@ export function AuthDossierCard({
               <span className="guessu-emblem-glyph">G</span>
             </span>
             <span className="auth-brand-wordmark">{t.brandTitle}</span>
-            <span className="auth-dossier-kicker">{kickerText}</span>
           </div>
           <div className="auth-modal-brand">
             <ShieldCheck size={19} strokeWidth={2} />

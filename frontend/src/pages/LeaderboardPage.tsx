@@ -257,7 +257,7 @@ export function LeaderboardPage({
           {/* Editorial Top 3 Showcase Strip */}
           <section className="lb-top3-section" aria-label={t.lbTop3Label}>
             <div className="lb-section-bar font-mono">
-              <span>01 // {t.lbTop3Label}</span>
+              <span>{t.lbTop3Label}</span>
               {user && currentUser?.isInTop100 && (
                 <span className="lb-user-inline-rank">
                   {t.leaderboardMyRankLabel}: <strong>#{currentUser.rank}</strong>{' '}
@@ -372,7 +372,7 @@ export function LeaderboardPage({
           {rankedList.length > 0 && (
             <section className="lb-table-section" aria-label={t.lbTableLabel}>
               <div className="lb-section-bar font-mono">
-                <span>02 // {t.lbTableLabel}</span>
+                <span>{t.lbTableLabel}</span>
                 <span>{entries.length}</span>
               </div>
 

@@ -63,7 +63,7 @@ export function PackVisual({
         </div>
 
         <div className="pack-title-block">
-          <span className="pack-brand-micro font-mono">GUESSU // ARCHIVE</span>
+          <span className="pack-brand-micro font-mono">GUESSU</span>
           <strong className="pack-tier-name">{tierLabel}</strong>
           <span className="pack-type-stamp font-mono">{typeLabel}</span>
           {tier === 'JADE' && (
