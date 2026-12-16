@@ -12,7 +12,7 @@ tags:
 > **Note:** Keep this file strictly under 100 lines. Read at the start of every session and update upon task completion.
 
 ## Current Context
-- **Active Branch:** `feat/cards-packs-system` (branched from `staging`)
+- **Active Branch:** `feat/kinetic-game-redesign` (branched from `staging`)
 - **Latest Release Branch:** `main` (initial scaffolding synced)
 - **CI Pipeline:** `.github/workflows/ci.yml` configured for `main`, `dev`, and `feat/**`
 - **Database Status:** Prisma migrations through `add_cards_and_packs` applied (`Card`, `UserPack`, `UserCard`, `UserProfileCard` + `CardType`/`CardRarity`/`PackTier` enums; `AnimeComment` pool + `GameMode.COMMENTS`, `AnimeOpening` with 664 active openings across 152 franchises, `User.rating` DESC index, `Friendship`, `AnimeImagePack` v2, 30,549-row catalog / 21,444 roots / 9,105 sequels, `pg_trgm` & GIN indexes).
@@ -76,6 +76,11 @@ tags:
 - [x] Collectible Cards & Packs — Part 3: Frontend Collectible Cards, Packs, Inventory, Flip Opening, Drop Toast, Showcase & i18n (`feat/cards-packs-system`):
   - Built Tokyo Editorial / Archival Dossier `CollectibleCard` (`2:3`, 8 escalating rarity finishes `E..SSS` topped by Imperial Jade + Warm Gold trim), `PackVisual` (5 tiers × `ANIME`/`CHARACTER`, GPU-only `transform`/`opacity` sheen), `PackOpeningModal` (anti-abuse atomic open, `~350ms` split transition, 3D `rotateY(180deg)` flip with `SSS` jade edge hint), and non-intrusive `PackDropToast` wired across all 4 Solo modes + Online Multiplayer via `InventoryContext`.
   - Built `InventoryPage` (`/inventory`, Packs + Cards sub-tabs with type/rarity/sort/debounced search & pagination) + Inventory navbar/mobile tab with vermilion pack counter badge, replaced legacy profile favorites with owned 6-slot Card Showcase + `ShowcaseEditorModal` (`PUT /api/profile/showcase`) in `ProfilePage` & `UserProfileModal`, and localized 100% of UI & card strings across `UA · EN · RU`.
+
+- [x] Kinetic Game UI Redesign — Part 1: Design System Foundation, Dynamic Hue Engine, Navigation Shell, Landing & Auth (`feat/kinetic-game-redesign`):
+  - Rewrote `docs/DESIGN_SYSTEM.md` ("Kinetic Game UI — Guessu Edition"), loaded `Rubik`, `Manrope`, and `JetBrains Mono` (`cyrillic` + `latin`) in `frontend/index.html`, and implemented the 8-mode dynamic `--hue` engine (`data-hue-mode`), opaque hue-tinted dark surfaces, custom scrollbars, and `.btn-tactile` / `.game-header-banner` / `.stat-pill` primitives in `frontend/src/index.css`.
+  - Redesigned Desktop/Tablet/Mobile navigation (`Navbar.tsx`, `GameLanguageSwitcher.tsx`, `App.tsx`) with tilted kinetic Guessu emblem, strictly **one** compact `UA · EN · RU` segmented switcher, rank-bordered mini User Pill, Inventory & Friends counters, and tactile fixed bottom bar with a 2×2 hue-accented Solo Mode sheet hidden during active Multiplayer matches/modals.
+  - Redesigned `LandingPage.tsx` (chevron-lattice portal hero, 3-tab live Text/Frames/Cards preview card, 8-module hue-coded `1/2/4`-col mode showcase grid) and `AuthModal.tsx`/`AuthView` (top-accented tactile game-panel card, inset inputs, tactile submit/Google OAuth buttons) with 100% `UA/EN/RU` localization.
 
 ## Tasks In Progress
 - [ ] Production deployment (`docs/DEPLOY.md`) and release cut (`dev` -> `main` upon user approval).

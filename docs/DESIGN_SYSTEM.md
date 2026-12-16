@@ -5,79 +5,114 @@ tags:
   - guessu
 ---
 
-# Design System — Tokyo Editorial / Archival Dossier
+# Design System — Kinetic Game UI (Guessu Edition)
 
 ← Back to [[INDEX]] | State: [[STATE]]
 
-This document defines the visual language, color tokens, typography scale, layout geometry, and strict anti-slop rules for **Guessu**, the archival anime deduction web application.
+This document defines the visual language, dynamic per-section hue engine, opaque layered surface architecture, typography, tactile primitives, and strict anti-slop rules for **Guessu**.
+
+---
 
 ## 1. Visual Philosophy
 
-**Tokyo Editorial / Archival Dossier** pairs the restraint of Japanese editorial print design (hairline structural grids, numbered section indices, contact-sheet photography framing, tabular numerals) with warm sumi-ink dark surfaces and a single **Hanko Vermilion** accent.
+**Kinetic Game UI — Guessu Edition** draws inspiration from the tactile, high-density, game-first polish of **osu! web / osu!lazer** while establishing a **100% original Guessu identity**:
 
-Every screen should read like a sharp, tactile archival dossier: quiet surfaces, deliberate hierarchy, generous negative space, and one unmistakable primary call to action per view.
+- **Opaque, Hue-Tinted Layered Dark Surfaces:** Every canvas, panel, card, and elevated control sits on an opaque, chroma-tinted dark neutral derived from the active section's `--hue`. Never flat `#000000` and never generic gray.
+- **Physical, Tactile Feedback:** Primary controls and mode tabs feel like real arcade/game switches — crisp `3px` bottom lips that brighten subtly on hover and physically depress on press.
+- **Instant Section Context via Dynamic Hue:** Switching between Text Clues, Character Images, Openings, Comments, Multiplayer, Inventory, Leaderboard, and Profile shifts the interface's `--hue` cleanly without layout shifts.
+- **Guessu Signature Geometry:** Tilted kinetic emblem (`skewX(-10deg)` vermilion badge — never osu!'s pink circle) and a subtle 3–4% opacity inline SVG chevron/lattice micro-pattern across game header banners.
 
-## 2. Color Palette & CSS Custom Properties
+---
 
-All colors are declared as CSS custom properties in `frontend/src/index.css` and consumed across every component.
+## 2. Dynamic Per-Section Hue Engine (`data-hue-mode`)
 
-| Token | Hex | Role |
+The root document (`<html>`) and `.app-root` carry a `data-hue-mode` attribute synchronized with the active route or game mode. Any nested showcase card may also declare `data-hue-mode="..."` to preview a mode's native accent locally.
+
+| `data-hue-mode` | `--hue` | Identity Name | Used For |
+| :--- | :---: | :--- | :--- |
+| `home` / `text` | `354` | Signature Guessu Vermilion-Coral | Landing, Auth, Solo Text Clues |
+| `images` | `204` | Cobalt Cyan | Character Image Dossier Mode |
+| `openings` | `332` | Electric Crimson-Rose | Anime Opening Audio Mode |
+| `comments` | `162` | Archive Mint-Teal | 5-Stage Shikimori Comment Mode |
+| `multiplayer` | `34` | Tournament Amber-Gold | Party Lobbies & Live Matches |
+| `inventory` | `152` | Imperial Jade | Packs, Collectible Cards & Inventory |
+| `leaderboard` | `224` | Royal Indigo-Steel | Global & Friends Top-100 Ladder |
+| `profile` / `friends` | `256` | Slate Violet | Player Profile, Settings & Friends |
+
+---
+
+## 3. Surface & Color Tokens
+
+All core surfaces and accents derive directly from `var(--hue)` in `frontend/src/index.css`:
+
+| Token | Value | Role |
 | :--- | :--- | :--- |
-| `--bg-base` | `#0E0E0D` | Warm sumi-ink canvas background |
-| `--bg-surface` | `#161614` | Primary cards, panels, and modal surfaces |
-| `--bg-elevated` | `#1E1E1B` | Elevated elements, inputs, active segments, and tooltips |
-| `--bg-hover` | `#252521` | Subtle hover surface |
-| `--border-color` | `#2A2A26` | Crisp `1px` structural hairline borders and dividers |
-| `--border-strong` | `#3D3D37` | Hover, interactive, and focused structural borders |
-| `--text-primary` | `#F2EFE9` | Warm archival paper primary copy and headings |
-| `--text-secondary` | `#9B978E` | Secondary body copy, labels, and captions |
-| `--text-muted` | `#66635C` | Metadata, indices, katakana tags, and inactive states |
-| `--accent-primary` | `#E03E2D` | **Hanko Vermilion** — primary CTA, active indicators, unread dots |
-| `--accent-hover` | `#C93222` | Primary CTA hover state |
-| `--accent-border` | `#E03E2D` | Focus rings and signature accent borders |
-| `--accent-soft` | `rgba(224, 62, 45, 0.14)` | Low-contrast vermilion tint for selected states |
-| `--accent-text` | `#F4A59C` | High-contrast vermilion-tinted text on dark surfaces |
-| `--state-correct` | `#3FA36C` | Confirmed match, win states, and verified checks |
-| `--state-warning` | `#D99B26` | Streaks, medium tiers, and caution banners |
-| `--state-danger` | `#D64545` | Wrong guesses, surrender actions, and destructive errors |
+| `--bg-base` | `hsl(var(--hue), 14%, 9%)` | Root viewport canvas |
+| `--bg-inset` | `hsl(var(--hue), 16%, 8%)` | Dark inset pills, tracks, and form inputs |
+| `--bg-nav` | `hsl(var(--hue), 16%, 11%)` | Sticky top bar surface |
+| `--bg-nav-bottom` | `hsl(var(--hue), 16%, 10%)` | Mobile/tablet fixed bottom bar surface |
+| `--bg-surface` | `hsl(var(--hue), 13%, 13%)` | Primary panels, modals, auth card, chat shell |
+| `--bg-card` | `hsl(var(--hue), 12%, 17%)` | Interactive cards, mode tiles, item rows |
+| `--bg-elevated` | `hsl(var(--hue), 12%, 22%)` | Raised controls, popovers, active chips |
+| `--bg-hover` | `hsl(var(--hue), 12%, 26%)` | Hover state for elevated controls |
+| `--border-subtle` | `hsl(var(--hue), 12%, 25%)` | Standard structural `1px` border |
+| `--border-strong` | `hsl(var(--hue), 14%, 34%)` | Hover, focused, and active structural border |
+| `--accent` | `hsl(var(--hue), 82%, 60%)` | Primary active accent, indicator bars, CTAs |
+| `--accent-deep` | `hsl(var(--hue), 72%, 42%)` | `3px` tactile button lip, pressed depth, hover fill |
+| `--accent-soft` | `hsla(var(--hue), 82%, 60%, 0.14)` | Low-contrast tinted highlight |
+| `--accent-text` | `hsl(var(--hue), 88%, 76%)` | High-contrast accent text on dark surfaces |
+| `--text-primary` | `#F4F3F6` | Primary headlines and copy |
+| `--text-secondary` | `#B2B0BA` | Secondary labels and descriptions |
+| `--text-muted` | `#7A7885` | Captions, metadata, inactive controls |
+| `--state-correct` | `#39B97A` | Win states, verified checks, positive MMR |
+| `--state-warning` | `#E8A838` | Streaks, medium hints, caution notices |
+| `--state-danger` | `#E55353` | Wrong guesses, destructive actions, errors |
 
-### Theme Compatibility
+### Backwards-Compatible Aliases & Theme Preferences
 
-The application preserves user theme preference IDs (`midnight`, `obsidian`, `sakura-dusk`, `warm-parchment`) for API compatibility, remapped cleanly to archival palettes:
+Legacy aliases (`--border-color` → `--border-subtle`, `--accent-primary` → `--accent`, `--accent-hover` → `--accent-deep`, `--accent-border` → `--accent`) remain wired to `--hue` so every existing component inherits the dynamic hue engine automatically. User theme preferences (`midnight`, `obsidian`, `sakura-dusk`, `warm-parchment`) stay API-compatible, with `warm-parchment` preserving a crisp light-mode override.
 
-- **`midnight` (Default — Sumi Ink):** `#0E0E0D` canvas / `#161614` surface / `#E03E2D` Hanko Vermilion.
-- **`obsidian` (Charcoal Print):** `#111110` canvas / `#191917` surface / `#E03E2D` Hanko Vermilion.
-- **`sakura-dusk` (Urushi Lacquer):** `#141110` canvas / `#1C1816` surface / `#E03E2D` Hanko Vermilion.
-- **`warm-parchment` (Archival Washi):** `#ECE7DC` warm paper canvas / `#E2DCD0` surface / `#C93222` Hanko Vermilion / `#1A1917` sumi ink text.
+---
 
-## 3. Typography
+## 4. Typography (`uk` · `en` · `ru`)
 
-Fonts are loaded via Google Fonts in `frontend/index.html` with full `latin` and `cyrillic` glyph coverage (`uk`, `en`, `ru`):
+Loaded via Google Fonts in `frontend/index.html` with full Latin and Cyrillic coverage (including Ukrainian `і, ї, є, ґ`):
 
-- **Display / Headings (`--font-display`):** `'Unbounded'`, weights `500`, `600`, `700`. Used for hero headlines, section titles, brand wordmark, and modal headers. Tight tracking (`-0.02em` to `-0.03em`).
-- **Body / UI / Chat (`--font-body`):** `'Onest'`, weights `400`, `500`, `600`. Used for clues, forms, navigation labels, and descriptive prose.
-- **Monospace (`--font-mono`):** `'JetBrains Mono'`, weights `400`, `500`, `600` with `font-variant-numeric: tabular-nums`. Used for timers, leaderboard ranks, MMR scores, lobby codes, step counters (`01 / 06`), and archival section tags (`ARCHIVE //`, `FILE //`, `01 //`).
+- **Display / UI Controls / Headers (`--font-display`):** `'Rubik', sans-serif` (weights `500`, `600`, `700`, `800`). Energetic, slightly geometric game presence with crisp Cyrillic legibility.
+- **Body / Clues / Comments (`--font-body`):** `'Manrope', sans-serif` (weights `400`, `500`, `600`, `700`). Clean reading clarity across long clues and user comments.
+- **Telemetry / Numbers (`--font-mono`):** `'JetBrains Mono', monospace` with `font-variant-numeric: tabular-nums`. Used strictly for scores, ranks (`#14`), timers, multipliers (`×3`), MMR deltas, and room codes.
 
-## 4. Geometry, Layout & Iconography
+---
 
-- **Sharp Intentional Radii:**
-  - `--radius-sm: 4px` (buttons, inputs, tags, badges, segmented controls)
-  - `--radius-md: 6px` (cards, modals, preview widgets, dropdowns)
-  - Avoid bubbly `rounded-3xl` cards or pill buttons (`border-radius: 999px`) on structural UI elements. Circular geometry is reserved strictly for small status dots and optional circular avatars.
-- **Editorial Dividers:**
-  - Prefer crisp `1px solid var(--border-color)` horizontal and vertical hairlines over floating shadow-heavy cards.
-  - Feature strips and tabular metadata use exposed `1px` grid hairlines.
-- **Iconography:**
-  - Use `lucide-react` exclusively with `strokeWidth={1.75}`.
-  - Never use Unicode emojis as UI icons.
+## 5. Signature Guessu Tactile Primitives
 
-## 5. Strict Anti-AI-Slop Rules
+Reusable utility classes defined in `frontend/src/index.css`:
 
-All UI work across the repository MUST enforce these constraints:
+1. **`.btn-tactile`** (`.btn-tactile-primary`, `.btn-tactile-secondary`, `.btn-tactile-ghost`):
+   - Crisp opaque surface, `border-radius: 8px`, darkened `3px` bottom lip (`border-bottom: 3px solid ...`).
+   - Brightens subtly on `:hover` and physically depresses on `:active` (`transform: translateY(1px)` with `1px` bottom border and zero layout shift).
+2. **`.game-header-banner`**:
+   - Full-width hue-tinted header strip featuring Guessu's **inline SVG geometric chevron/lattice micro-pattern** at `3–4%` opacity (never circles), crisp icon + title on the left, live `.stat-pill` badges on the right, and optional bottom-docked sub-tabs with a `3px` rounded `--accent` underline.
+3. **`.stat-pill`**:
+   - Compact dark inset badge (`background: hsl(var(--hue), 16%, 8%)`, `border: 1px solid var(--border-subtle)`, `border-radius: 6px`) with a `3px` colored left accent notch or icon and tabular monospace readout.
 
-1. **Zero decorative gradients:** No purple, pink, or blue `linear-gradient` / `radial-gradient` backgrounds or text gradients.
-2. **Zero neon glow shadows:** No colored drop-shadows or glowing halos. Elevation comes from `1px` border contrast and surface stepping (`#0E0E0D` -> `#161614` -> `#1E1E1B`).
-3. **Zero ambient background blobs:** No floating blurred orbs, mesh backgrounds, or noisy animated particle layers.
-4. **Zero unnecessary glassmorphism:** No `backdrop-filter: blur(...)` on panels or modal overlays. Use clean opaque/translucent sumi overlays (`rgba(14, 14, 13, 0.84)`).
-5. **Single Language Switcher Rule:** Exactly **one** `UA · EN · RU` language switcher exists in the entire application — pinned on the right side of the persistent top navigation bar. Never duplicate language controls inside pages, modals, or game toolbars.
-6. **Single Primary CTA per View:** Use `#E03E2D` Hanko Vermilion sparingly so the primary action is immediately unmistakable.
+---
+
+## 6. Mobile, Performance & Strict Anti-AI-Slop Rules
+
+### Mobile & Accessibility Foundations
+- `viewport-fit=cover` with accessible zoom preserved (no `user-scalable=no`).
+- `100dvh` full-height layouts and `env(safe-area-inset-bottom)` padding on bottom bars and sticky composers.
+- Mobile form inputs render at `16px` (`< 640px`) and `14px` (`>= 640px`) to prevent iOS Safari focus zoom.
+- Interactive touch targets maintain `min-height: 42px` on touch viewports with zero horizontal overflow (`overflow-x: clip`).
+
+### Performance Rule
+- Animations MUST use GPU-composited properties (`transform`, `opacity`) exclusively. Never animate `box-shadow`, `filter`, `width`, `height`, or layout geometry. Respect `prefers-reduced-motion: reduce`.
+
+### Strict Anti-AI-Slop Rules (Enforced Everywhere)
+1. **Zero purple-to-cyan SaaS gradients:** Never apply multi-stop decorative gradients to cards, buttons, or headings.
+2. **Zero frosted glass spam:** Never use `backdrop-filter: blur(...)` on cards, navbars, or panels. Use opaque hue-tinted layers.
+3. **Zero blurry neon glows:** Never add glowing colored `box-shadow` halos. Hierarchy comes from surface stepping, crisp `1px` borders, and tactile bottom lips.
+4. **Zero floating sparkles or UI emojis:** Use `lucide-react` (`strokeWidth={1.75}`–`2`) and crisp geometric SVG motifs only.
+5. **Original Guessu identity:** Never copy osu!'s pink circle logo or proprietary Torus font.
+6. **Strictly ONE Language Switcher:** Exactly **one** compact `UA · EN · RU` segmented switcher exists in the entire app (pinned in the persistent top navbar). Never duplicate language selectors inside pages, modals, or settings toolbars.

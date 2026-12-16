@@ -36,6 +36,49 @@ export type NavSection =
   | 'profile'
   | 'settings';
 
+export type HueMode =
+  | 'home'
+  | 'text'
+  | 'images'
+  | 'openings'
+  | 'comments'
+  | 'multiplayer'
+  | 'inventory'
+  | 'leaderboard'
+  | 'profile'
+  | 'friends';
+
+function resolveHueMode(
+  isAuthenticated: boolean,
+  activeSection: NavSection,
+  friendsMenuOpen: boolean,
+  playTogetherOpen: boolean,
+): HueMode {
+  if (!isAuthenticated) return 'home';
+  if (friendsMenuOpen) return 'friends';
+  if (playTogetherOpen) return 'multiplayer';
+  switch (activeSection) {
+    case 'image-game':
+      return 'images';
+    case 'opening-game':
+      return 'openings';
+    case 'comment-game':
+      return 'comments';
+    case 'multiplayer':
+      return 'multiplayer';
+    case 'inventory':
+      return 'inventory';
+    case 'leaderboard':
+      return 'leaderboard';
+    case 'profile':
+    case 'settings':
+      return 'profile';
+    case 'play':
+    default:
+      return 'text';
+  }
+}
+
 type GuestView = 'landing' | 'auth';
 
 export function App() {
@@ -197,20 +240,38 @@ export function App() {
     activeSection === 'multiplayer' &&
     lobby !== null &&
     lobby.status !== 'WAITING';
-  const hasBlockingModal =
+  const hasFullScreenModal =
     playTogetherOpen ||
     friendsMenuOpen ||
     Boolean(viewingProfileUserId) ||
-    verifyModalOpen ||
-    navOverlayOpen;
+    verifyModalOpen;
+  const hasBlockingModal = hasFullScreenModal || navOverlayOpen;
+  const hideMobileBottomNav = isInActiveMpMatch || hasFullScreenModal;
+  const hasMobileBottomNav = Boolean(user && !hideMobileBottomNav);
   const isChatViewActive = Boolean(
     user &&
       (activeSection === 'play' ||
         (isInActiveMpMatch && lobby?.settings.mode === 'text')),
   );
 
+  const hueMode = resolveHueMode(
+    Boolean(user),
+    activeSection,
+    friendsMenuOpen,
+    playTogetherOpen,
+  );
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.setAttribute('data-hue-mode', hueMode);
+    }
+  }, [hueMode]);
+
   return (
-    <div className="app-root">
+    <div
+      className={`app-root ${hasMobileBottomNav ? 'has-mobile-bottom-nav' : ''}`}
+      data-hue-mode={hueMode}
+    >
       <Navbar
         activeSection={activeSection}
         onSelectSection={selectSection}
@@ -231,6 +292,7 @@ export function App() {
         incomingRequestCount={incomingRequestCount}
         totalPacks={totalPacks}
         lobbyCode={lobby?.code ?? null}
+        hideMobileBottomNav={hideMobileBottomNav}
         onOverlayOpenChange={handleNavOverlayChange}
       />
 
