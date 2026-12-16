@@ -12,8 +12,9 @@ RUN npm ci
 COPY prisma ./prisma
 RUN npx prisma generate
 
-COPY nest-cli.json tsconfig.json tsconfig.build.json ./
+COPY nest-cli.json tsconfig.json tsconfig.build.json tsconfig.scripts.json ./
 COPY src ./src
+COPY scripts ./scripts
 RUN npm run build
 
 FROM node:20-slim AS runner

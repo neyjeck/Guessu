@@ -1,9 +1,14 @@
 import * as crypto from 'crypto';
 import { Injectable, Logger } from '@nestjs/common';
-import { CardType, PackTier } from '@prisma/client';
+import { PackTier } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
-import type { DroppedPack } from './cards.constants';
+import {
+  PACK_DROP_ROLL_RANGE,
+  resolvePackTierFromRoll,
+  resolvePackTypeFromRoll,
+  type DroppedPack,
+} from './cards.constants';
 
 @Injectable()
 export class PackDropService {
@@ -25,15 +30,7 @@ export class PackDropService {
    * - `354..999`(64.6%) -> null (no drop)
    */
   resolveTierFromRoll(roll: number): PackTier | null {
-    if (roll < 0 || roll >= 1000) {
-      return null;
-    }
-    if (roll <= 3) return PackTier.JADE;
-    if (roll <= 13) return PackTier.DIAMOND;
-    if (roll <= 53) return PackTier.GOLD;
-    if (roll <= 153) return PackTier.SILVER;
-    if (roll <= 353) return PackTier.COMMON;
-    return null;
+    return resolvePackTierFromRoll(roll);
   }
 
   /**
@@ -75,14 +72,13 @@ export class PackDropService {
         return null;
       }
 
-      const roll = crypto.randomInt(0, 1000);
+      const roll = crypto.randomInt(0, PACK_DROP_ROLL_RANGE);
       const tier = this.resolveTierFromRoll(roll);
       if (!tier) {
         return null;
       }
 
-      const packType =
-        crypto.randomInt(0, 2) === 0 ? CardType.ANIME : CardType.CHARACTER;
+      const packType = resolvePackTypeFromRoll(crypto.randomInt(0, 2));
 
       await this.prisma.userPack.upsert({
         where: {

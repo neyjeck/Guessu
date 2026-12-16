@@ -76,9 +76,10 @@ model User {
   gamesPlayed        Int           @default(0)
   gamesWon           Int           @default(0)
   rating             Int           @default(1000)
-  currentStreak      Int           @default(0)
-  maxStreak          Int           @default(0)
-  createdAt              DateTime      @default(now())
+  currentStreak          Int               @default(0)
+  maxStreak              Int               @default(0)
+  retroPacksGranted      Boolean           @default(false)
+  createdAt              DateTime          @default(now())
   updatedAt              DateTime      @updatedAt
   gameSessions           GameSession[]
   sentFriendRequests     Friendship[]      @relation("SentFriendRequests")

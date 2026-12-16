@@ -12,10 +12,10 @@ tags:
 > **Note:** Keep this file strictly under 100 lines. Read at the start of every session and update upon task completion.
 
 ## Current Context
-- **Active Branch:** `feat/kinetic-game-redesign` (branched from `staging`)
+- **Active Branch:** `staging`
 - **Latest Release Branch:** `main` (initial scaffolding synced)
 - **CI Pipeline:** `.github/workflows/ci.yml` configured for `main`, `dev`, and `feat/**`
-- **Database Status:** Prisma migrations through `add_cards_and_packs` applied (`Card`, `UserPack`, `UserCard`, `UserProfileCard` + `CardType`/`CardRarity`/`PackTier` enums; `AnimeComment` pool + `GameMode.COMMENTS`, `AnimeOpening` with 664 active openings across 152 franchises, `User.rating` DESC index, `Friendship`, `AnimeImagePack` v2, 30,549-row catalog / 21,444 roots / 9,105 sequels, `pg_trgm` & GIN indexes).
+- **Database Status:** Prisma migrations through `add_retro_packs_granted_flag` applied (`User.retroPacksGranted`, `Card`, `UserPack`, `UserCard`, `UserProfileCard` + `CardType`/`CardRarity`/`PackTier` enums; `AnimeComment` pool + `GameMode.COMMENTS`, `AnimeOpening` with 664 active openings across 152 franchises, `User.rating` DESC index, `Friendship`, `AnimeImagePack` v2, 30,549-row catalog / 21,444 roots / 9,105 sequels, `pg_trgm` & GIN indexes).
 
 ## Completed Milestones
 - [x] Repository architecture, Docker Compose (PostgreSQL 16 `pg_trgm` + Redis 7), and NestJS modular monolith scaffolded.
@@ -85,6 +85,7 @@ tags:
   - Redesigned `InventoryPage` (`data-hue-mode="inventory"` `.game-header-banner` with docked Packs/Cards tabs, opaque filter toolbar, `16px`/`14px` search), harmonized `CollectibleCard` (8 rarities) & `PackVisual` (5 tiers) with `Rubik`/`JetBrains Mono` & GPU-only sheens, upgraded `PackOpeningModal` (`max-w-[1040px]`, `.btn-tactile`) & slide-in `PackDropToast`.
   - Redesigned `LeaderboardPage` (`data-hue-mode="leaderboard"` `.game-header-banner`, Gold/Silver/Bronze Top 3 Showcase Strip, separated rounded osu!-style `#4..#100` rows, sticky "My Rank" bar above mobile nav), `ProfilePage` & `UserProfileModal` (visual profile banner pulling `#1` showcase card art with scrim, overlapping rounded-square avatar, 4-tile stat strip with live Cards Collected count, 6-slot Card Showcase + full-height mobile `ShowcaseEditorModal` drawer), `FriendsMenu` (compact osu! user bars & non-truncating mobile actions), and `SettingsPage`.
   - Audited `375px`/`768px`/`1440px` layouts, strictly **one** `UA · EN · RU` switcher, zero `backdrop-filter`/AI-slop gradients, and clean `tsc --noEmit && vite build`.
+- [x] One-Time Retroactive Pack Grant Script (`staging`): added `User.retroPacksGranted` migration (`add_retro_packs_granted_flag`; new registrations default to `true`), shared `resolvePackTierFromRoll`/`resolvePackTypeFromRoll` helpers in `cards.constants.ts`, cursor-paginated `backend/scripts/grant-retroactive-packs.ts` (`--dry-run` default / `--apply` atomic per-user transaction), and production `dist/scripts/` Docker build + `npm run packs:grant-retro`.
 
 ## Tasks In Progress
 - [ ] Production deployment (`docs/DEPLOY.md`) and release cut (`dev` -> `main` upon user approval).

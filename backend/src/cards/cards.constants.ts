@@ -89,3 +89,32 @@ export const CARDS_PER_PACK = 3;
 export const MAX_INVENTORY_PAGE_LIMIT = 36;
 export const DEFAULT_INVENTORY_PAGE_LIMIT = 24;
 export const MAX_SHOWCASE_SLOTS = 6;
+
+/** Upper bound (exclusive) for the uniform integer pack drop roll `[0, 999]`. */
+export const PACK_DROP_ROLL_RANGE = 1000;
+
+/**
+ * Maps a single uniform integer roll in `[0, 999]` to a mutually-exclusive PackTier:
+ * - `0..3`     (0.4%)  -> JADE
+ * - `4..13`    (1.0%)  -> DIAMOND
+ * - `14..53`   (4.0%)  -> GOLD
+ * - `54..153`  (10.0%) -> SILVER
+ * - `154..353` (20.0%) -> COMMON
+ * - `354..999` (64.6%) -> null (no drop)
+ */
+export function resolvePackTierFromRoll(roll: number): PackTier | null {
+  if (roll < 0 || roll >= PACK_DROP_ROLL_RANGE) {
+    return null;
+  }
+  if (roll <= 3) return PackTier.JADE;
+  if (roll <= 13) return PackTier.DIAMOND;
+  if (roll <= 53) return PackTier.GOLD;
+  if (roll <= 153) return PackTier.SILVER;
+  if (roll <= 353) return PackTier.COMMON;
+  return null;
+}
+
+/** Maps a 50/50 coin-flip roll (`0` or `1`) to `ANIME` or `CHARACTER`. */
+export function resolvePackTypeFromRoll(roll: number): CardType {
+  return roll === 0 ? CardType.ANIME : CardType.CHARACTER;
+}

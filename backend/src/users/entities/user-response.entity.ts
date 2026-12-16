@@ -42,6 +42,10 @@ export class UserResponseEntity implements User {
   tier?: RatingTier;
   currentStreak!: number;
   maxStreak!: number;
+
+  @Exclude()
+  retroPacksGranted!: boolean;
+
   createdAt!: Date;
   updatedAt!: Date;
 
