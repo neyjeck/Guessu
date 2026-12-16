@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { Eye, Lock } from 'lucide-react';
+import { Eye, Lock, Quote } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { tokenizeShikimoriSmileys } from '../utils/shikimoriSmileyParser';
 
@@ -191,7 +191,6 @@ export function CommentStageFeed({
           const isNewest = idx === orderedComments.length - 1;
           const showAvatar =
             Boolean(comment.authorAvatarUrl) && !brokenAvatars[comment.id];
-          const paddedStage = String(comment.stage).padStart(2, '0');
 
           return (
             <article
@@ -232,9 +231,14 @@ export function CommentStageFeed({
                   <span
                     className={`cm-stage-badge stage-${comment.stage} font-mono`}
                   >
-                    {paddedStage}/{String(totalSteps).padStart(2, '0')} //{' '}
-                    {stageNames[comment.stage]}
+                    {comment.stage}/{totalSteps} · {stageNames[comment.stage]}
                   </span>
+                  <Quote
+                    size={14}
+                    strokeWidth={2}
+                    className="cm-quote-mark"
+                    aria-hidden="true"
+                  />
                 </div>
               </header>
 

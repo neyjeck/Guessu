@@ -1,18 +1,13 @@
-import { Prisma, Role, User } from '@prisma/client';
+import { Card, Prisma, Role, User } from '@prisma/client';
 import { Exclude } from 'class-transformer';
 import type { RatingTier } from '../../leaderboard/rating.service';
 
-export interface FavoriteAnimeItem {
-  id: string;
-  title: string;
-  coverUrl: string;
-}
-
-export interface FavoriteCharacterItem {
-  id: number;
-  name: string;
-  imageUrl: string;
-  animeTitle?: string;
+export interface ProfileShowcaseCardItem {
+  slot: number;
+  userCardId: number;
+  count: number;
+  obtainedAt: Date;
+  card: Card;
 }
 
 export class UserResponseEntity implements User {
@@ -33,6 +28,7 @@ export class UserResponseEntity implements User {
   bio!: string | null;
   favoriteAnime!: Prisma.JsonValue | null;
   favoriteCharacters!: Prisma.JsonValue | null;
+  showcaseCards!: ProfileShowcaseCardItem[];
   theme!: string;
   profileTheme!: string;
   badgeTitle!: string;
@@ -46,6 +42,10 @@ export class UserResponseEntity implements User {
   tier?: RatingTier;
   currentStreak!: number;
   maxStreak!: number;
+
+  @Exclude()
+  retroPacksGranted!: boolean;
+
   createdAt!: Date;
   updatedAt!: Date;
 
@@ -59,11 +59,10 @@ export class UserResponseEntity implements User {
     this.showFavorites = partial.showFavorites ?? true;
     this.gamesPlayed = partial.gamesPlayed ?? 0;
     this.gamesWon = partial.gamesWon ?? 0;
-    this.favoriteAnime = Array.isArray(partial.favoriteAnime)
-      ? partial.favoriteAnime
-      : [];
-    this.favoriteCharacters = Array.isArray(partial.favoriteCharacters)
-      ? partial.favoriteCharacters
+    this.favoriteAnime = [];
+    this.favoriteCharacters = [];
+    this.showcaseCards = Array.isArray(partial.showcaseCards)
+      ? partial.showcaseCards
       : [];
   }
 }

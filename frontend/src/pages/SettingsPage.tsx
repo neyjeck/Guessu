@@ -5,6 +5,7 @@ import {
   Eye,
   Info,
   Palette,
+  Settings,
   Shield,
   Volume1,
   Volume2,
@@ -139,7 +140,11 @@ export function SettingsPage() {
   ];
 
   return (
-    <section className="settings-editorial-page" aria-label={t.settingsTitle}>
+    <section
+      className="settings-editorial-page"
+      data-hue-mode="profile"
+      aria-label={t.settingsTitle}
+    >
       {showSavedToast && (
         <div
           className="editorial-toast success"
@@ -151,19 +156,24 @@ export function SettingsPage() {
         </div>
       )}
 
-      <header className="settings-editorial-header">
-        <span className="editorial-kicker font-mono">{t.settingsKicker}</span>
-        <h1 className="profile-dossier-title">{t.settingsTitle}</h1>
-        <p className="profile-dossier-sub">{t.settingsSubtitle}</p>
+      <header className="game-header-banner">
+        <div className="game-header-banner-main">
+          <div className="game-header-banner-left">
+            <span className="game-header-banner-icon" aria-hidden="true">
+              <Settings size={20} strokeWidth={2} />
+            </span>
+            <div className="game-header-banner-copy">
+              <h1 className="game-header-banner-title">{t.settingsTitle}</h1>
+              <p className="game-header-banner-sub">{t.settingsSubtitle}</p>
+            </div>
+          </div>
+        </div>
       </header>
 
       {/* 1. Appearance / Archival Palettes */}
       <section className="editorial-panel">
         <div className="editorial-panel-head">
           <div>
-            <span className="editorial-kicker font-mono">
-              01 // {t.settingsThemeSectionTitle}
-            </span>
             <h3 className="editorial-panel-title">
               <Palette size={16} strokeWidth={1.75} />
               <span>{t.settingsThemeSectionTitle}</span>
@@ -227,9 +237,6 @@ export function SettingsPage() {
       <section className="editorial-panel">
         <div className="editorial-panel-head">
           <div>
-            <span className="editorial-kicker font-mono">
-              02 // {t.settingsAudioSectionTitle}
-            </span>
             <h3 className="editorial-panel-title">
               <Volume2 size={16} strokeWidth={1.75} />
               <span>{t.settingsAudioSectionTitle}</span>
@@ -269,7 +276,7 @@ export function SettingsPage() {
             <div className="settings-audio-controls-row">
               <button
                 type="button"
-                className={`editorial-btn-secondary compact settings-audio-mute-btn ${
+                className={`btn-tactile btn-tactile-secondary sm settings-audio-mute-btn ${
                   muted ? 'is-muted' : ''
                 }`}
                 aria-pressed={muted}
@@ -278,7 +285,7 @@ export function SettingsPage() {
                 }
                 onClick={toggleMuted}
               >
-                <AudioVolumeIcon size={15} strokeWidth={1.75} />
+                <AudioVolumeIcon size={15} strokeWidth={2} />
                 <span>
                   {muted ? t.settingsAudioUnmuteBtn : t.settingsAudioMuteBtn}
                 </span>
@@ -333,9 +340,6 @@ export function SettingsPage() {
       <section className="editorial-panel">
         <div className="editorial-panel-head">
           <div>
-            <span className="editorial-kicker font-mono">
-              03 // {t.settingsPrivacySectionTitle}
-            </span>
             <h3 className="editorial-panel-title">
               <Shield size={16} strokeWidth={1.75} />
               <span>{t.settingsPrivacySectionTitle}</span>

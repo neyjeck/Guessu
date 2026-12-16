@@ -344,15 +344,6 @@ export function AuthDossierCard({
     window.location.href = resolveBackendUrl('/api/auth/google');
   };
 
-  const kickerText =
-    activeTab === 'login'
-      ? t.authKickerLogin
-      : activeTab === 'register'
-        ? t.authKickerRegister
-        : activeTab === 'verify-email'
-          ? t.authKickerVerify
-          : t.authKickerReset;
-
   const modalTitle =
     activeTab === 'login'
       ? t.authTitleLogin
@@ -369,12 +360,13 @@ export function AuthDossierCard({
       <div className="auth-modal-header">
         <div>
           <div className="auth-brand-wordmark-row">
-            <span className="editorial-brand-mark" aria-hidden="true" />
+            <span className="guessu-emblem sm" aria-hidden="true">
+              <span className="guessu-emblem-glyph">G</span>
+            </span>
             <span className="auth-brand-wordmark">{t.brandTitle}</span>
-            <span className="auth-dossier-kicker">{kickerText}</span>
           </div>
           <div className="auth-modal-brand">
-            <ShieldCheck size={19} strokeWidth={1.75} />
+            <ShieldCheck size={19} strokeWidth={2} />
             <h2 id="auth-modal-title">{modalTitle}</h2>
           </div>
         </div>
@@ -390,10 +382,12 @@ export function AuthDossierCard({
             }}
             aria-label={t.modalCloseBtn}
           >
-            <X size={17} strokeWidth={1.75} />
+            <X size={17} strokeWidth={2} />
           </button>
         )}
       </div>
+
+      <div className="auth-modal-body">
 
       {showTopTabs && (
         <div className="auth-tabs" role="tablist">
@@ -687,7 +681,7 @@ export function AuthDossierCard({
 
         <button
           type="submit"
-          className="auth-submit-btn"
+          className="btn-tactile btn-tactile-primary auth-submit-btn"
           disabled={isSubmitting}
         >
           {isSubmitting
@@ -709,7 +703,7 @@ export function AuthDossierCard({
         <div className="otp-actions-row">
           <button
             type="button"
-            className="resend-otp-btn"
+            className="btn-tactile btn-tactile-ghost sm resend-otp-btn"
             disabled={resendCooldown > 0 || isResending}
             onClick={() => void handleResendCode()}
           >
@@ -755,7 +749,7 @@ export function AuthDossierCard({
 
           <button
             type="button"
-            className="oauth-google-btn"
+            className="btn-tactile btn-tactile-secondary oauth-google-btn"
             onClick={handleGoogleAuth}
           >
             <svg
@@ -785,6 +779,7 @@ export function AuthDossierCard({
           </button>
         </>
       )}
+      </div>
     </div>
   );
 }

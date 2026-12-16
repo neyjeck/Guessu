@@ -103,6 +103,7 @@ export class AuthService implements OnModuleInit {
         email: normalizedEmail,
         passwordHash,
         isEmailVerified: false,
+        retroPacksGranted: true,
       },
     });
 
@@ -301,6 +302,7 @@ export class AuthService implements OnModuleInit {
         passwordHash: null,
         isEmailVerified: true,
         avatarUrl: profile.avatarUrl,
+        retroPacksGranted: true,
       },
     });
   }

@@ -25,8 +25,10 @@ import {
   AnimeSearchResultItem,
 } from '../components/AnimeAutocompleteInput';
 import { useAuth } from '../context/AuthContext';
+import { useInventory } from '../context/InventoryContext';
 import { AppLanguage, useLanguage } from '../context/LanguageContext';
 import { useGlobalTypeToSearch } from '../hooks/useGlobalTypeToSearch';
+import type { DroppedPack } from '../utils/cards';
 import { formatRatingDelta } from '../utils/rating';
 import {
   ForfeitedRoundPenalty,
@@ -68,6 +70,7 @@ export interface ImageGameResponse {
   ratingDelta?: number;
   newRating?: number;
   forfeitedPrevious?: ForfeitedRoundPenalty;
+  droppedPack?: DroppedPack | null;
   userStats: UserGameStats;
   answer: RevealedAnimeAnswer | null;
 }
@@ -114,6 +117,7 @@ export function ImageGameTest({
   onStatsUpdate,
 }: ImageGameTestProps) {
   const { refreshProfile } = useAuth();
+  const { notifyPackDrop } = useInventory();
   const { lang, t } = useLanguage();
 
   const [category, setCategory] = useState<ImageGameCategory>('characters');
@@ -351,6 +355,9 @@ export function ImageGameTest({
         setActiveFrameStep(data.currentStep);
       }
       syncUserStats(data);
+      if (data.droppedPack) {
+        notifyPackDrop(data.droppedPack);
+      }
     } catch (err: unknown) {
       setErrorMessage(extractErrorMessage(err, t.imgErrGuess));
     } finally {
@@ -444,11 +451,69 @@ export function ImageGameTest({
   };
 
   return (
-    <section className="dossier-game-shell" aria-label={t.navImageMode}>
-      {/* Top Control Strip */}
-      <header className="dossier-control-strip">
+    <section
+      className="dossier-game-shell kinetic-image-shell"
+      data-hue-mode="images"
+      aria-label={t.navImageMode}
+    >
+      {/* Unified Kinetic Game Header Banner with Docked Category Tabs */}
+      <header className="game-header-banner">
+        <div className="game-header-banner-main compact">
+          <div className="game-header-banner-left">
+            <span className="game-header-banner-icon compact" aria-hidden="true">
+              <Film size={19} strokeWidth={2} />
+            </span>
+            <div className="game-header-banner-copy">
+              <h1 className="game-header-banner-title compact">
+                {t.navImageMode}
+              </h1>
+            </div>
+          </div>
+
+          <div className="game-header-banner-stats">
+            <span className="stat-pill">
+              <span className="stat-pill-label dossier-chip-prefix">
+                {t.imgFrameCounterPrefix}
+              </span>
+              <span className="stat-pill-value">
+                {currentStepDisplay}/{totalSteps}
+              </span>
+            </span>
+
+            <span
+              className={`stat-pill ${streakCount > 0 ? 'warning' : ''}`}
+              title={t.imgStreakLabel}
+            >
+              <Flame size={13} strokeWidth={2} className={streakCount > 0 ? 'stat-pill-flame-active' : ''} />
+              <span className="stat-pill-value">{streakCount}</span>
+            </span>
+
+            <button
+              type="button"
+              className="btn-tactile btn-tactile-secondary sm kinetic-new-round-btn"
+              disabled={isStarting || isSubmitting}
+              title={isPlaying ? t.newRoundForfeitTooltip : undefined}
+              onClick={handleNewRoundClick}
+            >
+              {isStarting ? (
+                <Loader2 size={13} strokeWidth={2} className="spin-icon" />
+              ) : gameState ? (
+                <RotateCcw size={13} strokeWidth={2} />
+              ) : (
+                <Play size={13} strokeWidth={2} />
+              )}
+              <span>{gameState ? t.imgNewRoundBtn : t.startRoundBtn}</span>
+              {isPlaying && (
+                <span className="new-round-penalty-pill font-mono">
+                  {t.newRoundPenaltyBadge}
+                </span>
+              )}
+            </button>
+          </div>
+        </div>
+
         <div
-          className="dossier-category-tabs"
+          className="game-header-tabs"
           role="tablist"
           aria-label={t.mpImageCategoryLabel}
         >
@@ -458,54 +523,13 @@ export function ImageGameTest({
               type="button"
               role="tab"
               aria-selected={category === cat.id}
-              className={`dossier-cat-tab ${category === cat.id ? 'active' : ''}`}
+              className={`game-header-tab ${category === cat.id ? 'active' : ''}`}
               disabled={isStarting}
               onClick={() => void handleSelectCategory(cat.id)}
             >
               {cat.label}
             </button>
           ))}
-        </div>
-
-        <div className="dossier-strip-right">
-          <span className="dossier-meta-chip font-mono">
-            <span className="dossier-chip-prefix">
-              {t.imgFrameCounterPrefix}{' '}
-            </span>
-            <strong>
-              {currentStepDisplay}/{totalSteps}
-            </strong>
-          </span>
-
-          <span
-            className={`dossier-meta-chip font-mono ${streakCount > 0 ? 'streak-active' : ''}`}
-            title={t.imgStreakLabel}
-          >
-            <Flame size={13} strokeWidth={1.75} />
-            <strong>{streakCount}</strong>
-          </span>
-
-          <button
-            type="button"
-            className="dossier-new-round-btn"
-            disabled={isStarting || isSubmitting}
-            title={isPlaying ? t.newRoundForfeitTooltip : undefined}
-            onClick={handleNewRoundClick}
-          >
-            {isStarting ? (
-              <Loader2 size={13} strokeWidth={1.75} className="spin-icon" />
-            ) : gameState ? (
-              <RotateCcw size={13} strokeWidth={1.75} />
-            ) : (
-              <Play size={13} strokeWidth={1.75} />
-            )}
-            <span>{gameState ? t.imgNewRoundBtn : t.startRoundBtn}</span>
-            {isPlaying && (
-              <span className="new-round-penalty-pill font-mono">
-                {t.newRoundPenaltyBadge}
-              </span>
-            )}
-          </button>
         </div>
       </header>
 
@@ -566,8 +590,8 @@ export function ImageGameTest({
         </div>
       )}
 
-      {/* Two-Part Visual Stage: Focal Inspection Canvas + 4-Frame 35mm Contact Sheet */}
-      <div className="dossier-visual-stage">
+      {/* Kinetic Beatmap-Style Media Stage + 4-Frame Progression Strip */}
+      <div className="dossier-visual-stage kinetic-image-stage">
         {/* Left / Top Main Canvas: Focal Inspection Stage */}
         <div className="focal-viewer-panel">
           {isStarting ? (
@@ -586,23 +610,22 @@ export function ImageGameTest({
               <p className="focal-empty-copy">{t.imgEmptyPrompt}</p>
               <button
                 type="button"
-                className="editorial-btn-primary"
+                className="btn-tactile btn-tactile-primary"
                 disabled={isStarting}
                 onClick={() => void handleStartRound(category)}
               >
-                <Play size={15} strokeWidth={1.75} />
+                <Play size={15} strokeWidth={2} />
                 <span>{t.startRoundBtn}</span>
               </button>
             </div>
           ) : (
             <div className="focal-canvas-wrap">
-              {/* Top-left archival frame tag */}
+              {/* Top-left frame badge */}
               <div className="focal-frame-tag font-mono">
                 <span>
-                  {t.imgFrameCounterPrefix}{' '}
-                  {String(activeImage.step).padStart(2, '0')}
+                  {t.imgFrameCounterPrefix} {activeImage.step}
                 </span>
-                <span className="focal-tag-sep">//</span>
+                <span className="focal-tag-sep">·</span>
                 <span>{tierLabelMap[activeImage.tier]}</span>
               </div>
 
@@ -642,7 +665,7 @@ export function ImageGameTest({
               {isFinished && activeImage.label && (
                 <div className="focal-character-caption">
                   <span className="focal-caption-index font-mono">
-                    {String(activeImage.step).padStart(2, '0')} //
+                    #{activeImage.step}
                   </span>
                   <span className="focal-caption-name">
                     {activeImage.label}
@@ -653,15 +676,8 @@ export function ImageGameTest({
           )}
         </div>
 
-        {/* Right / Bottom 4-Frame 35mm Contact Sheet Strip */}
+        {/* Right / Bottom 4-Frame Progression Strip */}
         <aside className="contact-sheet-panel" aria-label={t.imgContactSheetLabel}>
-          <div className="contact-sheet-bar">
-            <span className="contact-sheet-bar-title font-mono">
-              {t.imgContactSheetLabel}
-            </span>
-            <span className="contact-sheet-bar-code font-mono">01—04</span>
-          </div>
-
           <div className="contact-sheet-grid">
             {[1, 2, 3, 4].map((step) => {
               const item = imagesByStep.get(step);
@@ -857,12 +873,12 @@ export function ImageGameTest({
 
             <button
               type="button"
-              className="verdict-next-btn"
+              className="btn-tactile btn-tactile-primary verdict-next-btn"
               disabled={isStarting}
               onClick={() => void handleStartRound(category)}
             >
               <span>{t.imgNextRoundBtn}</span>
-              <ArrowRight size={16} strokeWidth={1.75} />
+              <ArrowRight size={16} strokeWidth={2} />
             </button>
           </div>
         ) : (
@@ -883,16 +899,16 @@ export function ImageGameTest({
 
               <button
                 type="button"
-                className="dossier-guess-btn"
+                className="btn-tactile btn-tactile-primary dossier-guess-btn"
                 disabled={!isPlaying || !selectedAnime || isSubmitting}
                 aria-label={t.chatSendGuessAria}
                 title={t.guessBtn}
                 onClick={() => void handleGuessSubmit()}
               >
                 {isSubmitting ? (
-                  <Loader2 size={15} strokeWidth={1.75} className="spin-icon" />
+                  <Loader2 size={15} strokeWidth={2} className="spin-icon" />
                 ) : (
-                  <SendHorizontal size={15} strokeWidth={1.75} />
+                  <SendHorizontal size={15} strokeWidth={2} />
                 )}
                 <span className="dossier-guess-label">{t.guessBtn}</span>
               </button>
@@ -901,7 +917,7 @@ export function ImageGameTest({
             <div className="dossier-dock-actions dossier-dock-secondary">
               <button
                 type="button"
-                className="dossier-secondary-btn"
+                className="btn-tactile btn-tactile-secondary dossier-secondary-btn"
                 disabled={
                   !isPlaying ||
                   isSubmitting ||
@@ -909,17 +925,17 @@ export function ImageGameTest({
                 }
                 onClick={() => void handleNextImage()}
               >
-                <SkipForward size={15} strokeWidth={1.75} />
+                <SkipForward size={15} strokeWidth={2} />
                 <span>{t.imgNextFrameBtn}</span>
               </button>
 
               <button
                 type="button"
-                className="dossier-secondary-btn danger"
+                className="btn-tactile btn-tactile-ghost dossier-secondary-btn danger"
                 disabled={!isPlaying || isSubmitting}
                 onClick={() => void handleSurrender()}
               >
-                <Flag size={14} strokeWidth={1.75} />
+                <Flag size={14} strokeWidth={2} />
                 <span>{t.imgSurrenderBtn}</span>
               </button>
             </div>

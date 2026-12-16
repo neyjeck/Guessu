@@ -1,18 +1,12 @@
-import { Transform, Type } from 'class-transformer';
+import { Transform } from 'class-transformer';
 import {
-  ArrayMaxSize,
-  IsArray,
   IsBoolean,
   IsIn,
-  IsInt,
-  IsNotEmpty,
   IsOptional,
   IsString,
   MaxLength,
-  Min,
   MinLength,
   ValidateIf,
-  ValidateNested,
 } from 'class-validator';
 
 export const ALLOWED_THEMES = [
@@ -23,59 +17,6 @@ export const ALLOWED_THEMES = [
 ] as const;
 
 export type AppTheme = (typeof ALLOWED_THEMES)[number];
-
-export class FavoriteAnimeItemDto {
-  @Transform(({ value }) => String(value ?? '').trim())
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(64)
-  id!: string;
-
-  @Transform(({ value }) =>
-    typeof value === 'string' ? value.trim() : String(value ?? ''),
-  )
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(200)
-  title!: string;
-
-  @Transform(({ value }) =>
-    typeof value === 'string' ? value.trim() : String(value ?? ''),
-  )
-  @IsString()
-  @MaxLength(1000)
-  coverUrl!: string;
-}
-
-export class FavoriteCharacterItemDto {
-  @Transform(({ value }) => Number.parseInt(String(value), 10))
-  @IsInt()
-  @Min(1)
-  id!: number;
-
-  @Transform(({ value }) =>
-    typeof value === 'string' ? value.trim() : String(value ?? ''),
-  )
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(160)
-  name!: string;
-
-  @Transform(({ value }) =>
-    typeof value === 'string' ? value.trim() : String(value ?? ''),
-  )
-  @IsString()
-  @MaxLength(1000)
-  imageUrl!: string;
-
-  @IsOptional()
-  @Transform(({ value }) =>
-    typeof value === 'string' ? value.trim() : undefined,
-  )
-  @IsString()
-  @MaxLength(200)
-  animeTitle?: string;
-}
 
 export class UpdateProfileDto {
   @IsOptional()
@@ -113,20 +54,6 @@ export class UpdateProfileDto {
   @IsString()
   @MaxLength(1000)
   avatarUrl?: string | null;
-
-  @IsOptional()
-  @IsArray()
-  @ArrayMaxSize(5, { message: 'You can select up to 5 favorite anime.' })
-  @ValidateNested({ each: true })
-  @Type(() => FavoriteAnimeItemDto)
-  favoriteAnime?: FavoriteAnimeItemDto[];
-
-  @IsOptional()
-  @IsArray()
-  @ArrayMaxSize(5, { message: 'You can select up to 5 favorite characters.' })
-  @ValidateNested({ each: true })
-  @Type(() => FavoriteCharacterItemDto)
-  favoriteCharacters?: FavoriteCharacterItemDto[];
 
   @IsOptional()
   @IsString()

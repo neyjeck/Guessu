@@ -12,10 +12,10 @@ tags:
 > **Note:** Keep this file strictly under 100 lines. Read at the start of every session and update upon task completion.
 
 ## Current Context
-- **Active Branch:** `staging` (merged `feat/comment-guessing-mode` on top of `fix/opening-polish-and-streaming`)
+- **Active Branch:** `staging`
 - **Latest Release Branch:** `main` (initial scaffolding synced)
 - **CI Pipeline:** `.github/workflows/ci.yml` configured for `main`, `dev`, and `feat/**`
-- **Database Status:** Prisma migrations through `add_anime_comments` applied (`AnimeComment` multi-comment pool per `(rootAnilistId, stage)` + `GameMode.COMMENTS`, `AnimeOpening` with 664 active openings across 152 franchises, `User.rating` DESC index, `Friendship`, `AnimeImagePack` v2, 30,549-row catalog / 21,444 roots / 9,105 sequels, `pg_trgm` & GIN indexes).
+- **Database Status:** Prisma migrations through `add_retro_packs_granted_flag` applied (`User.retroPacksGranted`, `Card`, `UserPack`, `UserCard`, `UserProfileCard` + `CardType`/`CardRarity`/`PackTier` enums; `AnimeComment` pool + `GameMode.COMMENTS`, `AnimeOpening` with 664 active openings across 152 franchises, `User.rating` DESC index, `Friendship`, `AnimeImagePack` v2, 30,549-row catalog / 21,444 roots / 9,105 sequels, `pg_trgm` & GIN indexes).
 
 ## Completed Milestones
 - [x] Repository architecture, Docker Compose (PostgreSQL 16 `pg_trgm` + Redis 7), and NestJS modular monolith scaffolded.
@@ -65,9 +65,31 @@ tags:
   - Added `AnimeComment` multi-comment pool table (`add_anime_comments` migration) + `GameMode.COMMENTS` and idempotent `npm run comments:sync` (`backend/scripts/sync-comments.ts`, local BBCode/Cyrillic/1–10 sentence pre-filter + single compact JSON-only LLM tagging call + exact TS span computation preserving profanity & formatting).
   - Built `CommentGameModule` (`/api/comment-game/*`, RAM-cached eligible franchise pools, O(1) franchise validation, uniform franchise + non-repeating seen-comment selection, 80-franchise Solo Redis+DB / 30-franchise Multiplayer anti-repetition, server-side redaction stripping until Stage 5, Solo MMR `+25/+20/+15/+10/+5/-10`) and integrated `'comments'` mode into `MultiplayerService` / lobbies.
   - Built `CommentStageFeed`, `AnimeVerdictCard` (fixing Verdict Card layout so localized + original title, cover, year, and points ALWAYS render on win & loss), `CommentGamePage`, Online Multiplayer Comment Mode view, Type-Anywhere keyboard support, responsive mobile sticky dock, and 100% `UA/EN/RU` UI localization with untranslated Russian comments + `RU` pill.
+- [x] Collectible Cards & Packs — Part 1: Database Schema & Local Card Sync (`feat/cards-packs-system`):
+  - Added `CardType`, `CardRarity` (`E..SSS`), and `PackTier` (`COMMON..JADE`) enums plus `Card`, `UserPack`, `UserCard`, and `UserProfileCard` models (`add_cards_and_packs` migration) with inverse `User` relations and composite unique/lookup indexes.
+  - Added idempotent local `npm run sync:cards` script (`backend/scripts/sync-cards.ts`) syncing rank-tiered `ANIME` cards from PostgreSQL and 3-factor balanced `CHARACTER` cards from AniList GraphQL batches (`id_in`, `429 Retry-After` + exponential backoff, hard `SUPPORTING` ceiling <= `A`), ready for SQL dump deployment to 1 GB RAM production.
+
+- [x] Collectible Cards & Packs — Part 2: Backend Pack Drop Engine, Atomic Pack Opening, Inventory & Profile Showcase API (`feat/cards-packs-system`):
+  - Built `CardsModule` (`CardsPoolService` with cursor-hydrated Redis ID sets `cards:pool:{type}:{rarity}` + downward rarity fallback via `SRANDMEMBER`, `PackDropService` with `SET pack_drop:{roundKey}:{userId} 1 EX 3600 NX` + mutually-exclusive `0..999` drop roll + 50/50 pack type roll, and `InventoryController`/`InventoryService` for `GET /api/inventory/packs`, paginated `GET /api/inventory/cards`, and atomic transactional `POST /api/inventory/packs/open` with exact basis-point odds & JADE slot-3 guaranteed `SSS`).
+  - Integrated `PackDropService.rollAndAward` across all solo modes (Text Clues, Image, Openings, Comments) and Online Multiplayer (`lobby:guess-result`, ack, `winner.droppedPack`) with safe guest skipping.
+  - Disabled legacy arbitrary `favoriteAnime`/`favoriteCharacters` pinning, added `PUT /api/profile/showcase` with strict owned `count > 0` transactional validation (max 6 slots `1..6`), and exposed `showcaseCards` (`slot ASC`) on own & public user profiles.
+- [x] Collectible Cards & Packs — Part 3: Frontend Collectible Cards, Packs, Inventory, Flip Opening, Drop Toast, Showcase & i18n (`feat/cards-packs-system`):
+  - Built Tokyo Editorial / Archival Dossier `CollectibleCard` (`2:3`, 8 escalating rarity finishes `E..SSS` topped by Imperial Jade + Warm Gold trim), `PackVisual` (5 tiers × `ANIME`/`CHARACTER`, GPU-only `transform`/`opacity` sheen), `PackOpeningModal` (anti-abuse atomic open, `~350ms` split transition, 3D `rotateY(180deg)` flip with `SSS` jade edge hint), and non-intrusive `PackDropToast` wired across all 4 Solo modes + Online Multiplayer via `InventoryContext`.
+  - Built `InventoryPage` (`/inventory`, Packs + Cards sub-tabs with type/rarity/sort/debounced search & pagination) + Inventory navbar/mobile tab with vermilion pack counter badge, replaced legacy profile favorites with owned 6-slot Card Showcase + `ShowcaseEditorModal` (`PUT /api/profile/showcase`) in `ProfilePage` & `UserProfileModal`, and localized 100% of UI & card strings across `UA · EN · RU`.
+
+- [x] Kinetic Game UI Redesign — Part 1: Design System Foundation, Dynamic Hue Engine, Navigation Shell, Landing & Auth (`feat/kinetic-game-redesign`):
+  - Rewrote `docs/DESIGN_SYSTEM.md`, loaded `Rubik`/`Manrope`/`JetBrains Mono` (`cyrillic` + `latin`), and built the 8-mode `--hue` engine (`data-hue-mode`), opaque hue-tinted surfaces, custom scrollbars, `.btn-tactile` / `.game-header-banner` / `.stat-pill` primitives, unified single `UA · EN · RU` navbar, mobile bottom nav + mode sheet, `LandingPage`, and `AuthModal`/`AuthView`.
+- [x] Kinetic Game UI Redesign — Part 2: All Solo Game Modes, Shared Autocomplete & Online Multiplayer (`feat/kinetic-game-redesign`):
+  - Unified `.game-header-banner` + `.stat-pill` + `data-hue-mode` across Text Clues, Image Mode (`34/42/46dvh` stage + `grid-cols-4` step tiles), Openings Mode (kinetic beat/audio bar), Comments Mode (mint-teal Quote Dossier cards & striped blackout redaction), Shared `AnimeAutocompleteInput` (`16px`/`14px`, `38dvh` dropdown), and Online Multiplayer (`PlayTogetherModal`, `MultiplayerLobby` Room Code Ticket & roster, `MultiplayerGame` GPU countdown bar crimson in final 5s, Live Ticker, Final Podium, amber Invite Toasts).
+- [x] Kinetic Game UI Redesign — Part 3: Inventory, Cards/Packs, Top 100 Leaderboard, Friends, Profile & Final QA (`feat/kinetic-game-redesign`):
+  - Redesigned `InventoryPage` (`data-hue-mode="inventory"` `.game-header-banner` with docked Packs/Cards tabs, opaque filter toolbar, `16px`/`14px` search), harmonized `CollectibleCard` (8 rarities) & `PackVisual` (5 tiers) with `Rubik`/`JetBrains Mono` & GPU-only sheens, upgraded `PackOpeningModal` (`max-w-[1040px]`, `.btn-tactile`) & slide-in `PackDropToast`.
+  - Redesigned `LeaderboardPage` (`data-hue-mode="leaderboard"` `.game-header-banner`, Gold/Silver/Bronze Top 3 Showcase Strip, separated rounded osu!-style `#4..#100` rows, sticky "My Rank" bar above mobile nav), `ProfilePage` & `UserProfileModal` (visual profile banner pulling `#1` showcase card art with scrim, overlapping rounded-square avatar, 4-tile stat strip with live Cards Collected count, 6-slot Card Showcase + full-height mobile `ShowcaseEditorModal` drawer), `FriendsMenu` (compact osu! user bars & non-truncating mobile actions), and `SettingsPage`.
+  - Audited `375px`/`768px`/`1440px` layouts, strictly **one** `UA · EN · RU` switcher, zero `backdrop-filter`/AI-slop gradients, and clean `tsc --noEmit && vite build`.
+- [x] One-Time Retroactive Pack Grant Script (`staging`): added `User.retroPacksGranted` migration (`add_retro_packs_granted_flag`; new registrations default to `true`), shared `resolvePackTierFromRoll`/`resolvePackTypeFromRoll` helpers in `cards.constants.ts`, cursor-paginated `backend/scripts/grant-retroactive-packs.ts` (`--dry-run` default / `--apply` atomic per-user transaction), and production `dist/scripts/` Docker build + `npm run packs:grant-retro`.
+- [x] Frontend Copy & UI Label Cleanup (`staging`): removed all legacy archival/dossier/contact-sheet/35mm copywriting, decorative `//` separators, redundant modal/section eyebrow kickers, and the Image Mode contact-sheet header strip across `LanguageContext.tsx` (`uk`/`en`/`ru`) and all frontend components/pages.
 
 ## Tasks In Progress
-- [ ] Ready for production deployment (`docs/DEPLOY.md`) and release cut (`dev` -> `main` upon user approval).
+- [ ] Production deployment (`docs/DEPLOY.md`) and release cut (`dev` -> `main` upon user approval).
 
 ## Known Issues / Tech Debt
 - Ensure valid `GROQ_API_KEY` (and optional `GEMINI_API_KEY`) are set in `backend/.env` for live LLM clue generation.

@@ -5,11 +5,14 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { GameMode, GameStatus } from '@prisma/client';
 import { hasExplicitSequelIndicator } from '../anime/anime-franchise.util';
 import { AnimeService } from '../anime/anime.service';
+import type { DroppedPack } from '../cards/cards.constants';
+import { PackDropService } from '../cards/pack-drop.service';
 import {
   ForfeitedRoundPenalty,
   RevealedAnimeAnswer,
@@ -75,6 +78,7 @@ export interface ImageGameResponse {
   earnedPoints?: number;
   ratingDelta?: number;
   newRating?: number;
+  droppedPack?: DroppedPack | null;
   forfeitedPrevious?: ForfeitedRoundPenalty;
   userStats: UserGameStats;
   answer: RevealedAnimeAnswer | null;
@@ -114,6 +118,7 @@ export class ImageGameService {
     private readonly redisService: RedisService,
     private readonly ratingService: RatingService,
     private readonly prisma: PrismaService,
+    @Optional() private readonly packDropService?: PackDropService,
   ) {}
 
   /**
@@ -461,10 +466,14 @@ export class ImageGameService {
         true,
         state.currentStep,
       );
-      const [outcome, , answer] = await Promise.all([
+      const roundKey = `solo:image:${state.roundToken || state.sessionId || state.startedAt}`;
+      const [outcome, , answer, droppedPack] = await Promise.all([
         this.ratingService.applySoloOutcome(userId, true, ratingDelta),
         this.saveSessionState(userId, state),
         this.buildRevealedAnswer(state.animeId),
+        this.packDropService
+          ? this.packDropService.rollAndAward(userId, roundKey)
+          : Promise.resolve(null),
       ]);
       void this.persistSessionOutcome(
         state.sessionId,
@@ -489,6 +498,7 @@ export class ImageGameService {
         earnedPoints: ratingDelta,
         ratingDelta: outcome.ratingDelta,
         newRating: outcome.newRating,
+        droppedPack,
         userStats: {
           currentStreak: outcome.currentStreak,
           maxStreak: outcome.maxStreak,

@@ -7,6 +7,7 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  FileText,
   Flag,
   Flame,
   Loader2,
@@ -23,8 +24,10 @@ import {
   AnimeSearchResultItem,
 } from '../components/AnimeAutocompleteInput';
 import { useAuth } from '../context/AuthContext';
+import { useInventory } from '../context/InventoryContext';
 import { AppLanguage, useLanguage } from '../context/LanguageContext';
 import { useGlobalTypeToSearch } from '../hooks/useGlobalTypeToSearch';
+import type { DroppedPack } from '../utils/cards';
 import { formatRatingDelta } from '../utils/rating';
 
 export type ClueDifficulty = 'HARD' | 'MEDIUM' | 'EASY';
@@ -82,6 +85,7 @@ export interface SoloGameResponse {
   ratingDelta?: number;
   newRating?: number;
   forfeitedPrevious?: ForfeitedRoundPenalty;
+  droppedPack?: DroppedPack | null;
   userStats: UserGameStats;
   answer: RevealedAnimeAnswer | null;
 }
@@ -128,6 +132,7 @@ export function SoloGameTest({
   onStatsUpdate,
 }: SoloGameTestProps) {
   const { refreshProfile } = useAuth();
+  const { notifyPackDrop } = useInventory();
   const { lang, t } = useLanguage();
 
   const [gameState, setGameState] = useState<SoloGameResponse | null>(null);
@@ -439,6 +444,9 @@ export function SoloGameTest({
       const data = response.data;
       setGameState(data);
       syncUserStats(data);
+      if (data.droppedPack) {
+        notifyPackDrop(data.droppedPack);
+      }
 
       const latestGuess = data.guesses[data.guesses.length - 1];
       const wasCorrect = latestGuess?.isCorrect === true || data.status === 'WON';
@@ -495,6 +503,9 @@ export function SoloGameTest({
       const data = response.data;
       setGameState(data);
       syncUserStats(data);
+      if (data.droppedPack) {
+        notifyPackDrop(data.droppedPack);
+      }
 
       const newlyUnlocked = data.unlockedClues.filter(
         (c) => c.step > prevUnlockedStep,
@@ -587,62 +598,65 @@ export function SoloGameTest({
   };
 
   return (
-    <section className="archivist-chat-shell" aria-label={t.modeAiClues}>
-      {/* Fixed Compact Chat Header Bar */}
-      <header className="archivist-chat-header">
-        <div className="archivist-identity">
-          <div className="archivist-avatar" aria-hidden="true">
-            <Archive size={16} strokeWidth={1.75} />
-            <span className="archivist-online-dot" />
-          </div>
-          <div className="archivist-identity-meta">
-            <div className="archivist-title-line">
-              <span className="archivist-name">{t.chatArchivistName}</span>
-              <span className="archivist-sep">//</span>
-              <span className="archivist-tag">{t.chatArchivistTag}</span>
-            </div>
-            {isSwitchingLang && (
-              <span className="archivist-sync-note" role="status">
-                <Loader2 size={11} strokeWidth={1.75} className="spin-icon" />
-                <span>{t.switchingClueLang}</span>
-              </span>
-            )}
-          </div>
-        </div>
-
-        <div className="archivist-header-controls">
-          <span className="archivist-meta-chip font-mono">
-            <span className="archivist-chip-prefix">
-              {t.chatStepCounterPrefix}{' '}
+    <section
+      className="archivist-chat-shell kinetic-clue-shell"
+      data-hue-mode="text"
+      aria-label={t.modeAiClues}
+    >
+      {/* Unified Kinetic Game Header Banner */}
+      <header className="game-header-banner in-shell">
+        <div className="game-header-banner-main compact">
+          <div className="game-header-banner-left">
+            <span className="game-header-banner-icon compact" aria-hidden="true">
+              <FileText size={19} strokeWidth={2} />
             </span>
-            <strong>
-              {unlockedStep}/{maxSteps}
-            </strong>
-          </span>
+            <div className="game-header-banner-copy">
+              <h1 className="game-header-banner-title compact">
+                {t.modeAiClues}
+              </h1>
+              {isSwitchingLang && (
+                <span className="archivist-sync-note" role="status">
+                  <Loader2 size={11} strokeWidth={1.75} className="spin-icon" />
+                  <span>{t.switchingClueLang}</span>
+                </span>
+              )}
+            </div>
+          </div>
 
-          <span
-            className={`archivist-meta-chip font-mono ${currentStreak > 0 ? 'streak-active' : ''}`}
-            title={t.streakLabel}
-          >
-            <Flame size={13} strokeWidth={1.75} />
-            <strong>{currentStreak}</strong>
-          </span>
-
-          <button
-            type="button"
-            className="archivist-new-round-btn"
-            disabled={isStarting || isSubmitting}
-            title={isPlaying ? t.newRoundForfeitTooltip : undefined}
-            onClick={handleNewRoundClick}
-          >
-            <RotateCcw size={13} strokeWidth={1.75} />
-            <span>{t.chatNewRoundBtn}</span>
-            {isPlaying && (
-              <span className="new-round-penalty-pill font-mono">
-                {t.newRoundPenaltyBadge}
+          <div className="game-header-banner-stats">
+            <span className="stat-pill">
+              <span className="stat-pill-label archivist-chip-prefix">
+                {t.chatStepCounterPrefix}
               </span>
-            )}
-          </button>
+              <span className="stat-pill-value">
+                {unlockedStep}/{maxSteps}
+              </span>
+            </span>
+
+            <span
+              className={`stat-pill ${currentStreak > 0 ? 'warning' : ''}`}
+              title={t.streakLabel}
+            >
+              <Flame size={13} strokeWidth={2} className={currentStreak > 0 ? 'stat-pill-flame-active' : ''} />
+              <span className="stat-pill-value">{currentStreak}</span>
+            </span>
+
+            <button
+              type="button"
+              className="btn-tactile btn-tactile-secondary sm kinetic-new-round-btn"
+              disabled={isStarting || isSubmitting}
+              title={isPlaying ? t.newRoundForfeitTooltip : undefined}
+              onClick={handleNewRoundClick}
+            >
+              <RotateCcw size={13} strokeWidth={2} />
+              <span>{t.chatNewRoundBtn}</span>
+              {isPlaying && (
+                <span className="new-round-penalty-pill font-mono">
+                  {t.newRoundPenaltyBadge}
+                </span>
+              )}
+            </button>
+          </div>
         </div>
       </header>
 
@@ -718,11 +732,16 @@ export function SoloGameTest({
 
             return (
               <article key={event.id} className="chat-msg-row incoming">
-                <div className="chat-clue-bubble">
+                <div className="chat-clue-bubble kinetic-clue-card">
                   <div className="chat-clue-header">
-                    <span className="chat-clue-tag font-mono">
-                      {t.chatClueTagPrefix} {paddedStep}
-                    </span>
+                    <div className="clue-card-index-group">
+                      <span className="clue-index-badge font-mono">
+                        {paddedStep}
+                      </span>
+                      <span className="chat-clue-tag font-mono">
+                        {t.chatClueTagPrefix}
+                      </span>
+                    </div>
                     <span
                       className={`chat-diff-tag font-mono diff-${clue.difficulty.toLowerCase()}`}
                     >
@@ -747,7 +766,7 @@ export function SoloGameTest({
             <div key={event.id} className="chat-msg-row outgoing">
               <div className="chat-outgoing-group">
                 <div
-                  className={`chat-guess-bubble status-${event.status}`}
+                  className={`chat-guess-bubble kinetic-guess-pill status-${event.status}`}
                 >
                   {event.coverUrl && (
                     <img
@@ -763,6 +782,23 @@ export function SoloGameTest({
                     </span>
                     <strong className="chat-guess-title">{event.title}</strong>
                   </div>
+                  {(event.status === 'wrong' ||
+                    event.status === 'wrong-final') && (
+                    <span
+                      className="guess-pill-status-icon wrong"
+                      aria-hidden="true"
+                    >
+                      <X size={13} strokeWidth={2.25} />
+                    </span>
+                  )}
+                  {event.status === 'correct' && (
+                    <span
+                      className="guess-pill-status-icon correct"
+                      aria-hidden="true"
+                    >
+                      <Check size={13} strokeWidth={2.25} />
+                    </span>
+                  )}
                 </div>
 
                 {(event.status === 'wrong' ||
@@ -964,12 +1000,12 @@ export function SoloGameTest({
               <div className="verdict-actions">
                 <button
                   type="button"
-                  className="verdict-next-btn"
+                  className="btn-tactile btn-tactile-primary verdict-next-btn"
                   disabled={isStarting}
                   onClick={() => void handleStartRound(lang, false)}
                 >
                   <span>{t.imgNextRoundBtn}</span>
-                  <ArrowRight size={16} strokeWidth={1.75} />
+                  <ArrowRight size={16} strokeWidth={2} />
                 </button>
               </div>
             </article>
@@ -996,16 +1032,16 @@ export function SoloGameTest({
 
           <button
             type="button"
-            className="composer-send-btn"
+            className="btn-tactile btn-tactile-primary composer-send-btn"
             disabled={!isPlaying || !selectedAnime || isSubmitting}
             aria-label={t.chatSendGuessAria}
             title={t.guessBtn}
             onClick={() => void handleGuessSubmit()}
           >
             {isSubmitting ? (
-              <Loader2 size={16} strokeWidth={1.75} className="spin-icon" />
+              <Loader2 size={16} strokeWidth={2} className="spin-icon" />
             ) : (
-              <SendHorizontal size={16} strokeWidth={1.75} />
+              <SendHorizontal size={16} strokeWidth={2} />
             )}
             <span className="composer-send-label">{t.guessBtn}</span>
           </button>
@@ -1014,11 +1050,11 @@ export function SoloGameTest({
         <div className="composer-secondary-row">
           <button
             type="button"
-            className="composer-secondary-btn"
+            className="btn-tactile btn-tactile-secondary sm composer-secondary-btn"
             disabled={!isPlaying || isSubmitting || isStarting}
             onClick={() => void handleSkipClue()}
           >
-            <SkipForward size={14} strokeWidth={1.75} />
+            <SkipForward size={14} strokeWidth={2} />
             <span>{t.chatNextClueShortBtn}</span>
             <span className="composer-step-rem font-mono">
               {remainingSteps > 0 ? `+${remainingSteps}` : '0'}
@@ -1027,11 +1063,11 @@ export function SoloGameTest({
 
           <button
             type="button"
-            className="composer-secondary-btn danger"
+            className="btn-tactile btn-tactile-ghost sm composer-secondary-btn danger"
             disabled={!isPlaying || isSubmitting || isStarting}
             onClick={() => void handleGiveUp()}
           >
-            <Flag size={14} strokeWidth={1.75} />
+            <Flag size={14} strokeWidth={2} />
             <span>{t.giveUpBtn}</span>
           </button>
         </div>

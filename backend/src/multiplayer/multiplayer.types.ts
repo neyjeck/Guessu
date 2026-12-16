@@ -1,4 +1,5 @@
 import type { SupportedLanguage } from '../ai/ai-clue.service';
+import type { DroppedPack } from '../cards/cards.constants';
 import type { GameClueItem, RevealedAnimeAnswer } from '../game/game.service';
 import type {
   ImageDifficultyTier,
@@ -44,6 +45,7 @@ export interface MultiplayerRoundWinner {
   avatarUrl: string | null;
   guessedAtStep: number;
   pointsAwarded: number;
+  droppedPack?: DroppedPack | null;
 }
 
 export interface MultiplayerOpeningRoundData {

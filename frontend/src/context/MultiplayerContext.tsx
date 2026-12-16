@@ -11,7 +11,9 @@ import {
 import { io, Socket } from 'socket.io-client';
 import { apiClient, resolveSocketOrigin } from '../api/client';
 import { useAuth } from './AuthContext';
+import { useInventory } from './InventoryContext';
 import type { AppLanguage } from './LanguageContext';
+import type { DroppedPack } from '../utils/cards';
 import type {
   ImageDifficultyTier,
   ImageGameCategory,
@@ -53,6 +55,7 @@ export interface MultiplayerRoundWinner {
   avatarUrl: string | null;
   guessedAtStep: number;
   pointsAwarded: number;
+  droppedPack?: DroppedPack | null;
 }
 
 export interface ClientMultiplayerImageItem {
@@ -204,6 +207,7 @@ export interface SocketAckResponse {
   error?: string;
   lobby?: ClientMultiplayerLobby;
   correct?: boolean;
+  droppedPack?: DroppedPack | null;
 }
 
 interface MultiplayerContextValue {
@@ -289,11 +293,26 @@ const MultiplayerContext = createContext<MultiplayerContextValue | undefined>(
 
 export function MultiplayerProvider({ children }: { children: ReactNode }) {
   const { user, refreshProfile } = useAuth();
+  const { notifyPackDrop } = useInventory();
   const socketRef = useRef<Socket | null>(null);
   const lastRoundTokenRef = useRef<string | null>(null);
+  const lastDropNotifiedTokenRef = useRef<string | null>(null);
   const lastStepRef = useRef<number>(0);
   const feedSeqRef = useRef<number>(0);
   const refreshedOnceRef = useRef(false);
+
+  const notifyMultiplayerPackDropOnce = useCallback(
+    (pack: DroppedPack | null | undefined, roundToken?: string | null) => {
+      if (!pack) return;
+      const key = roundToken || lastRoundTokenRef.current || `mp-${Date.now()}`;
+      if (lastDropNotifiedTokenRef.current === key) {
+        return;
+      }
+      lastDropNotifiedTokenRef.current = key;
+      notifyPackDrop(pack);
+    },
+    [notifyPackDrop],
+  );
 
   const [isConnected, setIsConnected] = useState(false);
   const [lobby, setLobby] = useState<ClientMultiplayerLobby | null>(null);
@@ -653,6 +672,16 @@ export function MultiplayerProvider({ children }: { children: ReactNode }) {
         roundEndsAt?: number;
       }) => {
         const revealed = payload.targetAnime ?? payload.answer ?? null;
+        if (
+          payload.winner &&
+          payload.winner.userId === user.id &&
+          payload.winner.droppedPack
+        ) {
+          notifyMultiplayerPackDropOnce(
+            payload.winner.droppedPack,
+            payload.roundToken,
+          );
+        }
         setLobby((prev) => {
           if (!prev?.roundState) return prev;
           if (
@@ -797,6 +826,7 @@ export function MultiplayerProvider({ children }: { children: ReactNode }) {
         correct: boolean;
         animeId: string;
         title: string;
+        droppedPack?: DroppedPack | null;
         winner?: MultiplayerRoundWinner | null;
         targetAnime?: RevealedAnimeAnswer | null;
         answer?: RevealedAnimeAnswer | null;
@@ -807,6 +837,14 @@ export function MultiplayerProvider({ children }: { children: ReactNode }) {
             { animeId: payload.animeId, title: payload.title },
           ]);
           return;
+        }
+        const packToNotify =
+          payload.droppedPack ??
+          (payload.winner?.userId === user.id
+            ? payload.winner.droppedPack
+            : null);
+        if (packToNotify) {
+          notifyMultiplayerPackDropOnce(packToNotify, lastRoundTokenRef.current);
         }
         const revealed = payload.targetAnime ?? payload.answer ?? null;
         if (revealed) {
@@ -886,7 +924,7 @@ export function MultiplayerProvider({ children }: { children: ReactNode }) {
       }
       setIsConnected(false);
     };
-  }, [user, refreshFriends, refreshProfile]);
+  }, [user, refreshFriends, refreshProfile, notifyMultiplayerPackDropOnce]);
 
   const emitWithAck = useCallback(
     (event: string, payload?: unknown): Promise<SocketAckResponse> => {
@@ -999,12 +1037,19 @@ export function MultiplayerProvider({ children }: { children: ReactNode }) {
 
   const submitGuess = useCallback(
     async (animeId: string): Promise<SocketAckResponse> => {
-      return emitWithAck('lobby:guess', {
+      const res = await emitWithAck('lobby:guess', {
         code: lobby?.code,
         animeId,
       });
+      if (res.ok && res.correct && res.droppedPack) {
+        notifyMultiplayerPackDropOnce(
+          res.droppedPack,
+          lastRoundTokenRef.current,
+        );
+      }
+      return res;
     },
-    [emitWithAck, lobby?.code],
+    [emitWithAck, lobby?.code, notifyMultiplayerPackDropOnce],
   );
 
   const voteNextStep = useCallback(async (): Promise<SocketAckResponse> => {

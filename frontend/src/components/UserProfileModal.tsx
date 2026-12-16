@@ -3,37 +3,20 @@ import {
   Calendar,
   Check,
   Clock,
-  Heart,
+  Layers,
   Loader2,
   Lock,
-  Sparkles,
   User as UserIcon,
   UserMinus,
   UserPlus,
-  Users,
   X,
 } from 'lucide-react';
 import { apiClient } from '../api/client';
-import { AppLanguage, useLanguage } from '../context/LanguageContext';
+import { CollectibleCard } from './cards/CollectibleCard';
+import { useLanguage } from '../context/LanguageContext';
 import { useMultiplayer } from '../context/MultiplayerContext';
+import { MAX_SHOWCASE_SLOTS, ProfileShowcaseCardItem } from '../utils/cards';
 import { getRatingTier, getTierLabel, RatingTier } from '../utils/rating';
-
-interface EnrichedFavoriteAnime {
-  id: string;
-  title: string;
-  titleUk: string | null;
-  titleEn: string | null;
-  titleRu: string | null;
-  titleRomaji: string | null;
-  coverUrl: string | null;
-}
-
-interface FavoriteCharacter {
-  id: number;
-  name: string;
-  imageUrl: string;
-  animeTitle?: string;
-}
 
 interface PublicProfileData {
   id: string;
@@ -64,44 +47,12 @@ interface PublicProfileData {
     gamesPlayed: number;
     gamesWon: number;
   } | null;
-  favoriteAnime: EnrichedFavoriteAnime[];
-  favoriteCharacters: FavoriteCharacter[];
+  showcaseCards?: ProfileShowcaseCardItem[];
 }
 
 interface UserProfileModalProps {
   userId: string | null;
   onClose: () => void;
-}
-
-function resolveFavoriteAnimeTitle(
-  item: EnrichedFavoriteAnime,
-  lang: AppLanguage,
-): string {
-  if (lang === 'uk') {
-    return (
-      item.titleUk ||
-      item.titleEn ||
-      item.titleRomaji ||
-      item.titleRu ||
-      item.title
-    );
-  }
-  if (lang === 'ru') {
-    return (
-      item.titleRu ||
-      item.titleEn ||
-      item.titleRomaji ||
-      item.titleUk ||
-      item.title
-    );
-  }
-  return (
-    item.titleEn ||
-    item.titleRomaji ||
-    item.titleUk ||
-    item.titleRu ||
-    item.title
-  );
 }
 
 export function UserProfileModal({ userId, onClose }: UserProfileModalProps) {
@@ -183,24 +134,42 @@ export function UserProfileModal({ userId, onClose }: UserProfileModalProps) {
   const profileTier: RatingTier =
     profile?.tier ?? getRatingTier(profile?.rating ?? 1000);
 
+  const showcaseCards: ProfileShowcaseCardItem[] = Array.isArray(
+    profile?.showcaseCards,
+  )
+    ? profile.showcaseCards
+    : [];
+
+  const featuredBannerUrl =
+    !profile?.isPrivate && profile?.showFavorites
+      ? (showcaseCards.find((c) => c.slot === 1)?.card.imageUrl ??
+          showcaseCards[0]?.card.imageUrl ??
+          null)
+      : null;
+
   return (
-    <div className="editorial-modal-backdrop drawer-mobile" onClick={onClose}>
+    <div
+      className="editorial-modal-backdrop drawer-mobile"
+      data-hue-mode="profile"
+      onClick={onClose}
+    >
       <div
-        className="editorial-modal-dialog dossier-profile-dialog"
+        className="editorial-modal-dialog dossier-profile-dialog kinetic-drawer-dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby="user-profile-modal-title"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="editorial-modal-head">
-          <div className="editorial-modal-title-group">
-            <span className="editorial-kicker font-mono">
-              {t.profileDossierKicker}
+        <div className="editorial-modal-head mp-tournament-head">
+          <div className="mp-tournament-head-left">
+            <span className="game-header-banner-icon compact" aria-hidden="true">
+              <UserIcon size={18} strokeWidth={2} />
             </span>
-            <h2 id="user-profile-modal-title" className="editorial-modal-title">
-              <UserIcon size={17} strokeWidth={1.75} />
-              <span>{t.userProfileTitle}</span>
-            </h2>
+            <div className="editorial-modal-title-group">
+              <h2 id="user-profile-modal-title" className="editorial-modal-title">
+                <span>{t.userProfileTitle}</span>
+              </h2>
+            </div>
           </div>
           <button
             type="button"
@@ -224,106 +193,119 @@ export function UserProfileModal({ userId, onClose }: UserProfileModalProps) {
             </div>
           ) : (
             <div className="player-dossier-stack">
-              {/* Player Dossier Header */}
-              <div className="dossier-header-grid">
-                <div className="dossier-identity-col">
-                  <span className="editorial-avatar-wrap">
-                    <span className="editorial-avatar-box lg">
-                      {profile.avatarUrl ? (
-                        <img
-                          src={profile.avatarUrl}
-                          alt={profile.nickname}
-                          className="editorial-avatar-img"
-                        />
-                      ) : (
-                        <UserIcon size={28} strokeWidth={1.75} />
-                      )}
-                    </span>
-                    <span
-                      className={`editorial-status-dot lg ${
-                        profile.isOnline ? 'online' : 'offline'
-                      }`}
+              {/* osu!-Caliber Modal Profile Banner */}
+              <div className="kinetic-profile-banner-card modal-banner">
+                <div className="kinetic-profile-hero modal-hero">
+                  {featuredBannerUrl && (
+                    <img
+                      src={featuredBannerUrl}
+                      alt=""
+                      aria-hidden="true"
+                      referrerPolicy="no-referrer"
+                      className="kinetic-profile-hero-img"
                     />
-                  </span>
-
-                  <div className="dossier-identity-text">
-                    <div className="dossier-name-line">
-                      <h3>{profile.nickname}</h3>
-                      <span
-                        className={`dossier-online-tag font-mono ${
-                          profile.isOnline ? 'online' : ''
-                        }`}
-                      >
-                        {profile.isOnline ? t.mpOnlineLabel : t.mpOfflineLabel}
-                      </span>
-                    </div>
-
-                    <div className="dossier-meta-line font-mono">
-                      <span
-                        className={`editorial-tier-tag sm tier-${profileTier.toLowerCase()}`}
-                      >
-                        {getTierLabel(profileTier, t)}
-                      </span>
-                      {formattedDate && (
-                        <span className="dossier-joined">
-                          <Calendar size={11} strokeWidth={1.75} />
-                          <span>
-                            {t.userProfileMemberSince} {formattedDate}
-                          </span>
-                        </span>
-                      )}
-                    </div>
-
-                    {!profile.isPrivate && (
-                      <p className="dossier-bio-text">
-                        {profile.bio || t.userProfileNoBio}
-                      </p>
-                    )}
-                  </div>
+                  )}
+                  <div className="kinetic-profile-hero-scrim" aria-hidden="true" />
                 </div>
 
-                {/* RATING & #RANK Monospace Stat Blocks + Action */}
-                <div className="dossier-right-col">
-                  <div className="dossier-key-stats font-mono">
-                    <div className="dossier-key-block">
-                      <span className="dossier-key-label">
-                        {t.profileRatingShort}
+                <div className="kinetic-profile-header-body modal-body">
+                  <div className="kinetic-profile-header-left">
+                    <span className="editorial-avatar-wrap">
+                      <span
+                        className={`kinetic-profile-avatar sm tier-${profileTier.toLowerCase()}`}
+                      >
+                        {profile.avatarUrl ? (
+                          <img
+                            src={profile.avatarUrl}
+                            alt={profile.nickname}
+                            className="editorial-avatar-img"
+                          />
+                        ) : (
+                          <UserIcon size={28} strokeWidth={1.75} />
+                        )}
                       </span>
-                      <strong className="dossier-key-val">
-                        {profile.rating}
-                      </strong>
-                    </div>
-                    <div className="dossier-key-block">
-                      <span className="dossier-key-label">
-                        #{t.profileRankLabel}
-                      </span>
-                      <strong className="dossier-key-val">
-                        #{profile.rank}
-                      </strong>
+                      <span
+                        className={`editorial-status-dot lg ${
+                          profile.isOnline ? 'online' : 'offline'
+                        }`}
+                      />
+                    </span>
+
+                    <div className="kinetic-profile-identity">
+                      <div className="kinetic-profile-name-row">
+                        <h3 className="kinetic-profile-username sm">
+                          {profile.nickname}
+                        </h3>
+                        <span
+                          className={`editorial-tier-tag sm font-mono tier-${profileTier.toLowerCase()}`}
+                        >
+                          {getTierLabel(profileTier, t)}
+                        </span>
+                        <span
+                          className={`dossier-online-tag font-mono ${
+                            profile.isOnline ? 'online' : ''
+                          }`}
+                        >
+                          {profile.isOnline ? t.mpOnlineLabel : t.mpOfflineLabel}
+                        </span>
+                      </div>
+
+                      <div className="kinetic-profile-pills">
+                        <span className="stat-pill">
+                          <span className="stat-pill-label">
+                            {t.profileRatingShort}
+                          </span>
+                          <span className="stat-pill-value">
+                            {profile.rating}
+                          </span>
+                        </span>
+                        <span className="stat-pill">
+                          <span className="stat-pill-label">
+                            {t.profileRankLabel}
+                          </span>
+                          <span className="stat-pill-value">
+                            #{profile.rank}
+                          </span>
+                        </span>
+                        {formattedDate && (
+                          <span className="dossier-joined font-mono">
+                            <Calendar size={11} strokeWidth={1.75} />
+                            <span>
+                              {t.userProfileMemberSince} {formattedDate}
+                            </span>
+                          </span>
+                        )}
+                      </div>
+
+                      {!profile.isPrivate && (
+                        <p className="kinetic-profile-bio-preview">
+                          {profile.bio || t.userProfileNoBio}
+                        </p>
+                      )}
                     </div>
                   </div>
 
                   {profile.friendshipStatus !== 'SELF' && (
-                    <div className="dossier-friend-action">
+                    <div className="kinetic-profile-actions">
                       {profile.friendshipStatus === 'NONE' && (
                         <button
                           type="button"
-                          className="editorial-btn-primary compact full-width"
+                          className="btn-tactile btn-tactile-primary sm"
                           disabled={isActionBusy}
                           onClick={() => void handleFriendAction()}
                         >
-                          <UserPlus size={14} strokeWidth={1.75} />
+                          <UserPlus size={14} strokeWidth={2} />
                           <span>{t.friendsAddBtn}</span>
                         </button>
                       )}
                       {profile.friendshipStatus === 'PENDING_OUTGOING' && (
                         <button
                           type="button"
-                          className="editorial-btn-secondary compact full-width"
+                          className="btn-tactile btn-tactile-secondary sm"
                           disabled={isActionBusy}
                           onClick={() => void handleFriendAction()}
                         >
-                          <Clock size={14} strokeWidth={1.75} />
+                          <Clock size={14} strokeWidth={2} />
                           <span>
                             {t.friendsPendingBadge} ({t.friendsCancelBtn})
                           </span>
@@ -332,22 +314,22 @@ export function UserProfileModal({ userId, onClose }: UserProfileModalProps) {
                       {profile.friendshipStatus === 'PENDING_INCOMING' && (
                         <button
                           type="button"
-                          className="editorial-btn-primary compact full-width"
+                          className="btn-tactile btn-tactile-primary sm"
                           disabled={isActionBusy}
                           onClick={() => void handleFriendAction()}
                         >
-                          <Check size={14} strokeWidth={1.75} />
+                          <Check size={14} strokeWidth={2} />
                           <span>{t.friendsAcceptBtn}</span>
                         </button>
                       )}
                       {profile.friendshipStatus === 'ACCEPTED' && (
                         <button
                           type="button"
-                          className="editorial-btn-danger compact full-width"
+                          className="btn-tactile btn-tactile-ghost sm danger"
                           disabled={isActionBusy}
                           onClick={() => void handleFriendAction()}
                         >
-                          <UserMinus size={14} strokeWidth={1.75} />
+                          <UserMinus size={14} strokeWidth={2} />
                           <span>{t.friendsRemoveBtn}</span>
                         </button>
                       )}
@@ -364,29 +346,44 @@ export function UserProfileModal({ userId, onClose }: UserProfileModalProps) {
                 </div>
               ) : (
                 <>
-                  {/* Hairline Stats Strip */}
+                  {/* Compact 4-Tile Stat Strip */}
                   <div className="dossier-section">
                     <div className="dossier-section-head font-mono">
-                      <span>01 // {t.statsSectionTitle}</span>
+                      <span>{t.statsSectionTitle}</span>
                     </div>
                     {profile.showStats && profile.stats ? (
-                      <div className="dossier-stats-strip font-mono">
-                        <div className="dossier-stat-cell">
-                          <span>{t.statMaxStreak}</span>
-                          <strong>{profile.stats.maxStreak}</strong>
+                      <div className="kinetic-profile-stats-grid modal-stats font-mono">
+                        <div className="kinetic-stat-tile">
+                          <span className="kinetic-stat-tile-label">
+                            {t.statRating}
+                          </span>
+                          <strong className="kinetic-stat-tile-val">
+                            {profile.rating}
+                          </strong>
                         </div>
-                        <div className="dossier-stat-cell">
-                          <span>{t.statCurrentStreak}</span>
-                          <strong>{profile.stats.currentStreak}</strong>
+                        <div className="kinetic-stat-tile">
+                          <span className="kinetic-stat-tile-label">
+                            {t.statWinRate}
+                          </span>
+                          <strong className="kinetic-stat-tile-val">
+                            {profile.stats.gamesWon}{' '}
+                            <small>({winRate}%)</small>
+                          </strong>
                         </div>
-                        <div className="dossier-stat-cell">
-                          <span>{t.statGamesPlayed}</span>
-                          <strong>{profile.stats.gamesPlayed}</strong>
+                        <div className="kinetic-stat-tile">
+                          <span className="kinetic-stat-tile-label">
+                            {t.statMaxStreak}
+                          </span>
+                          <strong className="kinetic-stat-tile-val">
+                            {profile.stats.maxStreak}
+                          </strong>
                         </div>
-                        <div className="dossier-stat-cell">
-                          <span>{t.statWinRate}</span>
-                          <strong>
-                            {winRate}% <small>({profile.stats.gamesWon})</small>
+                        <div className="kinetic-stat-tile">
+                          <span className="kinetic-stat-tile-label">
+                            {t.statGamesPlayed}
+                          </span>
+                          <strong className="kinetic-stat-tile-val">
+                            {profile.stats.gamesPlayed}
                           </strong>
                         </div>
                       </div>
@@ -397,106 +394,43 @@ export function UserProfileModal({ userId, onClose }: UserProfileModalProps) {
                     )}
                   </div>
 
-                  {/* Favorite Anime Poster Shelf */}
+                  {/* Collectible Card Showcase (up to 6 slots) */}
                   <div className="dossier-section">
                     <div className="dossier-section-head font-mono">
                       <span className="dossier-section-label">
-                        <Heart size={12} strokeWidth={1.75} /> 02 //{' '}
-                        {t.favAnimeSectionTitle}
+                        <Layers size={12} strokeWidth={1.75} />{' '}
+                        {t.showcaseSectionTitle}
                       </span>
-                      <span>{profile.favoriteAnime.length}/5</span>
+                      <span>
+                        {showcaseCards.length}/{MAX_SHOWCASE_SLOTS}
+                      </span>
                     </div>
+
                     {!profile.showFavorites ? (
                       <p className="editorial-muted-note">
-                        {t.userProfileFavoritesHidden}
+                        {t.showcaseHiddenNotice}
                       </p>
-                    ) : profile.favoriteAnime.length === 0 ? (
+                    ) : showcaseCards.length === 0 ? (
                       <p className="editorial-muted-note">
-                        {t.userProfileNoFavorites}
+                        {t.showcaseEmptyPublic}
                       </p>
                     ) : (
-                      <div className="dossier-poster-shelf">
-                        {profile.favoriteAnime.map((anime) => {
-                          const localizedTitle = resolveFavoriteAnimeTitle(
-                            anime,
-                            lang,
-                          );
-                          return (
-                            <figure
-                              key={anime.id}
-                              className="dossier-poster-item"
-                            >
-                              <div className="dossier-poster-frame">
-                                {anime.coverUrl ? (
-                                  <img
-                                    src={anime.coverUrl}
-                                    alt={localizedTitle}
-                                    className="dossier-poster-img"
-                                  />
-                                ) : (
-                                  <div className="dossier-poster-fallback">
-                                    <Sparkles size={18} strokeWidth={1.75} />
-                                  </div>
-                                )}
-                              </div>
-                              <figcaption title={localizedTitle}>
-                                {localizedTitle}
-                              </figcaption>
-                            </figure>
-                          );
-                        })}
+                      <div className="profile-showcase-grid modal-showcase-grid">
+                        {showcaseCards.map((entry) => (
+                          <div
+                            key={`${entry.slot}-${entry.userCardId}`}
+                            className="profile-showcase-cell"
+                          >
+                            <CollectibleCard
+                              card={entry.card}
+                              count={entry.count}
+                              compact
+                            />
+                          </div>
+                        ))}
                       </div>
                     )}
                   </div>
-
-                  {/* Favorite Characters Strip */}
-                  {profile.showFavorites && (
-                    <div className="dossier-section">
-                      <div className="dossier-section-head font-mono">
-                        <span className="dossier-section-label">
-                          <Users size={12} strokeWidth={1.75} /> 03 //{' '}
-                          {t.favCharsSectionTitle}
-                        </span>
-                        <span>{profile.favoriteCharacters.length}/5</span>
-                      </div>
-                      {profile.favoriteCharacters.length === 0 ? (
-                        <p className="editorial-muted-note">
-                          {t.userProfileNoFavorites}
-                        </p>
-                      ) : (
-                        <div className="dossier-poster-shelf">
-                          {profile.favoriteCharacters.map((char) => (
-                            <figure
-                              key={char.id}
-                              className="dossier-poster-item"
-                            >
-                              <div className="dossier-poster-frame">
-                                {char.imageUrl ? (
-                                  <img
-                                    src={char.imageUrl}
-                                    alt={char.name}
-                                    className="dossier-poster-img"
-                                  />
-                                ) : (
-                                  <div className="dossier-poster-fallback">
-                                    <UserIcon size={18} strokeWidth={1.75} />
-                                  </div>
-                                )}
-                              </div>
-                              <figcaption title={char.name}>
-                                <strong>{char.name}</strong>
-                                {char.animeTitle && (
-                                  <span title={char.animeTitle}>
-                                    {char.animeTitle}
-                                  </span>
-                                )}
-                              </figcaption>
-                            </figure>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
                 </>
               )}
             </div>

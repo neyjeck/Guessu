@@ -7,11 +7,14 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { GameMode, GameStatus } from '@prisma/client';
 import type { Request, Response } from 'express';
 import { AnimeService } from '../anime/anime.service';
+import type { DroppedPack } from '../cards/cards.constants';
+import { PackDropService } from '../cards/pack-drop.service';
 import type {
   ForfeitedRoundPenalty,
   RevealedAnimeAnswer,
@@ -105,6 +108,7 @@ export interface OpeningGameResponse {
   earnedPoints?: number;
   ratingDelta?: number;
   newRating?: number;
+  droppedPack?: DroppedPack | null;
   forfeitedPrevious?: ForfeitedRoundPenalty;
   userStats: UserGameStats;
   answer: RevealedAnimeAnswer | null;
@@ -159,6 +163,7 @@ export class OpeningGameService {
     private readonly usersService: UsersService,
     private readonly animeService: AnimeService,
     private readonly ratingService: RatingService,
+    @Optional() private readonly packDropService?: PackDropService,
   ) {}
 
   private setAudioTokenCacheEntry(
@@ -784,10 +789,14 @@ export class OpeningGameService {
         true,
         state.currentStep,
       );
-      const [outcome, , answer] = await Promise.all([
+      const roundKey = `solo:opening:${state.roundToken || state.sessionId || state.startedAt}`;
+      const [outcome, , answer, droppedPack] = await Promise.all([
         this.ratingService.applySoloOutcome(userId, true, ratingDelta),
         this.saveSessionState(userId, state),
         this.buildRevealedAnswer(state.animeId),
+        this.packDropService
+          ? this.packDropService.rollAndAward(userId, roundKey)
+          : Promise.resolve(null),
       ]);
       void this.persistSessionOutcome(
         state.sessionId,
@@ -802,6 +811,7 @@ export class OpeningGameService {
         earnedPoints: ratingDelta,
         ratingDelta: outcome.ratingDelta,
         newRating: outcome.newRating,
+        droppedPack,
         userStats: {
           currentStreak: outcome.currentStreak,
           maxStreak: outcome.maxStreak,
@@ -1159,6 +1169,7 @@ export class OpeningGameService {
       earnedPoints?: number;
       ratingDelta?: number;
       newRating?: number;
+      droppedPack?: DroppedPack | null;
       forfeitedPrevious?: ForfeitedRoundPenalty;
       userStats: UserGameStats;
       answer: RevealedAnimeAnswer | null;
@@ -1185,6 +1196,9 @@ export class OpeningGameService {
         ? { ratingDelta: opts.ratingDelta }
         : {}),
       ...(opts.newRating !== undefined ? { newRating: opts.newRating } : {}),
+      ...(opts.droppedPack !== undefined
+        ? { droppedPack: opts.droppedPack }
+        : {}),
       ...(opts.forfeitedPrevious
         ? { forfeitedPrevious: opts.forfeitedPrevious }
         : {}),

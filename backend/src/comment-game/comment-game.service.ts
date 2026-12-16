@@ -5,10 +5,13 @@ import {
   Logger,
   NotFoundException,
   OnModuleInit,
+  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { GameMode, GameStatus } from '@prisma/client';
 import { AnimeService } from '../anime/anime.service';
+import type { DroppedPack } from '../cards/cards.constants';
+import { PackDropService } from '../cards/pack-drop.service';
 import type {
   ForfeitedRoundPenalty,
   RevealedAnimeAnswer,
@@ -93,6 +96,7 @@ export interface CommentGameResponse {
   earnedPoints?: number;
   ratingDelta?: number;
   newRating?: number;
+  droppedPack?: DroppedPack | null;
   forfeitedPrevious?: ForfeitedRoundPenalty;
   userStats: UserGameStats;
   answer: RevealedAnimeAnswer | null;
@@ -142,6 +146,7 @@ export class CommentGameService implements OnModuleInit {
     private readonly usersService: UsersService,
     private readonly animeService: AnimeService,
     private readonly ratingService: RatingService,
+    @Optional() private readonly packDropService?: PackDropService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -694,10 +699,14 @@ export class CommentGameService implements OnModuleInit {
         true,
         state.currentStep,
       );
-      const [outcome, , answer] = await Promise.all([
+      const roundKey = `solo:comments:${state.roundToken || state.sessionId || state.startedAt}`;
+      const [outcome, , answer, droppedPack] = await Promise.all([
         this.ratingService.applySoloOutcome(userId, true, ratingDelta),
         this.saveSessionState(userId, state),
         this.buildRevealedAnswer(state.animeId),
+        this.packDropService
+          ? this.packDropService.rollAndAward(userId, roundKey)
+          : Promise.resolve(null),
       ]);
       void this.persistSessionOutcome(
         state.sessionId,
@@ -712,6 +721,7 @@ export class CommentGameService implements OnModuleInit {
         earnedPoints: ratingDelta,
         ratingDelta: outcome.ratingDelta,
         newRating: outcome.newRating,
+        droppedPack,
         userStats: {
           currentStreak: outcome.currentStreak,
           maxStreak: outcome.maxStreak,
@@ -835,6 +845,7 @@ export class CommentGameService implements OnModuleInit {
       earnedPoints?: number;
       ratingDelta?: number;
       newRating?: number;
+      droppedPack?: DroppedPack | null;
       forfeitedPrevious?: ForfeitedRoundPenalty;
       userStats: UserGameStats;
       answer: RevealedAnimeAnswer | null;
@@ -867,6 +878,9 @@ export class CommentGameService implements OnModuleInit {
         ? { ratingDelta: opts.ratingDelta }
         : {}),
       ...(opts.newRating !== undefined ? { newRating: opts.newRating } : {}),
+      ...(opts.droppedPack !== undefined
+        ? { droppedPack: opts.droppedPack }
+        : {}),
       ...(opts.forfeitedPrevious
         ? { forfeitedPrevious: opts.forfeitedPrevious }
         : {}),
