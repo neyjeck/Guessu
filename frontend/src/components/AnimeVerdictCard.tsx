@@ -262,12 +262,12 @@ export function AnimeVerdictCard({
         {actionLabel && onAction && (
           <button
             type="button"
-            className="verdict-next-btn"
+            className="btn-tactile btn-tactile-primary verdict-next-btn"
             disabled={actionDisabled}
             onClick={onAction}
           >
             <span>{actionLabel}</span>
-            <ArrowRight size={15} strokeWidth={1.75} />
+            <ArrowRight size={15} strokeWidth={2} />
           </button>
         )}
       </div>

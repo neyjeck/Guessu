@@ -163,24 +163,32 @@ export function PlayTogetherModal({
   };
 
   return (
-    <div className="editorial-modal-backdrop sheet-mobile" onClick={onClose}>
+    <div
+      className="editorial-modal-backdrop sheet-mobile"
+      data-hue-mode="multiplayer"
+      onClick={onClose}
+    >
       <div
-        className="editorial-modal-dialog mp-play-dialog"
+        className="editorial-modal-dialog mp-play-dialog kinetic-tournament-sheet"
         role="dialog"
         aria-modal="true"
         aria-labelledby="mp-modal-title"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
-        <div className="editorial-modal-head">
-          <div className="editorial-modal-title-group">
-            <span className="editorial-kicker font-mono">
-              {t.mpModalKicker}
+        {/* Tournament Header */}
+        <div className="editorial-modal-head mp-tournament-head">
+          <div className="mp-tournament-head-left">
+            <span className="game-header-banner-icon compact" aria-hidden="true">
+              <Users size={19} strokeWidth={2} />
             </span>
-            <h2 id="mp-modal-title" className="editorial-modal-title">
-              <Users size={18} strokeWidth={1.75} />
-              <span>{t.mpModalTitle}</span>
-            </h2>
+            <div className="editorial-modal-title-group">
+              <span className="editorial-kicker font-mono">
+                {t.mpModalKicker}
+              </span>
+              <h2 id="mp-modal-title" className="editorial-modal-title">
+                <span>{t.mpModalTitle}</span>
+              </h2>
+            </div>
           </div>
           <button
             type="button"
@@ -423,17 +431,17 @@ export function PlayTogetherModal({
 
               <button
                 type="submit"
-                className="editorial-btn-primary full-width"
+                className="btn-tactile btn-tactile-primary lg full-width"
                 disabled={!isConnected || isSubmitting}
               >
                 {isSubmitting ? (
                   <>
-                    <Loader2 size={15} strokeWidth={1.75} className="spin-icon" />
+                    <Loader2 size={16} strokeWidth={2} className="spin-icon" />
                     <span>{t.mpCreatingBtn}</span>
                   </>
                 ) : (
                   <>
-                    <PlusCircle size={15} strokeWidth={1.75} />
+                    <PlusCircle size={16} strokeWidth={2} />
                     <span>{t.mpCreateBtn}</span>
                   </>
                 )}
@@ -472,19 +480,19 @@ export function PlayTogetherModal({
 
               <button
                 type="submit"
-                className="editorial-btn-primary full-width"
+                className="btn-tactile btn-tactile-primary lg full-width"
                 disabled={
                   !isConnected || isSubmitting || joinCode.trim().length < 6
                 }
               >
                 {isSubmitting ? (
                   <>
-                    <Loader2 size={15} strokeWidth={1.75} className="spin-icon" />
+                    <Loader2 size={16} strokeWidth={2} className="spin-icon" />
                     <span>{t.mpJoiningBtn}</span>
                   </>
                 ) : (
                   <>
-                    <LogIn size={15} strokeWidth={1.75} />
+                    <LogIn size={16} strokeWidth={2} />
                     <span>{t.mpJoinBtn}</span>
                   </>
                 )}

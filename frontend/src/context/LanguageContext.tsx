@@ -570,6 +570,15 @@ export interface TranslationDictionary {
   mpVoteNextCommentDividerPrefix: string;
   landingFeature6Title: string;
   landingFeature6Desc: string;
+  landingFeatureCardsTitle: string;
+  landingFeatureCardsDesc: string;
+  landingFeatureSocialTitle: string;
+  landingFeatureSocialDesc: string;
+  landingModesHeading: string;
+  landingModesBadge: string;
+  landingPreviewTabClues: string;
+  landingPreviewTabFrames: string;
+  landingPreviewTabCards: string;
   // Collectible Cards, Packs, Inventory & Profile Showcase
   navInventory: string;
   navShortInventory: string;
@@ -1236,6 +1245,17 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     landingFeature6Title: 'Вгадай по коментарях',
     landingFeature6Desc:
       '4 реальні відгуки від люті до захвату із замальованими спойлерами та 5-й етап без цензури.',
+    landingFeatureCardsTitle: 'Колекційні картки',
+    landingFeatureCardsDesc:
+      'Вибивай бустер-паки за перемоги, відкривай 3-карткові дропи від E до нефритових SSS і збирай вітрину.',
+    landingFeatureSocialTitle: 'Друзі та вітрина',
+    landingFeatureSocialDesc:
+      'Додавай друзів, відправляй миттєві інвайти в лобі та закріплюй 6 найкращих карток у своєму профілі.',
+    landingModesHeading: 'Режими та системи гри',
+    landingModesBadge: '08 МОДУЛІВ',
+    landingPreviewTabClues: 'Підказки',
+    landingPreviewTabFrames: 'Кадри',
+    landingPreviewTabCards: 'Картки',
     navInventory: 'Інвентар',
     navShortInventory: 'Картки',
     packTierCommon: 'Звичайний',
@@ -1902,6 +1922,17 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     landingFeature6Title: 'Guess by Comments',
     landingFeature6Desc:
       '4 real viewer comments from pure hate to high praise with blackout redactions — unmasked on Stage 5.',
+    landingFeatureCardsTitle: 'Collectible Cards',
+    landingFeatureCardsDesc:
+      'Earn booster packs from victories, flip 3-card pulls from E to Imperial Jade SSS, and build your vault.',
+    landingFeatureSocialTitle: 'Friends & Showcase',
+    landingFeatureSocialDesc:
+      'Add friends, fire live lobby invites, and pin your 6 rarest owned cards to your public profile.',
+    landingModesHeading: 'Game Modes & Systems',
+    landingModesBadge: '08 MODULES',
+    landingPreviewTabClues: 'Clues',
+    landingPreviewTabFrames: 'Frames',
+    landingPreviewTabCards: 'Cards',
     navInventory: 'Inventory',
     navShortInventory: 'Vault',
     packTierCommon: 'Common',
@@ -2566,6 +2597,17 @@ const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     landingFeature6Title: 'Угадай по комментариям',
     landingFeature6Desc:
       '4 реальных отзыва от жёсткого хейта до восторга с закрашенными спойлерами и 5-й этап без цензуры.',
+    landingFeatureCardsTitle: 'Коллекционные карты',
+    landingFeatureCardsDesc:
+      'Получай бустер-паки за победы, открывай 3-карточные дропы от E до нефритовых SSS и собирай коллекцию.',
+    landingFeatureSocialTitle: 'Друзья и витрина',
+    landingFeatureSocialDesc:
+      'Добавляй друзей, отправляй мгновенные инвайты в лобби и закрепляй 6 лучших карт в своём профиле.',
+    landingModesHeading: 'Режимы и системы игры',
+    landingModesBadge: '08 МОДУЛЕЙ',
+    landingPreviewTabClues: 'Подсказки',
+    landingPreviewTabFrames: 'Кадры',
+    landingPreviewTabCards: 'Карты',
     navInventory: 'Инвентарь',
     navShortInventory: 'Карты',
     packTierCommon: 'Обычный',

@@ -7,9 +7,13 @@ import {
   LogIn,
   MessageSquareQuote,
   MessageSquareText,
+  Package,
+  Play,
   Trophy,
+  UserCheck,
   Users,
 } from 'lucide-react';
+import type { HueMode } from '../App';
 import { useLanguage } from '../context/LanguageContext';
 
 interface LandingPageProps {
@@ -18,6 +22,8 @@ interface LandingPageProps {
   pendingLobbyCode?: string | null;
 }
 
+type PreviewTab = 'text' | 'images' | 'inventory';
+
 const CONTACT_FRAMES = [
   { index: '01', kanji: '難', tierKey: 'imgTierHard' as const },
   { index: '02', kanji: '準', tierKey: 'imgTierMediumHard' as const },
@@ -25,8 +31,31 @@ const CONTACT_FRAMES = [
   { index: '04', kanji: '易', tierKey: 'imgTierEasy' as const },
 ];
 
+const PREVIEW_CARDS = [
+  {
+    rank: 'S',
+    tierClass: 'preview-rank-s',
+    kind: 'ANIME',
+    title: 'STEINS;GATE',
+    subtitle: '2011 · #003',
+  },
+  {
+    rank: 'SS',
+    tierClass: 'preview-rank-ss',
+    kind: 'CHAR',
+    title: 'KURISU M.',
+    subtitle: 'LAB MEM 004',
+  },
+  {
+    rank: 'SSS',
+    tierClass: 'preview-rank-sss',
+    kind: 'JADE',
+    title: 'FRIEREN',
+    subtitle: 'IMPERIAL FOIL',
+  },
+];
+
 function ContactFrameGraphic({ step }: { step: number }) {
-  // Progressive archival viewfinder illustration: tight obscure crop (step 1) -> clear framed subject (step 4)
   return (
     <svg
       viewBox="0 0 80 100"
@@ -34,14 +63,13 @@ function ContactFrameGraphic({ step }: { step: number }) {
       aria-hidden="true"
       focusable="false"
     >
-      {/* Subtle archival film grid */}
       <line
         x1="40"
         y1="0"
         x2="40"
         y2="100"
         stroke="currentColor"
-        strokeOpacity="0.12"
+        strokeOpacity="0.14"
         strokeWidth="0.75"
       />
       <line
@@ -50,7 +78,7 @@ function ContactFrameGraphic({ step }: { step: number }) {
         x2="80"
         y2="50"
         stroke="currentColor"
-        strokeOpacity="0.12"
+        strokeOpacity="0.14"
         strokeWidth="0.75"
       />
 
@@ -63,18 +91,18 @@ function ContactFrameGraphic({ step }: { step: number }) {
             height="40"
             fill="none"
             stroke="currentColor"
-            strokeOpacity="0.35"
+            strokeOpacity="0.38"
             strokeWidth="1"
             strokeDasharray="3 3"
           />
-          <circle cx="40" cy="48" r="7" fill="currentColor" fillOpacity="0.22" />
+          <circle cx="40" cy="48" r="7" fill="currentColor" fillOpacity="0.25" />
           <line
             x1="28"
             y1="62"
             x2="52"
             y2="62"
             stroke="currentColor"
-            strokeOpacity="0.3"
+            strokeOpacity="0.34"
             strokeWidth="1.5"
           />
         </>
@@ -82,11 +110,11 @@ function ContactFrameGraphic({ step }: { step: number }) {
 
       {step === 1 && (
         <>
-          <circle cx="40" cy="38" r="11" fill="currentColor" fillOpacity="0.28" />
+          <circle cx="40" cy="38" r="11" fill="currentColor" fillOpacity="0.32" />
           <path
             d="M22 76 C24 58, 56 58, 58 76"
             fill="currentColor"
-            fillOpacity="0.2"
+            fillOpacity="0.24"
           />
           <rect
             x="14"
@@ -95,7 +123,7 @@ function ContactFrameGraphic({ step }: { step: number }) {
             height="64"
             fill="none"
             stroke="currentColor"
-            strokeOpacity="0.32"
+            strokeOpacity="0.36"
             strokeWidth="1"
           />
         </>
@@ -103,17 +131,17 @@ function ContactFrameGraphic({ step }: { step: number }) {
 
       {step === 2 && (
         <>
-          <circle cx="40" cy="36" r="13" fill="currentColor" fillOpacity="0.4" />
+          <circle cx="40" cy="36" r="13" fill="currentColor" fillOpacity="0.44" />
           <path
             d="M18 82 C20 58, 60 58, 62 82"
             fill="currentColor"
-            fillOpacity="0.34"
+            fillOpacity="0.38"
           />
           <path
             d="M12 22 L12 12 L22 12 M68 22 L68 12 L58 12 M12 78 L12 88 L22 88 M68 78 L68 88 L58 88"
             fill="none"
             stroke="currentColor"
-            strokeOpacity="0.45"
+            strokeOpacity="0.52"
             strokeWidth="1.25"
           />
         </>
@@ -121,19 +149,19 @@ function ContactFrameGraphic({ step }: { step: number }) {
 
       {step === 3 && (
         <>
-          <circle cx="40" cy="35" r="14" fill="currentColor" fillOpacity="0.72" />
+          <circle cx="40" cy="35" r="14" fill="currentColor" fillOpacity="0.74" />
           <path
             d="M16 86 C18 57, 62 57, 64 86"
             fill="currentColor"
-            fillOpacity="0.6"
+            fillOpacity="0.62"
           />
           <path
             d="M10 20 L10 10 L20 10 M70 20 L70 10 L60 10 M10 80 L10 90 L20 90 M70 80 L70 90 L60 90"
             fill="none"
-            stroke="#E03E2D"
-            strokeWidth="1.5"
+            stroke="var(--accent)"
+            strokeWidth="1.6"
           />
-          <rect x="52" y="14" width="12" height="4" fill="#E03E2D" />
+          <rect x="52" y="14" width="12" height="4" fill="var(--accent)" />
         </>
       )}
     </svg>
@@ -146,6 +174,7 @@ export function LandingPage({
   pendingLobbyCode,
 }: LandingPageProps) {
   const { t } = useLanguage();
+  const [previewTab, setPreviewTab] = useState<PreviewTab>('text');
   const [activeFrameIdx, setActiveFrameIdx] = useState(3);
 
   useEffect(() => {
@@ -155,42 +184,99 @@ export function LandingPage({
     return () => window.clearInterval(timer);
   }, []);
 
-  const features = [
+  const modeShowcase: Array<{
+    index: string;
+    hueMode: HueMode;
+    tag: string;
+    icon: typeof MessageSquareText;
+    title: string;
+    desc: string;
+  }> = [
     {
       index: '01',
+      hueMode: 'text',
+      tag: 'SOLO · AI',
       icon: MessageSquareText,
       title: t.landingFeature1Title,
       desc: t.landingFeature1Desc,
     },
     {
       index: '02',
+      hueMode: 'images',
+      tag: '04 FRAMES',
       icon: Film,
       title: t.landingFeature2Title,
       desc: t.landingFeature2Desc,
     },
     {
       index: '03',
+      hueMode: 'openings',
+      tag: 'AUDIO · 2–15S',
       icon: Disc3,
       title: t.landingFeature5Title,
       desc: t.landingFeature5Desc,
     },
     {
       index: '04',
+      hueMode: 'comments',
+      tag: '05 STAGES',
       icon: MessageSquareQuote,
       title: t.landingFeature6Title,
       desc: t.landingFeature6Desc,
     },
     {
       index: '05',
+      hueMode: 'multiplayer',
+      tag: 'LIVE LOBBY',
       icon: Users,
       title: t.landingFeature3Title,
       desc: t.landingFeature3Desc,
     },
     {
       index: '06',
+      hueMode: 'inventory',
+      tag: 'E → SSS',
+      icon: Package,
+      title: t.landingFeatureCardsTitle,
+      desc: t.landingFeatureCardsDesc,
+    },
+    {
+      index: '07',
+      hueMode: 'leaderboard',
+      tag: 'TOP 100',
       icon: Trophy,
       title: t.landingFeature4Title,
       desc: t.landingFeature4Desc,
+    },
+    {
+      index: '08',
+      hueMode: 'profile',
+      tag: 'SOCIAL',
+      icon: UserCheck,
+      title: t.landingFeatureSocialTitle,
+      desc: t.landingFeatureSocialDesc,
+    },
+  ];
+
+  const previewTabs: Array<{
+    id: PreviewTab;
+    label: string;
+    icon: typeof MessageSquareText;
+  }> = [
+    {
+      id: 'text',
+      label: t.landingPreviewTabClues,
+      icon: MessageSquareText,
+    },
+    {
+      id: 'images',
+      label: t.landingPreviewTabFrames,
+      icon: Film,
+    },
+    {
+      id: 'inventory',
+      label: t.landingPreviewTabCards,
+      icon: Package,
     },
   ];
 
@@ -199,7 +285,7 @@ export function LandingPage({
       {pendingLobbyCode && (
         <div className="verify-email-banner" role="status">
           <div className="verify-email-banner-text">
-            <Users size={17} strokeWidth={1.75} />
+            <Users size={17} strokeWidth={1.9} />
             <span>
               {t.mpPendingInviteLogin}{' '}
               <strong className="font-mono">{pendingLobbyCode}</strong>.
@@ -207,193 +293,306 @@ export function LandingPage({
           </div>
           <button
             type="button"
-            className="verify-email-banner-btn"
+            className="btn-tactile btn-tactile-primary sm"
             onClick={onStartLogin}
           >
-            <LogIn size={15} strokeWidth={1.75} />
+            <LogIn size={14} strokeWidth={2} />
             <span>{t.signIn}</span>
           </button>
         </div>
       )}
 
-      {/* Asymmetric Editorial Hero */}
-      <section className="landing-hero" aria-labelledby="landing-hero-heading">
-        <div className="landing-hero-left">
-          <div className="landing-kicker">
-            <span className="landing-kicker-dot" aria-hidden="true" />
-            <span>{t.landingKicker}</span>
-          </div>
-
-          <h1 id="landing-hero-heading" className="landing-headline">
-            {t.landingHeadlineLead}
-            <span className="landing-headline-accent">
-              {t.landingHeadlineAccent}
-            </span>
-          </h1>
-
-          <p className="landing-subcopy">{t.landingSubcopy}</p>
-
-          <div className="landing-cta-row">
-            <button
-              type="button"
-              className="editorial-btn-primary"
-              onClick={onStartRegister}
-            >
-              <span>{t.landingCtaPrimary}</span>
-              <ArrowRight size={16} strokeWidth={1.75} />
-            </button>
-            <button
-              type="button"
-              className="editorial-btn-secondary"
-              onClick={onStartLogin}
-            >
-              <span>{t.landingCtaSecondary}</span>
-            </button>
-          </div>
-
-          <div className="landing-meta-strip" aria-label="Archive specifications">
-            <div className="landing-meta-item">
-              <span className="landing-meta-value">21,400+</span>
-              <span className="landing-meta-label">
-                {t.landingMetaFranchises}
+      {/* Game-Portal Hero Banner */}
+      <section
+        className="landing-portal-hero"
+        aria-labelledby="landing-hero-heading"
+      >
+        <div className="landing-hero-grid">
+          <div className="landing-hero-left">
+            <div className="stat-pill landing-kicker-pill">
+              <span className="guessu-emblem sm" aria-hidden="true">
+                <span className="guessu-emblem-glyph">G</span>
               </span>
+              <span className="landing-kicker-text">{t.landingKicker}</span>
             </div>
-            <span className="landing-meta-sep" aria-hidden="true" />
-            <div className="landing-meta-item">
-              <span className="landing-meta-value">06</span>
-              <span className="landing-meta-label">{t.landingMetaClues}</span>
-            </div>
-            <span className="landing-meta-sep" aria-hidden="true" />
-            <div className="landing-meta-item">
-              <span className="landing-meta-value">04</span>
-              <span className="landing-meta-label">{t.landingMetaFrames}</span>
-            </div>
-            <span className="landing-meta-sep" aria-hidden="true" />
-            <div className="landing-meta-item">
-              <span className="landing-meta-value">LIVE</span>
-              <span className="landing-meta-label">{t.landingMetaMode}</span>
-            </div>
-          </div>
-        </div>
 
-        {/* Right Column: Overlapping Archival Clue Dossier + Contact Sheet Strip */}
-        <div
-          className="landing-hero-right"
-          aria-label="Interactive editorial gameplay preview"
-        >
-          <div className="dossier-clue-card">
-            <div className="dossier-card-topbar">
-              <span className="dossier-file-id">{t.landingPreviewFileTag}</span>
-              <span className="dossier-step-tag">
-                {t.landingPreviewStepTag}
+            <h1 id="landing-hero-heading" className="landing-headline">
+              {t.landingHeadlineLead}
+              <span className="landing-headline-accent">
+                {t.landingHeadlineAccent}
               </span>
+            </h1>
+
+            <p className="landing-subcopy">{t.landingSubcopy}</p>
+
+            <div className="landing-cta-row">
+              <button
+                type="button"
+                className="btn-tactile btn-tactile-primary lg"
+                onClick={onStartRegister}
+              >
+                <Play size={16} strokeWidth={2.4} fill="currentColor" />
+                <span>{t.landingCtaPrimary}</span>
+              </button>
+              <button
+                type="button"
+                className="btn-tactile btn-tactile-secondary lg"
+                onClick={onStartLogin}
+              >
+                <LogIn size={16} strokeWidth={2} />
+                <span>{t.landingCtaSecondary}</span>
+              </button>
             </div>
 
-            <div className="dossier-clues-body">
-              <div className="dossier-clue-row">
-                <div className="dossier-clue-meta">
-                  <span className="dossier-clue-index">01 // CLUE</span>
-                  <span className="dossier-tier-chip hard">
-                    {t.mpClueHard}
-                  </span>
-                </div>
-                <p className="dossier-clue-copy">{t.landingPreviewClue1}</p>
-              </div>
-
-              <div className="dossier-clue-row highlighted">
-                <div className="dossier-clue-meta">
-                  <span className="dossier-clue-index">02 // CLUE</span>
-                  <span className="dossier-tier-chip medium">
-                    {t.mpClueMedium}
-                  </span>
-                </div>
-                <p className="dossier-clue-copy">{t.landingPreviewClue2}</p>
-              </div>
-
-              <div className="dossier-answer-strip">
-                <span className="dossier-answer-left">
-                  <CheckCircle2 size={15} strokeWidth={1.75} />
-                  <span>{t.landingPreviewMatchedLabel}</span>
-                  <span className="dossier-answer-title">STEINS;GATE</span>
+            <div
+              className="landing-stats-row"
+              aria-label="Platform telemetry"
+            >
+              <div className="stat-pill">
+                <span className="stat-pill-value">21,400+</span>
+                <span className="stat-pill-label">
+                  {t.landingMetaFranchises}
                 </span>
-                <span className="dossier-answer-mmr">+22 MMR</span>
+              </div>
+              <div className="stat-pill">
+                <span className="stat-pill-value">06</span>
+                <span className="stat-pill-label">{t.landingMetaClues}</span>
+              </div>
+              <div className="stat-pill">
+                <span className="stat-pill-value">04</span>
+                <span className="stat-pill-label">{t.landingMetaFrames}</span>
+              </div>
+              <div className="stat-pill correct">
+                <span className="stat-pill-value">LIVE</span>
+                <span className="stat-pill-label">{t.landingMetaMode}</span>
               </div>
             </div>
           </div>
 
-          <div className="dossier-contact-sheet">
-            <div className="contact-sheet-header">
-              <span className="contact-sheet-title">
-                {t.landingContactHeader}
-              </span>
-              <span className="contact-sheet-stamp">
-                {t.landingContactStamp}
-              </span>
-            </div>
-
-            <div className="contact-sheet-strip">
-              {CONTACT_FRAMES.map((frame, idx) => {
-                const isActive = idx === activeFrameIdx;
+          {/* Right Column: Interactive Live Game Mode Preview Card */}
+          <div
+            className="portal-preview-card"
+            data-hue-mode={previewTab}
+            aria-label="Interactive gameplay preview"
+          >
+            <div className="portal-preview-tabs" role="tablist">
+              {previewTabs.map((tab) => {
+                const Icon = tab.icon;
+                const isActive = previewTab === tab.id;
                 return (
                   <button
-                    key={frame.index}
+                    key={tab.id}
                     type="button"
-                    className={`contact-frame-cell ${isActive ? 'active-frame' : ''}`}
-                    style={{ border: 'none', textAlign: 'left', cursor: 'pointer' }}
-                    onClick={() => setActiveFrameIdx(idx)}
-                    aria-pressed={isActive}
+                    role="tab"
+                    aria-selected={isActive}
+                    data-hue-mode={tab.id}
+                    className={`portal-preview-tab ${isActive ? 'active' : ''}`}
+                    onClick={() => setPreviewTab(tab.id)}
                   >
-                    <div className="contact-frame-top">
-                      <span>{frame.index}</span>
-                      <span>{frame.kanji}</span>
-                    </div>
-                    <div className="contact-frame-viewport">
-                      <ContactFrameGraphic step={idx} />
-                    </div>
-                    <span className="contact-frame-label">
-                      {t[frame.tierKey]}
-                    </span>
+                    <Icon size={14} strokeWidth={2} aria-hidden="true" />
+                    <span>{tab.label}</span>
                   </button>
                 );
               })}
             </div>
+
+            <div className="portal-preview-body">
+              {previewTab === 'text' && (
+                <div className="portal-preview-pane">
+                  <div className="portal-preview-head">
+                    <span className="dossier-file-id">
+                      {t.landingPreviewFileTag}
+                    </span>
+                    <span className="dossier-step-tag">
+                      {t.landingPreviewStepTag}
+                    </span>
+                  </div>
+
+                  <div className="dossier-clue-row">
+                    <div className="dossier-clue-meta">
+                      <span className="dossier-clue-index">01 // CLUE</span>
+                      <span className="dossier-tier-chip hard">
+                        {t.mpClueHard}
+                      </span>
+                    </div>
+                    <p className="dossier-clue-copy">{t.landingPreviewClue1}</p>
+                  </div>
+
+                  <div className="dossier-clue-row highlighted">
+                    <div className="dossier-clue-meta">
+                      <span className="dossier-clue-index">02 // CLUE</span>
+                      <span className="dossier-tier-chip medium">
+                        {t.mpClueMedium}
+                      </span>
+                    </div>
+                    <p className="dossier-clue-copy">{t.landingPreviewClue2}</p>
+                  </div>
+
+                  <div className="dossier-answer-strip">
+                    <span className="dossier-answer-left">
+                      <CheckCircle2 size={15} strokeWidth={2.1} />
+                      <span>{t.landingPreviewMatchedLabel}</span>
+                      <span className="dossier-answer-title">STEINS;GATE</span>
+                    </span>
+                    <span className="dossier-answer-mmr">+22 MMR</span>
+                  </div>
+                </div>
+              )}
+
+              {previewTab === 'images' && (
+                <div className="portal-preview-pane">
+                  <div className="portal-preview-head">
+                    <span className="dossier-file-id">
+                      {t.landingContactHeader}
+                    </span>
+                    <span className="contact-sheet-stamp">
+                      {t.landingContactStamp}
+                    </span>
+                  </div>
+
+                  <div className="contact-sheet-strip">
+                    {CONTACT_FRAMES.map((frame, idx) => {
+                      const isActive = idx === activeFrameIdx;
+                      return (
+                        <button
+                          key={frame.index}
+                          type="button"
+                          className={`contact-frame-cell ${isActive ? 'active-frame' : ''}`}
+                          onClick={() => setActiveFrameIdx(idx)}
+                          aria-pressed={isActive}
+                        >
+                          <div className="contact-frame-top">
+                            <span>{frame.index}</span>
+                            <span>{frame.kanji}</span>
+                          </div>
+                          <div className="contact-frame-viewport">
+                            <ContactFrameGraphic step={idx} />
+                          </div>
+                          <span className="contact-frame-label">
+                            {t[frame.tierKey]}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="portal-preview-foot-strip font-mono">
+                    <span>
+                      FRAME {CONTACT_FRAMES[activeFrameIdx].index} / 04
+                    </span>
+                    <span className="portal-preview-accent-readout">
+                      {t[CONTACT_FRAMES[activeFrameIdx].tierKey]}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {previewTab === 'inventory' && (
+                <div className="portal-preview-pane">
+                  <div className="portal-preview-head">
+                    <span className="dossier-file-id">
+                      VAULT // 3-CARD PACK DROP
+                    </span>
+                    <span className="dossier-step-tag">JADE · SSS</span>
+                  </div>
+
+                  <div className="portal-cards-strip">
+                    {PREVIEW_CARDS.map((card) => (
+                      <div
+                        key={card.rank}
+                        className={`portal-mini-card ${card.tierClass}`}
+                      >
+                        <div className="portal-mini-card-top">
+                          <span className="portal-mini-card-rank font-mono">
+                            {card.rank}
+                          </span>
+                          <span className="portal-mini-card-kind font-mono">
+                            {card.kind}
+                          </span>
+                        </div>
+                        <div className="portal-mini-card-art" aria-hidden="true">
+                          <span className="portal-mini-card-monogram font-display">
+                            {card.title.slice(0, 1)}
+                          </span>
+                        </div>
+                        <div className="portal-mini-card-meta">
+                          <strong className="portal-mini-card-title">
+                            {card.title}
+                          </strong>
+                          <span className="portal-mini-card-sub font-mono">
+                            {card.subtitle}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="portal-preview-foot-strip font-mono">
+                    <span>DROP RATE: WIN STREAK BONUS</span>
+                    <span className="portal-preview-accent-readout">
+                      E → SSS
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </section>
 
-      {/* 4-Column Editorial Hairline Feature Index Strip */}
+      {/* Compact 8-Module Hue-Coded Mode Showcase Grid (1 -> 2 -> 4 cols) */}
       <section
-        className="landing-feature-strip"
-        aria-label="Core game modes"
+        className="portal-modes-section"
+        aria-labelledby="portal-modes-heading"
       >
-        {features.map((item) => {
-          const IconComponent = item.icon;
-          return (
-            <article key={item.index} className="landing-feature-cell">
-              <div className="landing-feature-head">
-                <span className="landing-feature-index">{item.index} //</span>
-                <IconComponent size={18} strokeWidth={1.75} />
-              </div>
-              <h2 className="landing-feature-title">{item.title}</h2>
-              <p className="landing-feature-desc">{item.desc}</p>
-            </article>
-          );
-        })}
+        <div className="portal-modes-header">
+          <h2 id="portal-modes-heading" className="portal-modes-title">
+            {t.landingModesHeading}
+          </h2>
+          <span className="stat-pill">{t.landingModesBadge}</span>
+        </div>
+
+        <div className="portal-modes-grid">
+          {modeShowcase.map((item) => {
+            const IconComponent = item.icon;
+            return (
+              <button
+                key={item.index}
+                type="button"
+                data-hue-mode={item.hueMode}
+                className="portal-mode-card"
+                onClick={onStartRegister}
+              >
+                <div className="portal-mode-card-top">
+                  <span className="portal-mode-icon-box">
+                    <IconComponent size={18} strokeWidth={2} aria-hidden="true" />
+                  </span>
+                  <span className="portal-mode-tag font-mono">{item.tag}</span>
+                </div>
+                <h3 className="portal-mode-title">{item.title}</h3>
+                <p className="portal-mode-desc">{item.desc}</p>
+              </button>
+            );
+          })}
+        </div>
       </section>
 
-      {/* Clean Minimal Editorial Footer */}
+      {/* Clean Game-Portal Footer */}
       <footer className="landing-footer">
         <div className="landing-footer-left">
+          <span className="guessu-emblem sm" aria-hidden="true">
+            <span className="guessu-emblem-glyph">G</span>
+          </span>
           <span className="landing-footer-brand">{t.brandTitle}</span>
           <span className="landing-footer-note">{t.landingFooterTagline}</span>
         </div>
         <button
           type="button"
-          className="editorial-btn-secondary"
+          className="btn-tactile btn-tactile-secondary"
           onClick={onStartRegister}
         >
           <span>{t.landingFooterCta}</span>
-          <ArrowRight size={15} strokeWidth={1.75} />
+          <ArrowRight size={15} strokeWidth={2} />
         </button>
       </footer>
     </div>

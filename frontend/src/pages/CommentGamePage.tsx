@@ -373,63 +373,71 @@ export function CommentGamePage({
     : null;
 
   return (
-    <section className="cm-game-shell" aria-label={t.cmModeTitle}>
-      {/* Compact Editorial Control Header */}
-      <header className="dossier-control-strip cm-control-header">
-        <div className="cm-header-left">
-          <span className="dossier-strip-kicker font-mono">
-            <MessageSquareQuote size={14} strokeWidth={1.75} />
-            <span>{t.cmKicker}</span>
-          </span>
-          <span
-            className="cm-lang-pill font-mono"
-            title={t.cmLangTooltip}
-          >
-            {t.cmLangPill}
-          </span>
-        </div>
-
-        <div className="dossier-strip-right">
-          {gameState && (
-            <span className="dossier-meta-chip font-mono">
-              <span className="dossier-chip-prefix">
-                {t.chatStepCounterPrefix}{' '}
-              </span>
-              <strong>
-                {gameState.currentStep}/{gameState.totalSteps}
-              </strong>
+    <section
+      className="cm-game-shell kinetic-comments-shell"
+      data-hue-mode="comments"
+      aria-label={t.cmModeTitle}
+    >
+      {/* Unified Kinetic Game Header Banner */}
+      <header className="game-header-banner">
+        <div className="game-header-banner-main compact">
+          <div className="game-header-banner-left">
+            <span className="game-header-banner-icon compact" aria-hidden="true">
+              <MessageSquareQuote size={19} strokeWidth={2} />
             </span>
-          )}
-
-          <span
-            className={`dossier-meta-chip font-mono ${streakCount > 0 ? 'streak-active' : ''}`}
-            title={t.streakLabel}
-          >
-            <Flame size={13} strokeWidth={1.75} />
-            <strong>{streakCount}</strong>
-          </span>
-
-          <button
-            type="button"
-            className="dossier-new-round-btn"
-            disabled={isStarting || isSubmitting}
-            title={isPlaying ? t.newRoundForfeitTooltip : undefined}
-            onClick={handleNewRoundClick}
-          >
-            {isStarting ? (
-              <Loader2 size={13} strokeWidth={1.75} className="spin-icon" />
-            ) : gameState ? (
-              <RotateCcw size={13} strokeWidth={1.75} />
-            ) : (
-              <Play size={13} strokeWidth={1.75} />
-            )}
-            <span>{gameState ? t.cmNewRoundBtn : t.cmStartBtn}</span>
-            {isPlaying && (
-              <span className="new-round-penalty-pill font-mono">
-                {t.newRoundPenaltyBadge}
+            <div className="game-header-banner-copy cm-header-title-row">
+              <h1 className="game-header-banner-title compact">
+                {t.cmModeTitle}
+              </h1>
+              <span
+                className="cm-lang-pill font-mono"
+                title={t.cmLangTooltip}
+              >
+                {t.cmLangPill}
               </span>
-            )}
-          </button>
+            </div>
+          </div>
+
+          <div className="game-header-banner-stats">
+            <span className="stat-pill">
+              <span className="stat-pill-label dossier-chip-prefix">
+                {t.chatStepCounterPrefix}
+              </span>
+              <span className="stat-pill-value">
+                {gameState?.currentStep ?? 0}/{gameState?.totalSteps ?? 5}
+              </span>
+            </span>
+
+            <span
+              className={`stat-pill ${streakCount > 0 ? 'warning' : ''}`}
+              title={t.streakLabel}
+            >
+              <Flame size={13} strokeWidth={2} className={streakCount > 0 ? 'stat-pill-flame-active' : ''} />
+              <span className="stat-pill-value">{streakCount}</span>
+            </span>
+
+            <button
+              type="button"
+              className="btn-tactile btn-tactile-secondary sm kinetic-new-round-btn"
+              disabled={isStarting || isSubmitting}
+              title={isPlaying ? t.newRoundForfeitTooltip : undefined}
+              onClick={handleNewRoundClick}
+            >
+              {isStarting ? (
+                <Loader2 size={13} strokeWidth={2} className="spin-icon" />
+              ) : gameState ? (
+                <RotateCcw size={13} strokeWidth={2} />
+              ) : (
+                <Play size={13} strokeWidth={2} />
+              )}
+              <span>{gameState ? t.cmNewRoundBtn : t.cmStartBtn}</span>
+              {isPlaying && (
+                <span className="new-round-penalty-pill font-mono">
+                  {t.newRoundPenaltyBadge}
+                </span>
+              )}
+            </button>
+          </div>
         </div>
       </header>
 
@@ -509,11 +517,11 @@ export function CommentGamePage({
             <p className="focal-empty-copy">{t.cmEmptyPrompt}</p>
             <button
               type="button"
-              className="editorial-btn-primary"
+              className="btn-tactile btn-tactile-primary"
               disabled={isStarting}
               onClick={() => void handleStartRound(false)}
             >
-              <Play size={15} strokeWidth={1.75} />
+              <Play size={15} strokeWidth={2} />
               <span>{t.cmStartBtn}</span>
             </button>
           </div>
@@ -600,16 +608,16 @@ export function CommentGamePage({
 
                 <button
                   type="button"
-                  className="dossier-guess-btn"
+                  className="btn-tactile btn-tactile-primary dossier-guess-btn"
                   disabled={!selectedAnime || isSubmitting}
                   aria-label={t.chatSendGuessAria}
                   title={t.guessBtn}
                   onClick={() => void handleGuessSubmit()}
                 >
                   {isSubmitting ? (
-                    <Loader2 size={15} strokeWidth={1.75} className="spin-icon" />
+                    <Loader2 size={15} strokeWidth={2} className="spin-icon" />
                   ) : (
-                    <SendHorizontal size={15} strokeWidth={1.75} />
+                    <SendHorizontal size={15} strokeWidth={2} />
                   )}
                   <span className="dossier-guess-label">{t.guessBtn}</span>
                 </button>
@@ -618,16 +626,16 @@ export function CommentGamePage({
               <div className="dossier-dock-actions dossier-dock-secondary">
                 <button
                   type="button"
-                  className="dossier-secondary-btn"
+                  className="btn-tactile btn-tactile-secondary dossier-secondary-btn"
                   disabled={
                     isSubmitting || gameState.currentStep >= gameState.totalSteps
                   }
                   onClick={() => void handleUnlockNext()}
                 >
                   {nextIsUnredact ? (
-                    <Eye size={14} strokeWidth={1.75} />
+                    <Eye size={14} strokeWidth={2} />
                   ) : (
-                    <Unlock size={14} strokeWidth={1.75} />
+                    <Unlock size={14} strokeWidth={2} />
                   )}
                   <span>
                     {nextIsUnredact ? t.cmUnlockFinalBtn : t.cmUnlockNextBtn}
@@ -636,11 +644,11 @@ export function CommentGamePage({
 
                 <button
                   type="button"
-                  className="dossier-danger-btn"
+                  className="btn-tactile btn-tactile-ghost dossier-secondary-btn danger"
                   disabled={isSubmitting}
                   onClick={() => void handleSurrender()}
                 >
-                  <Flag size={14} strokeWidth={1.75} />
+                  <Flag size={14} strokeWidth={2} />
                   <span>{t.cmSurrenderBtn}</span>
                 </button>
               </div>

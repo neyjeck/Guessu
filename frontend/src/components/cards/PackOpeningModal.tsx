@@ -96,6 +96,7 @@ export function PackOpeningModal({
   return (
     <div
       className="editorial-modal-backdrop pack-open-backdrop"
+      data-hue-mode="inventory"
       onClick={() => {
         if (!isOpeningAnother) {
           onClose();
@@ -110,17 +111,21 @@ export function PackOpeningModal({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="editorial-modal-head pack-open-head">
-          <div className="editorial-modal-title-group">
-            <span className="editorial-kicker font-mono">
-              {t.packModalKicker}
+        <div className="editorial-modal-head pack-open-head mp-tournament-head">
+          <div className="mp-tournament-head-left">
+            <span className="game-header-banner-icon compact" aria-hidden="true">
+              <PackageOpen size={18} strokeWidth={2} />
             </span>
-            <h2 id="pack-opening-modal-title" className="editorial-modal-title">
-              <PackageOpen size={17} strokeWidth={1.75} />
-              <span>
-                {tierLabel} {t.packUnitLabel} • {typeLabel}
+            <div className="editorial-modal-title-group">
+              <span className="editorial-kicker font-mono">
+                {t.packModalKicker}
               </span>
-            </h2>
+              <h2 id="pack-opening-modal-title" className="editorial-modal-title">
+                <span>
+                  {tierLabel} {t.packUnitLabel} • {typeLabel}
+                </span>
+              </h2>
+            </div>
           </div>
 
           <button
@@ -278,10 +283,10 @@ export function PackOpeningModal({
             {phase === 'revealing' && !allRevealed && (
               <button
                 type="button"
-                className="editorial-btn-secondary"
+                className="btn-tactile btn-tactile-secondary"
                 onClick={handleRevealAll}
               >
-                <Eye size={15} strokeWidth={1.75} />
+                <Eye size={15} strokeWidth={2} />
                 <span>{t.packModalRevealAllBtn}</span>
               </button>
             )}
@@ -289,18 +294,18 @@ export function PackOpeningModal({
             {phase !== 'splitting' && remainingQuantity > 0 && (
               <button
                 type="button"
-                className="editorial-btn-primary"
+                className="btn-tactile btn-tactile-primary"
                 disabled={isOpeningAnother}
                 onClick={onOpenAnother}
               >
                 {isOpeningAnother ? (
                   <>
-                    <Loader2 size={15} strokeWidth={1.75} className="spin-icon" />
+                    <Loader2 size={15} strokeWidth={2} className="spin-icon" />
                     <span>{t.invOpeningPackBtn}</span>
                   </>
                 ) : (
                   <>
-                    <RotateCw size={15} strokeWidth={1.75} />
+                    <RotateCw size={15} strokeWidth={2} />
                     <span>{t.packModalOpenAnotherBtn}</span>
                   </>
                 )}
@@ -309,7 +314,7 @@ export function PackOpeningModal({
 
             <button
               type="button"
-              className="editorial-btn-secondary"
+              className="btn-tactile btn-tactile-ghost"
               disabled={isOpeningAnother}
               onClick={onClose}
             >

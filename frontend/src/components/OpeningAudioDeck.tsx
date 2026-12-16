@@ -400,7 +400,7 @@ export function OpeningAudioDeck({
       {autoplayBlocked && (
         <button
           type="button"
-          className="op-autoplay-cta"
+          className="btn-tactile btn-tactile-primary op-autoplay-cta"
           onClick={() =>
             void playRange(
               isLocked && clampedStep > 1 ? currentTier.startSec : 0,
@@ -438,13 +438,13 @@ export function OpeningAudioDeck({
         <div className="op-transport-left">
           <button
             type="button"
-            className={`op-play-main-btn ${isPlaying ? 'playing' : ''}`}
+            className={`btn-tactile ${isPlaying ? 'btn-tactile-secondary playing' : 'btn-tactile-primary'} op-play-main-btn`}
             disabled={!resolvedAudioSrc}
             onClick={handleTogglePlayPause}
             aria-label={isPlaying ? t.opPauseBtn : t.opPlayBtn}
           >
             {isBuffering ? (
-              <Loader2 size={17} strokeWidth={1.75} className="spin-icon" />
+              <Loader2 size={17} strokeWidth={2} className="spin-icon" />
             ) : isPlaying ? (
               <Pause size={17} strokeWidth={2} />
             ) : (
@@ -457,13 +457,13 @@ export function OpeningAudioDeck({
             <>
               <button
                 type="button"
-                className={`op-transport-chip font-mono ${
+                className={`btn-tactile btn-tactile-secondary sm op-transport-chip font-mono ${
                   activeSegmentOnly === null && isPlaying ? 'active' : ''
                 }`}
                 disabled={!resolvedAudioSrc}
                 onClick={() => void playRange(0, unlockedEndSec, null)}
               >
-                <RotateCcw size={13} strokeWidth={1.75} />
+                <RotateCcw size={13} strokeWidth={2} />
                 <span>
                   {t.opReplayUnlockedBtn.replace('{end}', String(unlockedEndSec))}
                 </span>
@@ -472,7 +472,7 @@ export function OpeningAudioDeck({
               {clampedStep > 1 && (
                 <button
                   type="button"
-                  className={`op-transport-chip font-mono ${
+                  className={`btn-tactile btn-tactile-secondary sm op-transport-chip font-mono ${
                     activeSegmentOnly === currentTier.step && isPlaying
                       ? 'active'
                       : ''

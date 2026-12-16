@@ -13,11 +13,17 @@ import {
   Upload,
   User as UserIcon,
 } from 'lucide-react';
+import { apiClient } from '../api/client';
 import { CollectibleCard } from '../components/cards/CollectibleCard';
 import { ShowcaseEditorModal } from '../components/cards/ShowcaseEditorModal';
 import { useAuth } from '../context/AuthContext';
+import { useInventory } from '../context/InventoryContext';
 import { useLanguage } from '../context/LanguageContext';
-import { MAX_SHOWCASE_SLOTS, ProfileShowcaseCardItem } from '../utils/cards';
+import {
+  InventoryCardsResponse,
+  MAX_SHOWCASE_SLOTS,
+  ProfileShowcaseCardItem,
+} from '../utils/cards';
 import { getRatingTier, getTierLabel } from '../utils/rating';
 
 interface ProfilePageProps {
@@ -32,6 +38,7 @@ export function ProfilePage({
   onLogout,
 }: ProfilePageProps) {
   const { user, refreshProfile, updateProfile, uploadAvatar } = useAuth();
+  const { inventoryRevision } = useInventory();
   const { t } = useLanguage();
 
   const [nickname, setNickname] = useState(
@@ -53,9 +60,32 @@ export function ProfilePage({
   const [localShowcase, setLocalShowcase] = useState<ProfileShowcaseCardItem[]>(
     user?.showcaseCards ?? [],
   );
+  const [cardsCollectedCount, setCardsCollectedCount] = useState<number | null>(
+    null,
+  );
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+
+  // Fetch accurate total unique cards collected for the Profile Stat Strip
+  useEffect(() => {
+    if (!user) return;
+    const controller = new AbortController();
+    void apiClient
+      .get<InventoryCardsResponse>('/inventory/cards', {
+        params: { page: 1, limit: 1 },
+        signal: controller.signal,
+      })
+      .then((res) => {
+        if (!controller.signal.aborted && typeof res.data.total === 'number') {
+          setCardsCollectedCount(res.data.total);
+        }
+      })
+      .catch(() => {
+        // Keep graceful fallback
+      });
+    return () => controller.abort();
+  }, [user?.id, inventoryRevision]);
 
   useEffect(() => {
     if (user) {
@@ -100,6 +130,12 @@ export function ProfilePage({
       showcaseBySlot.set(item.slot, item);
     }
   }
+
+  const featuredBannerCard = showcaseBySlot.get(1) ?? localShowcase[0] ?? null;
+  const bannerBackdropUrl = featuredBannerCard?.card.imageUrl ?? null;
+  const displayName = user.nickname ?? user.username;
+  const cardsCollectedDisplay =
+    cardsCollectedCount !== null ? cardsCollectedCount : localShowcase.length;
 
   const extractErrorMessage = (err: unknown, fallback: string): string => {
     const raw = (err as { response?: { data?: { message?: string | string[] } } })
@@ -180,7 +216,11 @@ export function ProfilePage({
   };
 
   return (
-    <section className="profile-dossier-page" aria-label={t.profileTitle}>
+    <section
+      className="profile-dossier-page kinetic-profile-page"
+      data-hue-mode="profile"
+      aria-label={t.profileTitle}
+    >
       {toast && (
         <div
           className={`editorial-toast ${toast.type}`}
@@ -192,69 +232,237 @@ export function ProfilePage({
         </div>
       )}
 
-      {/* Top Player Dossier Banner */}
-      <header className="profile-dossier-banner">
-        <div className="profile-dossier-banner-left">
-          <span className="editorial-kicker font-mono">
-            {t.profileDossierKicker}
-          </span>
-          <h1 className="profile-dossier-title">{t.profileTitle}</h1>
-          <p className="profile-dossier-sub">{t.profileSubtitle}</p>
+      {/* osu!-Caliber Visual Profile Header Card */}
+      <header className="kinetic-profile-banner-card">
+        <div className="kinetic-profile-hero">
+          {bannerBackdropUrl && (
+            <img
+              src={bannerBackdropUrl}
+              alt=""
+              aria-hidden="true"
+              referrerPolicy="no-referrer"
+              className="kinetic-profile-hero-img"
+            />
+          )}
+          <div className="kinetic-profile-hero-scrim" aria-hidden="true" />
         </div>
 
-        <div className="dossier-key-stats font-mono">
-          <div className="dossier-key-block">
-            <span className="dossier-key-label">{t.profileRatingShort}</span>
-            <strong className="dossier-key-val">{user.rating}</strong>
-          </div>
-          {typeof user.rank === 'number' && (
-            <div className="dossier-key-block">
-              <span className="dossier-key-label">#{t.profileRankLabel}</span>
-              <strong className="dossier-key-val">#{user.rank}</strong>
-            </div>
-          )}
-          <div className="dossier-key-block">
-            <span className="dossier-key-label">{t.profileTierLabel}</span>
-            <strong
-              className={`dossier-key-tier tier-${userTier.toLowerCase()}`}
+        <div className="kinetic-profile-header-body">
+          <div className="kinetic-profile-header-left">
+            <div
+              className={`kinetic-profile-avatar tier-${userTier.toLowerCase()}`}
+              onClick={() => fileInputRef.current?.click()}
+              role="button"
+              tabIndex={0}
+              aria-label={t.avatarUploadBtn}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  fileInputRef.current?.click();
+                }
+              }}
             >
-              {getTierLabel(userTier, t)}
+              {user.avatarUrl ? (
+                <img
+                  src={user.avatarUrl}
+                  alt={displayName}
+                  className="editorial-avatar-img"
+                />
+              ) : (
+                <div className="profile-avatar-empty">
+                  <UserIcon size={34} strokeWidth={1.75} />
+                </div>
+              )}
+              <div className="profile-avatar-overlay">
+                {isUploadingAvatar ? (
+                  <Loader2 size={20} strokeWidth={1.75} className="spin-icon" />
+                ) : (
+                  <Camera size={18} strokeWidth={1.75} />
+                )}
+              </div>
+            </div>
+
+            <div className="kinetic-profile-identity">
+              <div className="kinetic-profile-name-row">
+                <h1 className="kinetic-profile-username">{displayName}</h1>
+                <span
+                  className={`editorial-tier-tag font-mono tier-${userTier.toLowerCase()}`}
+                >
+                  {getTierLabel(userTier, t)}
+                </span>
+              </div>
+
+              <div className="kinetic-profile-pills">
+                <span className="stat-pill">
+                  <span className="stat-pill-label">
+                    {t.profileRatingShort}
+                  </span>
+                  <span className="stat-pill-value">{user.rating}</span>
+                </span>
+                {typeof user.rank === 'number' && (
+                  <span className="stat-pill">
+                    <span className="stat-pill-label">
+                      {t.profileRankLabel}
+                    </span>
+                    <span className="stat-pill-value">#{user.rank}</span>
+                  </span>
+                )}
+              </div>
+
+              {user.bio && (
+                <p className="kinetic-profile-bio-preview">{user.bio}</p>
+              )}
+            </div>
+          </div>
+
+          <div className="kinetic-profile-actions">
+            <button
+              type="button"
+              className="btn-tactile btn-tactile-primary sm"
+              onClick={() => openShowcaseEditor(0)}
+            >
+              <Edit3 size={14} strokeWidth={2} />
+              <span>{t.showcaseEditBtn}</span>
+            </button>
+
+            {onOpenSettings && (
+              <button
+                type="button"
+                className="btn-tactile btn-tactile-secondary sm"
+                onClick={onOpenSettings}
+              >
+                <Settings size={14} strokeWidth={2} />
+                <span>{t.navSettings}</span>
+              </button>
+            )}
+
+            {onLogout && (
+              <button
+                type="button"
+                className="btn-tactile btn-tactile-ghost sm danger"
+                onClick={onLogout}
+              >
+                <LogOut size={14} strokeWidth={2} />
+                <span>{t.signOut}</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Compact 4-Tile Stat Strip (grid-cols-2 sm:grid-cols-4) */}
+        <div className="kinetic-profile-stats-grid font-mono">
+          <div className="kinetic-stat-tile">
+            <span className="kinetic-stat-tile-label">{t.statRating}</span>
+            <strong className="kinetic-stat-tile-val">
+              {user.rating}
+              {typeof user.rank === 'number' && <small> #{user.rank}</small>}
+            </strong>
+          </div>
+          <div className="kinetic-stat-tile">
+            <span className="kinetic-stat-tile-label">{t.statWinRate}</span>
+            <strong className="kinetic-stat-tile-val">
+              {gamesWon}{' '}
+              <small>
+                ({winRate}%)
+              </small>
+            </strong>
+          </div>
+          <div className="kinetic-stat-tile">
+            <span className="kinetic-stat-tile-label">{t.statMaxStreak}</span>
+            <strong className="kinetic-stat-tile-val">
+              {user.maxStreak}
+              {user.currentStreak > 0 && (
+                <small> · {user.currentStreak}</small>
+              )}
+            </strong>
+          </div>
+          <div className="kinetic-stat-tile">
+            <span className="kinetic-stat-tile-label">
+              {t.invUniqueCardsLabel}
+            </span>
+            <strong className="kinetic-stat-tile-val">
+              {cardsCollectedDisplay}
             </strong>
           </div>
         </div>
       </header>
 
-      {(onOpenSettings || onLogout) && (
-        <div className="profile-mobile-account-bar">
-          {onOpenSettings && (
-            <button
-              type="button"
-              className="editorial-btn-secondary"
-              onClick={onOpenSettings}
-            >
-              <Settings size={15} strokeWidth={1.75} />
-              <span>{t.navSettings}</span>
-            </button>
-          )}
-          {onLogout && (
-            <button
-              type="button"
-              className="editorial-btn-danger"
-              onClick={onLogout}
-            >
-              <LogOut size={15} strokeWidth={1.75} />
-              <span>{t.signOut}</span>
-            </button>
-          )}
-        </div>
-      )}
+      {/* Collectible Card Showcase (up to 6 owned cards) */}
+      <section className="editorial-panel kinetic-surface-panel">
+        <div className="editorial-panel-head showcase-panel-head">
+          <div>
+            <span className="editorial-kicker font-mono">
+              01 // {t.showcaseSectionTitle}
+            </span>
+            <p className="editorial-panel-sub">{t.showcaseSectionSubtitle}</p>
+          </div>
 
-      {/* Identity & Bio Panel */}
-      <section className="editorial-panel">
+          <div className="showcase-head-actions">
+            <span className="stat-pill">
+              <span className="stat-pill-value">
+                {localShowcase.length}/{MAX_SHOWCASE_SLOTS}
+              </span>
+            </span>
+            <button
+              type="button"
+              className="btn-tactile btn-tactile-secondary sm"
+              onClick={() => openShowcaseEditor(0)}
+            >
+              <Edit3 size={14} strokeWidth={2} />
+              <span>{t.showcaseEditBtn}</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="editorial-panel-body">
+          {localShowcase.length === 0 && (
+            <p className="showcase-empty-lead">
+              <Layers size={15} strokeWidth={1.75} aria-hidden="true" />
+              <span>{t.showcaseEmptyOwn}</span>
+            </p>
+          )}
+
+          <div className="profile-showcase-grid">
+            {Array.from({ length: MAX_SHOWCASE_SLOTS }).map((_, idx) => {
+              const slotNum = idx + 1;
+              const entry = showcaseBySlot.get(slotNum);
+              if (entry) {
+                return (
+                  <div key={slotNum} className="profile-showcase-cell">
+                    <CollectibleCard
+                      card={entry.card}
+                      count={entry.count}
+                      onClick={() => openShowcaseEditor(idx)}
+                    />
+                  </div>
+                );
+              }
+              return (
+                <button
+                  key={slotNum}
+                  type="button"
+                  className="showcase-empty-slot"
+                  onClick={() => openShowcaseEditor(idx)}
+                >
+                  <span className="showcase-empty-slot-index font-mono">
+                    0{slotNum}
+                  </span>
+                  <Plus size={20} strokeWidth={1.6} aria-hidden="true" />
+                  <span className="showcase-empty-slot-label font-mono">
+                    {t.showcaseSlotEmptyLabel}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* Identity & Bio Editor Panel */}
+      <section className="editorial-panel kinetic-surface-panel">
         <div className="editorial-panel-head">
           <div>
             <span className="editorial-kicker font-mono">
-              01 // {t.profileEditIdentityTitle}
+              02 // {t.profileEditIdentityTitle}
             </span>
           </div>
         </div>
@@ -276,7 +484,7 @@ export function ProfilePage({
               {user.avatarUrl ? (
                 <img
                   src={user.avatarUrl}
-                  alt={user.nickname ?? user.username}
+                  alt={displayName}
                   className="editorial-avatar-img"
                 />
               ) : (
@@ -307,20 +515,20 @@ export function ProfilePage({
             <div className="profile-avatar-btns">
               <button
                 type="button"
-                className="editorial-btn-secondary xs"
+                className="btn-tactile btn-tactile-secondary sm"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={isUploadingAvatar}
               >
-                <Upload size={12} strokeWidth={1.75} />
+                <Upload size={12} strokeWidth={2} />
                 <span>{t.avatarUploadBtn}</span>
               </button>
               <button
                 type="button"
-                className="editorial-btn-secondary xs"
+                className="btn-tactile btn-tactile-secondary sm"
                 onClick={() => setShowUrlInput((prev) => !prev)}
                 disabled={isUploadingAvatar}
               >
-                <Link2 size={12} strokeWidth={1.75} />
+                <Link2 size={12} strokeWidth={2} />
                 <span>{t.avatarUrlBtn}</span>
               </button>
             </div>
@@ -339,7 +547,7 @@ export function ProfilePage({
                 />
                 <button
                   type="button"
-                  className="editorial-btn-primary compact full-width"
+                  className="btn-tactile btn-tactile-primary sm full-width"
                   disabled={isUploadingAvatar}
                   onClick={() => void handleApplyAvatarUrl()}
                 >
@@ -399,131 +607,23 @@ export function ProfilePage({
             <div className="profile-save-actions">
               <button
                 type="submit"
-                className="editorial-btn-primary"
+                className="btn-tactile btn-tactile-primary"
                 disabled={isSavingProfile}
               >
                 {isSavingProfile ? (
                   <>
-                    <Loader2 size={15} strokeWidth={1.75} className="spin-icon" />
+                    <Loader2 size={15} strokeWidth={2} className="spin-icon" />
                     <span>{t.savingBtn}</span>
                   </>
                 ) : (
                   <>
-                    <Save size={15} strokeWidth={1.75} />
+                    <Save size={15} strokeWidth={2} />
                     <span>{t.saveChangesBtn}</span>
                   </>
                 )}
               </button>
             </div>
           </form>
-        </div>
-      </section>
-
-      {/* Hairline Statistics Strip */}
-      <section className="editorial-panel">
-        <div className="editorial-panel-head">
-          <span className="editorial-kicker font-mono">
-            02 // {t.statsSectionTitle}
-          </span>
-        </div>
-        <div className="dossier-stats-strip five-cols font-mono">
-          <div className="dossier-stat-cell">
-            <span>{t.statRating}</span>
-            <strong>
-              {user.rating}{' '}
-              {typeof user.rank === 'number' && <small>#{user.rank}</small>}
-            </strong>
-          </div>
-          <div className="dossier-stat-cell">
-            <span>{t.statMaxStreak}</span>
-            <strong>{user.maxStreak}</strong>
-          </div>
-          <div className="dossier-stat-cell">
-            <span>{t.statCurrentStreak}</span>
-            <strong>{user.currentStreak}</strong>
-          </div>
-          <div className="dossier-stat-cell">
-            <span>{t.statGamesPlayed}</span>
-            <strong>{gamesPlayed}</strong>
-          </div>
-          <div className="dossier-stat-cell">
-            <span>{t.statWinRate}</span>
-            <strong>
-              {winRate}%{' '}
-              <small>
-                ({gamesWon} {t.statWinsCount})
-              </small>
-            </strong>
-          </div>
-        </div>
-      </section>
-
-      {/* 03 // Collectible Card Showcase (up to 6 owned cards) */}
-      <section className="editorial-panel">
-        <div className="editorial-panel-head showcase-panel-head">
-          <div>
-            <span className="editorial-kicker font-mono">
-              03 // {t.showcaseSectionTitle}
-            </span>
-            <p className="editorial-panel-sub">{t.showcaseSectionSubtitle}</p>
-          </div>
-
-          <div className="showcase-head-actions">
-            <span className="editorial-count-stamp font-mono">
-              {localShowcase.length}/{MAX_SHOWCASE_SLOTS}
-            </span>
-            <button
-              type="button"
-              className="editorial-btn-secondary compact"
-              onClick={() => openShowcaseEditor(0)}
-            >
-              <Edit3 size={14} strokeWidth={1.75} />
-              <span>{t.showcaseEditBtn}</span>
-            </button>
-          </div>
-        </div>
-
-        <div className="editorial-panel-body">
-          {localShowcase.length === 0 && (
-            <p className="showcase-empty-lead">
-              <Layers size={15} strokeWidth={1.75} aria-hidden="true" />
-              <span>{t.showcaseEmptyOwn}</span>
-            </p>
-          )}
-
-          <div className="profile-showcase-grid">
-            {Array.from({ length: MAX_SHOWCASE_SLOTS }).map((_, idx) => {
-              const slotNum = idx + 1;
-              const entry = showcaseBySlot.get(slotNum);
-              if (entry) {
-                return (
-                  <div key={slotNum} className="profile-showcase-cell">
-                    <CollectibleCard
-                      card={entry.card}
-                      count={entry.count}
-                      onClick={() => openShowcaseEditor(idx)}
-                    />
-                  </div>
-                );
-              }
-              return (
-                <button
-                  key={slotNum}
-                  type="button"
-                  className="showcase-empty-slot"
-                  onClick={() => openShowcaseEditor(idx)}
-                >
-                  <span className="showcase-empty-slot-index font-mono">
-                    0{slotNum}
-                  </span>
-                  <Plus size={20} strokeWidth={1.6} aria-hidden="true" />
-                  <span className="showcase-empty-slot-label font-mono">
-                    {t.showcaseSlotEmptyLabel}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
         </div>
       </section>
 

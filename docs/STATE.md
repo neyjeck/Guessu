@@ -12,7 +12,7 @@ tags:
 > **Note:** Keep this file strictly under 100 lines. Read at the start of every session and update upon task completion.
 
 ## Current Context
-- **Active Branch:** `feat/cards-packs-system` (branched from `staging`)
+- **Active Branch:** `feat/kinetic-game-redesign` (branched from `staging`)
 - **Latest Release Branch:** `main` (initial scaffolding synced)
 - **CI Pipeline:** `.github/workflows/ci.yml` configured for `main`, `dev`, and `feat/**`
 - **Database Status:** Prisma migrations through `add_cards_and_packs` applied (`Card`, `UserPack`, `UserCard`, `UserProfileCard` + `CardType`/`CardRarity`/`PackTier` enums; `AnimeComment` pool + `GameMode.COMMENTS`, `AnimeOpening` with 664 active openings across 152 franchises, `User.rating` DESC index, `Friendship`, `AnimeImagePack` v2, 30,549-row catalog / 21,444 roots / 9,105 sequels, `pg_trgm` & GIN indexes).
@@ -76,6 +76,15 @@ tags:
 - [x] Collectible Cards & Packs — Part 3: Frontend Collectible Cards, Packs, Inventory, Flip Opening, Drop Toast, Showcase & i18n (`feat/cards-packs-system`):
   - Built Tokyo Editorial / Archival Dossier `CollectibleCard` (`2:3`, 8 escalating rarity finishes `E..SSS` topped by Imperial Jade + Warm Gold trim), `PackVisual` (5 tiers × `ANIME`/`CHARACTER`, GPU-only `transform`/`opacity` sheen), `PackOpeningModal` (anti-abuse atomic open, `~350ms` split transition, 3D `rotateY(180deg)` flip with `SSS` jade edge hint), and non-intrusive `PackDropToast` wired across all 4 Solo modes + Online Multiplayer via `InventoryContext`.
   - Built `InventoryPage` (`/inventory`, Packs + Cards sub-tabs with type/rarity/sort/debounced search & pagination) + Inventory navbar/mobile tab with vermilion pack counter badge, replaced legacy profile favorites with owned 6-slot Card Showcase + `ShowcaseEditorModal` (`PUT /api/profile/showcase`) in `ProfilePage` & `UserProfileModal`, and localized 100% of UI & card strings across `UA · EN · RU`.
+
+- [x] Kinetic Game UI Redesign — Part 1: Design System Foundation, Dynamic Hue Engine, Navigation Shell, Landing & Auth (`feat/kinetic-game-redesign`):
+  - Rewrote `docs/DESIGN_SYSTEM.md`, loaded `Rubik`/`Manrope`/`JetBrains Mono` (`cyrillic` + `latin`), and built the 8-mode `--hue` engine (`data-hue-mode`), opaque hue-tinted surfaces, custom scrollbars, `.btn-tactile` / `.game-header-banner` / `.stat-pill` primitives, unified single `UA · EN · RU` navbar, mobile bottom nav + mode sheet, `LandingPage`, and `AuthModal`/`AuthView`.
+- [x] Kinetic Game UI Redesign — Part 2: All Solo Game Modes, Shared Autocomplete & Online Multiplayer (`feat/kinetic-game-redesign`):
+  - Unified `.game-header-banner` + `.stat-pill` + `data-hue-mode` across Text Clues, Image Mode (`34/42/46dvh` stage + `grid-cols-4` step tiles), Openings Mode (kinetic beat/audio bar), Comments Mode (mint-teal Quote Dossier cards & striped blackout redaction), Shared `AnimeAutocompleteInput` (`16px`/`14px`, `38dvh` dropdown), and Online Multiplayer (`PlayTogetherModal`, `MultiplayerLobby` Room Code Ticket & roster, `MultiplayerGame` GPU countdown bar crimson in final 5s, Live Ticker, Final Podium, amber Invite Toasts).
+- [x] Kinetic Game UI Redesign — Part 3: Inventory, Cards/Packs, Top 100 Leaderboard, Friends, Profile & Final QA (`feat/kinetic-game-redesign`):
+  - Redesigned `InventoryPage` (`data-hue-mode="inventory"` `.game-header-banner` with docked Packs/Cards tabs, opaque filter toolbar, `16px`/`14px` search), harmonized `CollectibleCard` (8 rarities) & `PackVisual` (5 tiers) with `Rubik`/`JetBrains Mono` & GPU-only sheens, upgraded `PackOpeningModal` (`max-w-[1040px]`, `.btn-tactile`) & slide-in `PackDropToast`.
+  - Redesigned `LeaderboardPage` (`data-hue-mode="leaderboard"` `.game-header-banner`, Gold/Silver/Bronze Top 3 Showcase Strip, separated rounded osu!-style `#4..#100` rows, sticky "My Rank" bar above mobile nav), `ProfilePage` & `UserProfileModal` (visual profile banner pulling `#1` showcase card art with scrim, overlapping rounded-square avatar, 4-tile stat strip with live Cards Collected count, 6-slot Card Showcase + full-height mobile `ShowcaseEditorModal` drawer), `FriendsMenu` (compact osu! user bars & non-truncating mobile actions), and `SettingsPage`.
+  - Audited `375px`/`768px`/`1440px` layouts, strictly **one** `UA · EN · RU` switcher, zero `backdrop-filter`/AI-slop gradients, and clean `tsc --noEmit && vite build`.
 
 ## Tasks In Progress
 - [ ] Production deployment (`docs/DEPLOY.md`) and release cut (`dev` -> `main` upon user approval).

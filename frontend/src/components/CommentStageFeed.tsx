@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { Eye, Lock } from 'lucide-react';
+import { Eye, Lock, Quote } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { tokenizeShikimoriSmileys } from '../utils/shikimoriSmileyParser';
 
@@ -235,6 +235,12 @@ export function CommentStageFeed({
                     {paddedStage}/{String(totalSteps).padStart(2, '0')} //{' '}
                     {stageNames[comment.stage]}
                   </span>
+                  <Quote
+                    size={14}
+                    strokeWidth={2}
+                    className="cm-quote-mark"
+                    aria-hidden="true"
+                  />
                 </div>
               </header>
 

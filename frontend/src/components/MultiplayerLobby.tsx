@@ -4,6 +4,7 @@ import {
   ChevronDown,
   ChevronUp,
   Copy,
+  Crown,
   Disc3,
   FileText,
   Image as ImageIcon,
@@ -146,51 +147,66 @@ export function MultiplayerLobby({
   };
 
   return (
-    <section className="mp-lobby-editorial" aria-label={t.navLobby}>
-      {/* Archival Ticket / Pass Header */}
-      <header className="mp-ticket-banner">
-        <div className="mp-ticket-pass">
-          <span className="mp-ticket-prefix font-mono">
-            {t.mpLobbyTicketKicker} //
-          </span>
-          <strong className="mp-ticket-code font-mono">{lobby.code}</strong>
-        </div>
+    <section
+      className="mp-lobby-editorial kinetic-mp-lobby"
+      data-hue-mode="multiplayer"
+      aria-label={t.navLobby}
+    >
+      {/* Full-Width Kinetic Game Header Banner with Room Code Ticket */}
+      <header className="game-header-banner mp-lobby-banner">
+        <div className="game-header-banner-main">
+          <div className="game-header-banner-left mp-ticket-banner-left">
+            <span className="game-header-banner-icon" aria-hidden="true">
+              <Users size={20} strokeWidth={2} />
+            </span>
+            <div className="mp-ticket-pass">
+              <span className="mp-ticket-prefix font-mono">
+                {t.mpLobbyTicketKicker}
+              </span>
+              <div className="mp-ticket-code-well">
+                <strong className="mp-ticket-code font-mono">
+                  {lobby.code}
+                </strong>
+              </div>
+            </div>
+          </div>
 
-        <div className="mp-ticket-actions">
-          <button
-            type="button"
-            className="editorial-btn-secondary compact"
-            onClick={() => void handleCopyCode()}
-          >
-            {copiedCode ? (
-              <Check size={14} strokeWidth={1.75} />
-            ) : (
-              <Copy size={14} strokeWidth={1.75} />
-            )}
-            <span>{copiedCode ? t.mpCopied : t.mpCopyCode}</span>
-          </button>
+          <div className="mp-ticket-actions">
+            <button
+              type="button"
+              className="btn-tactile btn-tactile-secondary sm"
+              onClick={() => void handleCopyCode()}
+            >
+              {copiedCode ? (
+                <Check size={14} strokeWidth={2} />
+              ) : (
+                <Copy size={14} strokeWidth={2} />
+              )}
+              <span>{copiedCode ? t.mpCopied : t.mpCopyCode}</span>
+            </button>
 
-          <button
-            type="button"
-            className="editorial-btn-secondary compact"
-            onClick={() => void handleCopyLink()}
-          >
-            {copiedLink ? (
-              <Check size={14} strokeWidth={1.75} />
-            ) : (
-              <Link2 size={14} strokeWidth={1.75} />
-            )}
-            <span>{copiedLink ? t.mpCopied : t.mpCopyLink}</span>
-          </button>
+            <button
+              type="button"
+              className="btn-tactile btn-tactile-secondary sm"
+              onClick={() => void handleCopyLink()}
+            >
+              {copiedLink ? (
+                <Check size={14} strokeWidth={2} />
+              ) : (
+                <Link2 size={14} strokeWidth={2} />
+              )}
+              <span>{copiedLink ? t.mpCopied : t.mpCopyLink}</span>
+            </button>
 
-          <button
-            type="button"
-            className="editorial-btn-danger compact"
-            onClick={() => void handleLeave()}
-          >
-            <LogOut size={14} strokeWidth={1.75} />
-            <span>{t.mpLeaveLobbyBtn}</span>
-          </button>
+            <button
+              type="button"
+              className="btn-tactile btn-tactile-ghost sm danger"
+              onClick={() => void handleLeave()}
+            >
+              <LogOut size={14} strokeWidth={2} />
+              <span>{t.mpLeaveLobbyBtn}</span>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -240,16 +256,23 @@ export function MultiplayerLobby({
             </div>
 
             <div className="mp-roster-list">
-              {lobby.players.map((player) => {
+              {lobby.players.map((player, idx) => {
                 const isPlayerHost = player.userId === lobby.hostId;
                 const isMe = player.userId === user.id;
+                const slotNum = String(idx + 1).padStart(2, '0');
                 return (
-                  <div key={player.userId} className="mp-roster-row">
+                  <div
+                    key={player.userId}
+                    className={`mp-roster-row ${isPlayerHost ? 'is-host' : ''} ${isMe ? 'is-me' : ''}`}
+                  >
                     <button
                       type="button"
                       className="mp-roster-identity"
                       onClick={() => onViewProfile(player.userId)}
                     >
+                      <span className="mp-slot-index font-mono">
+                        #{slotNum}
+                      </span>
                       <span className="editorial-avatar-wrap">
                         <span className="editorial-avatar-box sm">
                           {player.avatarUrl ? (
@@ -273,8 +296,9 @@ export function MultiplayerLobby({
                         <span className="mp-roster-name-line">
                           <strong>{player.nickname}</strong>
                           {isPlayerHost && (
-                            <span className="editorial-host-stamp font-mono">
-                              {t.mpHostBadge.toUpperCase()}
+                            <span className="editorial-host-stamp mp-host-crown-badge font-mono">
+                              <Crown size={11} strokeWidth={2.2} />
+                              <span>{t.mpHostBadge.toUpperCase()}</span>
                             </span>
                           )}
                           {isMe && (
@@ -295,17 +319,24 @@ export function MultiplayerLobby({
                       </span>
                     </button>
 
-                    {isHost && !isMe && (
-                      <button
-                        type="button"
-                        className="editorial-btn-danger xs"
-                        title={t.mpKickBtn}
-                        onClick={() => void kickPlayer(player.userId)}
-                      >
-                        <UserX size={13} strokeWidth={1.75} />
-                        <span>{t.mpKickBtn}</span>
-                      </button>
-                    )}
+                    <div className="mp-roster-row-right">
+                      {isMe && typeof user.rating === 'number' && (
+                        <span className="stat-pill mp-roster-rating-pill">
+                          <span className="stat-pill-value">{user.rating}</span>
+                        </span>
+                      )}
+                      {isHost && !isMe && (
+                        <button
+                          type="button"
+                          className="btn-tactile btn-tactile-ghost sm danger"
+                          title={t.mpKickBtn}
+                          onClick={() => void kickPlayer(player.userId)}
+                        >
+                          <UserX size={13} strokeWidth={2} />
+                          <span>{t.mpKickBtn}</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
                 );
               })}
@@ -368,7 +399,7 @@ export function MultiplayerLobby({
                             ) : (
                               <button
                                 type="button"
-                                className="editorial-btn-secondary xs"
+                                className="btn-tactile btn-tactile-secondary sm"
                                 disabled={wasInvited}
                                 onClick={() =>
                                   void handleInviteFriend(friend.id)
@@ -376,12 +407,12 @@ export function MultiplayerLobby({
                               >
                                 {wasInvited ? (
                                   <>
-                                    <Check size={12} strokeWidth={1.75} />
+                                    <Check size={12} strokeWidth={2} />
                                     <span>{t.mpInvitedBtn}</span>
                                   </>
                                 ) : (
                                   <>
-                                    <Send size={12} strokeWidth={1.75} />
+                                    <Send size={12} strokeWidth={2} />
                                     <span>{t.mpInviteBtn}</span>
                                   </>
                                 )}
@@ -639,19 +670,19 @@ export function MultiplayerLobby({
               )}
             </div>
 
-            {/* Footer CTA: Single Vermilion Primary Button */}
+            {/* Footer CTA: Prominent Host Start Match Tactile Button */}
             <div className="editorial-panel-foot">
               {isHost ? (
                 <button
                   type="button"
-                  className="editorial-btn-primary full-width"
+                  className="btn-tactile btn-tactile-primary lg full-width"
                   disabled={isStarting || isRoundLoading}
                   onClick={() => void handleStart()}
                 >
                   {isStarting || isRoundLoading ? (
-                    <Loader2 size={16} strokeWidth={1.75} className="spin-icon" />
+                    <Loader2 size={17} strokeWidth={2} className="spin-icon" />
                   ) : (
-                    <Play size={16} strokeWidth={1.75} />
+                    <Play size={17} strokeWidth={2} />
                   )}
                   <span>{t.mpStartGameBtn}</span>
                 </button>

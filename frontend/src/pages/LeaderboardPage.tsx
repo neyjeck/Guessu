@@ -118,57 +118,85 @@ export function LeaderboardPage({
   const currentUser = data?.currentUser ?? null;
 
   return (
-    <section className="lb-editorial-page" aria-label={t.leaderboardTitle}>
-      {/* Editorial Header + Clean Segmented Toggle */}
-      <header className="lb-editorial-header">
-        <div className="lb-header-copy">
-          <span className="editorial-kicker font-mono">{t.lbKicker}</span>
-          <h1 className="lb-header-title">{t.leaderboardTitle}</h1>
-          <p className="lb-header-sub">{t.leaderboardSubtitle}</p>
-        </div>
-
-        <div className="lb-header-controls">
-          <div
-            className="editorial-segmented-group lb-scope-toggle"
-            role="tablist"
-            aria-label={t.leaderboardTitle}
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={scope === 'global'}
-              className={`editorial-seg-btn ${scope === 'global' ? 'active' : ''}`}
-              onClick={() => setScope('global')}
-            >
-              <Globe size={14} strokeWidth={1.75} />
-              <span>{t.lbTabGlobalShort}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={scope === 'friends'}
-              className={`editorial-seg-btn ${scope === 'friends' ? 'active' : ''}`}
-              onClick={() => setScope('friends')}
-            >
-              <Users size={14} strokeWidth={1.75} />
-              <span>{t.leaderboardTabFriends}</span>
-            </button>
+    <section
+      className="lb-editorial-page kinetic-lb-page"
+      data-hue-mode="leaderboard"
+      aria-label={t.leaderboardTitle}
+    >
+      {/* Full-Width Kinetic Game Header Banner with Global | Friends Tabs */}
+      <header className="game-header-banner">
+        <div className="game-header-banner-main">
+          <div className="game-header-banner-left">
+            <span className="game-header-banner-icon" aria-hidden="true">
+              <Trophy size={20} strokeWidth={2} />
+            </span>
+            <div className="game-header-banner-copy">
+              <h1 className="game-header-banner-title">{t.leaderboardTitle}</h1>
+              <p className="game-header-banner-sub">{t.leaderboardSubtitle}</p>
+            </div>
           </div>
 
+          <div className="game-header-banner-stats">
+            {data && (
+              <span className="stat-pill">
+                <span className="stat-pill-label">
+                  {scope === 'friends' ? t.leaderboardTabFriends : t.lbTabGlobalShort}
+                </span>
+                <span className="stat-pill-value">{entries.length}</span>
+              </span>
+            )}
+
+            {user && currentUser && (
+              <span className="stat-pill">
+                <span className="stat-pill-label">
+                  {t.leaderboardMyRankLabel}
+                </span>
+                <span className="stat-pill-value">#{currentUser.rank}</span>
+              </span>
+            )}
+
+            <button
+              type="button"
+              className="btn-tactile btn-tactile-secondary sm"
+              disabled={
+                isLoading || isRefreshing || (scope === 'friends' && !user)
+              }
+              onClick={() => void fetchLeaderboard(scope, true)}
+            >
+              <RefreshCw
+                size={14}
+                strokeWidth={2}
+                className={isRefreshing ? 'spin-icon' : undefined}
+              />
+              <span>{t.leaderboardRefreshBtn}</span>
+            </button>
+          </div>
+        </div>
+
+        <div
+          className="game-header-tabs"
+          role="tablist"
+          aria-label={t.leaderboardTitle}
+        >
           <button
             type="button"
-            className="editorial-btn-secondary compact"
-            disabled={
-              isLoading || isRefreshing || (scope === 'friends' && !user)
-            }
-            onClick={() => void fetchLeaderboard(scope, true)}
+            role="tab"
+            aria-selected={scope === 'global'}
+            className={`game-header-tab ${scope === 'global' ? 'active' : ''}`}
+            onClick={() => setScope('global')}
           >
-            <RefreshCw
-              size={14}
-              strokeWidth={1.75}
-              className={isRefreshing ? 'spin-icon' : undefined}
-            />
-            <span>{t.leaderboardRefreshBtn}</span>
+            <Globe size={15} strokeWidth={2} />
+            <span>{t.lbTabGlobalShort}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={scope === 'friends'}
+            className={`game-header-tab ${scope === 'friends' ? 'active' : ''}`}
+            onClick={() => setScope('friends')}
+          >
+            <Users size={15} strokeWidth={2} />
+            <span>{t.leaderboardTabFriends}</span>
           </button>
         </div>
       </header>
@@ -182,18 +210,18 @@ export function LeaderboardPage({
           <div className="editorial-empty-actions">
             <button
               type="button"
-              className="editorial-btn-primary"
+              className="btn-tactile btn-tactile-primary"
               onClick={() => onOpenAuth('login')}
             >
-              <LogIn size={15} strokeWidth={1.75} />
+              <LogIn size={15} strokeWidth={2} />
               <span>{t.signIn}</span>
             </button>
             <button
               type="button"
-              className="editorial-btn-secondary"
+              className="btn-tactile btn-tactile-secondary"
               onClick={() => onOpenAuth('register')}
             >
-              <UserPlus size={15} strokeWidth={1.75} />
+              <UserPlus size={15} strokeWidth={2} />
               <span>{t.register}</span>
             </button>
           </div>
@@ -208,10 +236,10 @@ export function LeaderboardPage({
           <p>{t.leaderboardLoadError}</p>
           <button
             type="button"
-            className="editorial-btn-primary compact"
+            className="btn-tactile btn-tactile-primary sm"
             onClick={() => void fetchLeaderboard(scope, false)}
           >
-            <RefreshCw size={14} strokeWidth={1.75} />
+            <RefreshCw size={14} strokeWidth={2} />
             <span>{t.leaderboardRetryBtn}</span>
           </button>
         </div>
